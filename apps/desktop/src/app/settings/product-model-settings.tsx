@@ -23,7 +23,7 @@ import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { getEnvVars, getGlobalModelInfo, setEnvVar, setModelAssignment } from '@/hermes'
+import { getEnvVars, getGlobalModelInfo, getGlobalModelOptions, setEnvVar, setModelAssignment } from '@/hermes'
 import { useI18n } from '@/i18n'
 import { type OwnKeyCopy, useOwnKeyCopy } from '@/i18n/own-key'
 import { openExternalLink } from '@/lib/external-link'
@@ -31,6 +31,7 @@ import { triggerHaptic } from '@/lib/haptics'
 import { Sparkles } from '@/lib/icons'
 import {
   type ApexModel,
+  apexModelFor,
   currentModelChoice,
   type CurrentModelChoice,
   keyLooksLikePreset,
@@ -41,8 +42,9 @@ import {
   type OwnKeyChoice,
   type OwnKeyPreset,
   type OwnKeyPresetId,
-  recallApexModel,
+  relayProvider,
   rememberApexModel,
+  rememberedApexModel,
   switchToApexModel,
   switchToOwnKey
 } from '@/lib/own-key'
@@ -90,6 +92,24 @@ async function moveLiveConversation(): Promise<void> {
     })
   } catch {
     // Best effort: the engine's turn-start config sync makes the same move on the next message.
+  }
+}
+
+/**
+ * The relay's provider as this assistant's engine lists it, found by the
+ * account's relay address. Null when either read fails; the switch then uses
+ * what was remembered.
+ */
+async function relaySlug(scope: null | string | undefined): Promise<null | string> {
+  try {
+    const [status, options] = await Promise.all([
+      window.hermesDesktop?.managed?.status(),
+      getGlobalModelOptions(undefined, scope)
+    ])
+
+    return relayProvider(options.providers ?? [], status?.baseUrl ?? '')
+  } catch {
+    return null
   }
 }
 
@@ -218,7 +238,7 @@ export function ProductModelSettings() {
     setBusy('apex')
 
     try {
-      await switchToApexModel(WRITER, profiles, recallApexModel())
+      await switchToApexModel(WRITER, profiles, apexModelFor(rememberedApexModel(), await relaySlug(scope)))
       await switched(copy.savedApex)
     } catch (error) {
       notifyError(error, copy.saveFailed)

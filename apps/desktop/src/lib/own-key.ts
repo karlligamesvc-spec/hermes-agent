@@ -212,20 +212,60 @@ const APEX_MODEL_STORAGE_KEY = 'apex.desktop.own-key.apex-model'
 
 /**
  * Remember the relay's provider and model the moment the account leaves it, so
- * switching back restores exactly that, whatever name the relay's
- * `custom_providers` entry carries (an engine names an endpoint after its host).
+ * switching back keeps the model the account was on. Only a hint: the page may
+ * not have read the setting yet, and a quit can lose it before it reaches disk.
  */
 export function rememberApexModel(model: ApexModel): void {
   writeJson(APEX_MODEL_STORAGE_KEY, model)
 }
 
-/** The relay the account left, or the shipped default when none was remembered. */
-export function recallApexModel(): ApexModel {
+/** The relay the account left, when this machine still remembers it. */
+export function rememberedApexModel(): ApexModel | null {
   const stored = readJson<Partial<ApexModel>>(APEX_MODEL_STORAGE_KEY)
   const provider = String(stored?.provider || '').trim()
   const model = String(stored?.model || '').trim()
 
-  return provider && model ? { model, provider } : DEFAULT_APEX_MODEL
+  return provider && model ? { model, provider } : null
+}
+
+/** A provider as the engine's model options list it; a custom endpoint carries its address. */
+export interface ProviderRow {
+  api_url?: null | string
+  slug: string
+}
+
+const endpoint = (url: null | string | undefined) =>
+  String(url || '')
+    .trim()
+    .replace(/\/+$/, '')
+    .toLowerCase()
+
+/**
+ * The provider the engine registered for the account's relay, found by address.
+ * The name cannot be trusted: an engine names a custom endpoint after its host
+ * (`custom:apex-nodes.com`, `custom:local-(127.0.0.1:7000)` for a local relay)
+ * and OneClickSetup called its entry `APEX`.
+ */
+export function relayProvider(rows: readonly ProviderRow[], relayBaseUrl: string): null | string {
+  const relay = endpoint(relayBaseUrl)
+
+  if (!relay) {
+    return null
+  }
+
+  return rows.find(row => row.slug && endpoint(row.api_url) === relay)?.slug ?? null
+}
+
+/**
+ * What 「切回 APEX 模型（自动）」 assigns: the relay's entry as the engine lists it
+ * now, else the one remembered at the switch, else the shipped name; on the
+ * model the account left, else the default tier.
+ */
+export function apexModelFor(remembered: ApexModel | null, relaySlug: null | string): ApexModel {
+  return {
+    model: remembered?.model || DEFAULT_APEX_MODEL.model,
+    provider: relaySlug || remembered?.provider || DEFAULT_APEX_MODEL.provider
+  }
 }
 
 /** 「APEX 模型（自动）」: back on the managed relay, for every assistant the setting covers. */

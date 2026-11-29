@@ -2,9 +2,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getEnvVars, getGlobalModelInfo, setEnvVar, setModelAssignment } from '@/hermes'
+import { getEnvVars, getGlobalModelInfo, getGlobalModelOptions, setEnvVar, setModelAssignment } from '@/hermes'
 import { I18nProvider, type Locale, setRuntimeI18nLocale } from '@/i18n'
 import { OWN_KEY_COPY } from '@/i18n/own-key'
+import type { ProviderRow } from '@/lib/own-key'
 import { MANAGED_PROVIDER_SLUG } from '@/lib/provider-allowlist'
 import { $confirmRequest, settleConfirm } from '@/store/confirm'
 import { requestGatewayForProfile } from '@/store/gateway'
@@ -17,7 +18,8 @@ import { ProductModelSettings } from './product-model-settings'
 /**
  * hc-1309: Settings › 模型 for an APEX account, on the real page with the
  * engine's REST calls standing in. The stand-in engine keeps the state those
- * calls would: what config.yaml's main model is and which `.env` names are set.
+ * calls would: what config.yaml's main model is, which `.env` names are set and
+ * which providers it lists; main's managed status says where the relay is.
  * One assistant here, so every write names the page's scope, `default`; the
  * several-assistants set is pinned in lib/own-key.test.ts.
  */
@@ -26,6 +28,7 @@ vi.mock(import('@/hermes'), async importOriginal => ({
   ...(await importOriginal()),
   getEnvVars: vi.fn(),
   getGlobalModelInfo: vi.fn(),
+  getGlobalModelOptions: vi.fn(),
   setEnvVar: vi.fn(),
   setModelAssignment: vi.fn()
 }))
@@ -38,6 +41,9 @@ vi.mock(import('@/store/gateway'), async importOriginal => ({
 const engine = {
   env: new Map<string, string>(),
   model: { model: 'apex-flash', provider: MANAGED_PROVIDER_SLUG },
+  providers: [] as ProviderRow[],
+  // Where main's managed status says the account's relay is.
+  relayBaseUrl: '',
   // The selection guard's question, asked once when set.
   guard: ''
 }
@@ -46,11 +52,20 @@ beforeEach(() => {
   localStorage.clear()
   engine.env = new Map()
   engine.model = { model: 'apex-flash', provider: MANAGED_PROVIDER_SLUG }
+  engine.providers = []
+  engine.relayBaseUrl = ''
   engine.guard = ''
   $activeSessionId.set('live-session')
+  Object.defineProperty(window, 'hermesDesktop', {
+    configurable: true,
+    value: { managed: { status: vi.fn(async () => ({ baseUrl: engine.relayBaseUrl })) } }
+  })
   $notifications.set([])
 
   vi.mocked(getGlobalModelInfo).mockImplementation(async () => ({ ...engine.model }))
+  vi.mocked(getGlobalModelOptions).mockImplementation(async () => ({
+    providers: engine.providers.map(row => ({ ...row, name: row.slug }))
+  }))
   vi.mocked(getEnvVars).mockImplementation(async () =>
     Object.fromEntries([...engine.env.keys()].map(name => [name, { is_set: true } as EnvVarInfo]))
   )
@@ -172,6 +187,28 @@ describe('Settings › 模型 for an APEX account', () => {
     await waitFor(() => expect(inUse('apex')).toBe(true))
     expect(vi.mocked(setModelAssignment).mock.calls.at(-1)).toEqual([
       { model: 'apex-pro', provider: 'custom:relay.example.test', scope: 'main' },
+      'default'
+    ])
+  })
+
+  it('switching back finds the relay by its address when this machine remembers nothing', async () => {
+    // On the user's key since before this page last saw the relay, or the memory was lost in a quit.
+    engine.model = { model: 'kimi-for-coding', provider: 'kimi-coding' }
+    engine.relayBaseUrl = 'http://127.0.0.1:9/v1'
+    engine.providers = [
+      { api_url: 'https://api.kimi.com/coding', slug: 'kimi-coding' },
+      { api_url: 'http://127.0.0.1:9/v1/', slug: 'custom:local-(127.0.0.1:9)' }
+    ]
+    renderPage()
+    await loaded()
+    expect(inUse('own')).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: zh.useApex }))
+
+    await waitFor(() => expect(inUse('apex')).toBe(true))
+    expect(vi.mocked(getGlobalModelOptions)).toHaveBeenCalledWith(undefined, 'default')
+    expect(vi.mocked(setModelAssignment).mock.calls.at(-1)).toEqual([
+      { model: 'apex-flash', provider: 'custom:local-(127.0.0.1:9)', scope: 'main' },
       'default'
     ])
   })

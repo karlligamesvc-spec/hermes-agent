@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { ModelAssignmentRequest, ModelAssignmentResponse } from '@/types/hermes'
 
 import {
+  apexModelFor,
   currentModelChoice,
   DEFAULT_APEX_MODEL,
   keyLooksLikePreset,
@@ -13,8 +14,9 @@ import {
   ownKeyEnvWrites,
   ownKeyPreset,
   presetForProvider,
-  recallApexModel,
+  relayProvider,
   rememberApexModel,
+  rememberedApexModel,
   switchToApexModel,
   switchToOwnKey
 } from './own-key'
@@ -234,21 +236,63 @@ function recordingWriter(answer: (body: ModelAssignmentRequest) => Partial<Model
 describe('the relay the account left', () => {
   beforeEach(() => localStorage.clear())
 
-  it('is the shipped relay on the default tier until one is remembered', () => {
-    expect(recallApexModel()).toEqual({ model: 'apex-flash', provider: MANAGED_PROVIDER_SLUG })
-    expect(DEFAULT_APEX_MODEL).toEqual({ model: 'apex-flash', provider: MANAGED_PROVIDER_SLUG })
-  })
+  it('is remembered at the switch, and nothing before', () => {
+    expect(rememberedApexModel()).toBeNull()
 
-  it('is what was remembered at the switch', () => {
     rememberApexModel({ model: 'apex-pro', provider: 'custom:local-(127.0.0.1:9)' })
 
-    expect(recallApexModel()).toEqual({ model: 'apex-pro', provider: 'custom:local-(127.0.0.1:9)' })
+    expect(rememberedApexModel()).toEqual({ model: 'apex-pro', provider: 'custom:local-(127.0.0.1:9)' })
   })
 
   it('ignores a half-written memory', () => {
     localStorage.setItem('apex.desktop.own-key.apex-model', JSON.stringify({ provider: 'custom:x' }))
 
-    expect(recallApexModel()).toEqual(DEFAULT_APEX_MODEL)
+    expect(rememberedApexModel()).toBeNull()
+  })
+})
+
+describe('finding the relay among the engine’s providers', () => {
+  const RELAY = 'https://apex-nodes.com/relay/v1'
+
+  it('goes by address, whatever the entry is called', () => {
+    const rows = [
+      { api_url: 'https://api.kimi.com/coding', slug: 'kimi-coding' },
+      // OneClickSetup's entry: called APEX, on the account's relay.
+      { api_url: `${RELAY}/`, slug: 'custom:apex' },
+      { api_url: 'https://relay.example.test/v1', slug: 'custom:apex-nodes.com' }
+    ]
+
+    expect(relayProvider(rows, RELAY)).toBe('custom:apex')
+    expect(relayProvider(rows, 'HTTPS://APEX-NODES.COM/relay/v1/')).toBe('custom:apex')
+  })
+
+  it('finds nothing without the relay’s address or a row on it', () => {
+    const rows = [{ api_url: RELAY, slug: 'custom:apex-nodes.com' }]
+
+    expect(relayProvider(rows, '')).toBeNull()
+    expect(relayProvider(rows, 'http://127.0.0.1:7000/v1')).toBeNull()
+    expect(relayProvider([{ api_url: null, slug: 'custom:apex-nodes.com' }], RELAY)).toBeNull()
+  })
+})
+
+describe('what switching back assigns', () => {
+  const remembered = { model: 'apex-pro', provider: 'custom:old-relay.example.test' }
+
+  it('is the relay as the engine lists it now, on the model the account left', () => {
+    expect(apexModelFor(remembered, 'custom:local-(127.0.0.1:9)')).toEqual({
+      model: 'apex-pro',
+      provider: 'custom:local-(127.0.0.1:9)'
+    })
+    expect(apexModelFor(null, 'custom:local-(127.0.0.1:9)')).toEqual({
+      model: 'apex-flash',
+      provider: 'custom:local-(127.0.0.1:9)'
+    })
+  })
+
+  it('falls back to what was remembered, then to the shipped relay on the default tier', () => {
+    expect(apexModelFor(remembered, null)).toEqual(remembered)
+    expect(apexModelFor(null, null)).toEqual(DEFAULT_APEX_MODEL)
+    expect(DEFAULT_APEX_MODEL).toEqual({ model: 'apex-flash', provider: MANAGED_PROVIDER_SLUG })
   })
 })
 

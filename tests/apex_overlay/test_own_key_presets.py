@@ -3,7 +3,8 @@
 Settings › 模型 (``apps/desktop/src/app/settings/product-model-settings.tsx``) switches an APEX account to its
 own key with two engine calls per assistant: ``PUT /api/env`` for the key and the plan's address (the preset's
 ``keyEnv`` / ``baseUrlEnv``), then ``POST /api/model/set`` for the main model. It switches back with
-``POST /api/model/set`` on the managed relay. The presets are ``apps/desktop/src/lib/own-key-presets.json``.
+``POST /api/model/set`` on the managed relay, named as ``GET /api/model/options`` lists the provider on the relay's
+address. The presets are ``apps/desktop/src/lib/own-key-presets.json``.
 
 This drives exactly those HTTP calls against the engine's own web app, starting from the ``config.yaml`` a
 signed-in Desktop has (the relay as a named custom provider, its key inline), and then asks the engine's
@@ -16,7 +17,9 @@ What is pinned:
 1. Each of the six presets resolves to its vendor's address and wire, with the key the user typed, from the
    relay's ``config.yaml``; the relay's key never rides along to a vendor.
 2. The key stays in ``.env``: ``config.yaml`` never holds it.
-3. Switching back reaches the relay with the account's key again.
+3. While chat is on a vendor, the engine still lists the relay's provider with the relay's address (the page
+   finds it by address, whatever the entry is named), and switching back to it reaches the relay with the
+   account's key again.
 4. The preset table names providers and env variables the engine has, so a rename upstream goes red here.
 """
 
@@ -110,6 +113,16 @@ def _switch_to_own_key(client, preset: dict, key: str) -> dict:
     return response.json()
 
 
+def _relay_slug(client) -> str:
+    """What the page looks up before switching back (lib/own-key.ts relayProvider): the row on the relay's address."""
+    response = client.get("/api/model/options", params={"explicit_only": "1"})
+    assert response.status_code == 200, response.text
+    providers = response.json()["providers"]
+    on_relay = [row for row in providers if str(row.get("api_url") or "").rstrip("/").lower() == RELAY.lower()]
+    assert len(on_relay) == 1, [(row.get("slug"), row.get("api_url")) for row in providers]
+    return on_relay[0]["slug"]
+
+
 def test_the_presets_are_the_six_vendors():
     assert [preset["id"] for preset in PRESETS] == list(VENDORS)
 
@@ -135,15 +148,34 @@ def test_switching_back_reaches_the_relay_with_the_accounts_key(engine, preset):
     client, home = engine
     _switch_to_own_key(client, preset, KEYS[preset["id"]])
 
-    response = client.post(
-        "/api/model/set", json={"scope": "main", "provider": "custom:apex-nodes.com", "model": "apex-flash"})
+    slug = _relay_slug(client)
+    response = client.post("/api/model/set", json={"scope": "main", "provider": slug, "model": "apex-flash"})
 
     assert response.status_code == 200 and response.json()["ok"] is True, response.text
     provider, wire, address, key = _runtime()
     assert (wire, address, key) == ("chat_completions", RELAY, RELAY_KEY)
-    assert provider in {"custom", "custom:apex-nodes.com"}
+    assert provider in {"custom", slug}
     # The user's key stays saved for the next switch, and only in .env.
     assert KEYS[preset["id"]] in (home / ".env").read_text(encoding="utf-8")
+
+
+def test_switching_back_finds_a_relay_entry_named_otherwise(engine):
+    # OneClickSetup named its relay entry APEX; the engine names the provider after the entry, so the shipped
+    # name is not on this machine and switching back has to go by the relay's address.
+    client, home = engine
+    (home / "config.yaml").write_text(SIGNED_IN_CONFIG.replace("name: Apex-nodes.com", "name: APEX"), encoding="utf-8")
+    deepseek = next(preset for preset in PRESETS if preset["id"] == "deepseek")
+    _switch_to_own_key(client, deepseek, KEYS["deepseek"])
+
+    shipped = client.post(
+        "/api/model/set", json={"scope": "main", "provider": "custom:apex-nodes.com", "model": "apex-flash"})
+    assert shipped.status_code == 400, shipped.text
+
+    slug = _relay_slug(client)
+    assert slug == "custom:apex"
+    response = client.post("/api/model/set", json={"scope": "main", "provider": slug, "model": "apex-flash"})
+    assert response.status_code == 200 and response.json()["ok"] is True, response.text
+    assert _runtime()[1:] == ("chat_completions", RELAY, RELAY_KEY)
 
 
 def test_the_engine_knows_every_presets_provider_and_variables():

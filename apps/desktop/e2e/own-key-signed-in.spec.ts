@@ -485,7 +485,10 @@ test('an APEX account chats on its own key and back; the platform tools keep the
     await walk.current().page.screenshot({ path: test.info().outputPath('4-own-key-turn-with-a-platform-tool.png') })
 
     // 6. Back to 「APEX 模型（自动）」 from 设置 › 用量 › 对话模型: the relay again, on the account's key.
+    //    The page's memory of the relay it left is only a hint (the packaged run of this test found it empty
+    //    after the relaunch), so it goes: switching back has to find the relay by its address.
     const after = walk.current().page
+    await after.evaluate(() => localStorage.removeItem('apex.desktop.own-key.apex-model'))
     await after.getByRole('button', { name: /^打开账户菜单/ }).click()
     await after.getByRole('menuitem', { name: '设置' }).click()
     await after.locator('[data-tour="nav-usage"]').click()
