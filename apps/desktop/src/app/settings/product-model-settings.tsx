@@ -30,6 +30,7 @@ import { openExternalLink } from '@/lib/external-link'
 import { triggerHaptic } from '@/lib/haptics'
 import { Sparkles } from '@/lib/icons'
 import {
+  type ApexModel,
   currentModelChoice,
   type CurrentModelChoice,
   keyLooksLikePreset,
@@ -40,6 +41,8 @@ import {
   type OwnKeyChoice,
   type OwnKeyPreset,
   type OwnKeyPresetId,
+  recallApexModel,
+  rememberApexModel,
   switchToApexModel,
   switchToOwnKey
 } from '@/lib/own-key'
@@ -161,6 +164,8 @@ export function ProductModelSettings() {
   const copy = useOwnKeyCopy()
   const { profiles, scope, shared } = useModelChoiceTargets()
   const [current, setCurrent] = useState<CurrentModelChoice | null>(null)
+  // The relay as configured right now, remembered when the account leaves it (see rememberApexModel).
+  const [apexNow, setApexNow] = useState<ApexModel | null>(null)
   const [savedKeys, setSavedKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [loadFailed, setLoadFailed] = useState(false)
   const [busy, setBusy] = useState<'apex' | 'own' | null>(null)
@@ -178,7 +183,11 @@ export function ProductModelSettings() {
       ])
 
       if (mine === epoch.current) {
-        setCurrent(currentModelChoice(info.model, info.provider))
+        const choice = currentModelChoice(info.model, info.provider)
+        setCurrent(choice)
+        setApexNow(
+          choice.kind === 'apex' && info.provider && info.model ? { model: info.model, provider: info.provider } : null
+        )
         setSavedKeys(new Set(Object.entries(env).flatMap(([name, info]) => (info?.is_set ? [name] : []))))
       }
     } catch {
@@ -209,7 +218,7 @@ export function ProductModelSettings() {
     setBusy('apex')
 
     try {
-      await switchToApexModel(WRITER, profiles)
+      await switchToApexModel(WRITER, profiles, recallApexModel())
       await switched(copy.savedApex)
     } catch (error) {
       notifyError(error, copy.saveFailed)
@@ -220,6 +229,10 @@ export function ProductModelSettings() {
 
   const chooseOwnKey = async (choice: OwnKeyChoice) => {
     setBusy('own')
+
+    if (apexNow) {
+      rememberApexModel(apexNow)
+    }
 
     try {
       try {

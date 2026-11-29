@@ -61,15 +61,10 @@ const COMMON_VIEWS: readonly SettingsView[] = [
   'im'
 ]
 
-const PRODUCT_VIEWS: readonly SettingsView[] = [
-  ...COMMON_VIEWS,
-  'activity',
-  'usage',
-  'config:model',
-  'account',
-  'plans',
-  'about'
-]
+// hc-1309: an APEX account's 模型 comes after 用量, whose rail entry it lights (railEntryFor).
+const MODEL_AND_ACCOUNT: readonly SettingsView[] = ['config:model', 'account', 'plans']
+
+const PRODUCT_VIEWS: readonly SettingsView[] = [...COMMON_VIEWS, 'activity', 'usage', ...MODEL_AND_ACCOUNT, 'about']
 
 const OWN_KEY_VIEWS: readonly SettingsView[] = [...COMMON_VIEWS, 'usage', 'config:model', 'providers', 'about']
 

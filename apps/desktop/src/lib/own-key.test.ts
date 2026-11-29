@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { ModelAssignmentRequest, ModelAssignmentResponse } from '@/types/hermes'
 
 import {
   currentModelChoice,
+  DEFAULT_APEX_MODEL,
   keyLooksLikePreset,
   ModelChoiceConfirmRequired,
   modelChoiceProfiles,
@@ -12,6 +13,8 @@ import {
   ownKeyEnvWrites,
   ownKeyPreset,
   presetForProvider,
+  recallApexModel,
+  rememberApexModel,
   switchToApexModel,
   switchToOwnKey
 } from './own-key'
@@ -227,6 +230,27 @@ function recordingWriter(answer: (body: ModelAssignmentRequest) => Partial<Model
 
   return { calls, writer }
 }
+
+describe('the relay the account left', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('is the shipped relay on the default tier until one is remembered', () => {
+    expect(recallApexModel()).toEqual({ model: 'apex-flash', provider: MANAGED_PROVIDER_SLUG })
+    expect(DEFAULT_APEX_MODEL).toEqual({ model: 'apex-flash', provider: MANAGED_PROVIDER_SLUG })
+  })
+
+  it('is what was remembered at the switch', () => {
+    rememberApexModel({ model: 'apex-pro', provider: 'custom:local-(127.0.0.1:9)' })
+
+    expect(recallApexModel()).toEqual({ model: 'apex-pro', provider: 'custom:local-(127.0.0.1:9)' })
+  })
+
+  it('ignores a half-written memory', () => {
+    localStorage.setItem('apex.desktop.own-key.apex-model', JSON.stringify({ provider: 'custom:x' }))
+
+    expect(recallApexModel()).toEqual(DEFAULT_APEX_MODEL)
+  })
+})
 
 describe('switching', () => {
   it('writes each assistant’s key and address before its model, so the engine can check the model', async () => {

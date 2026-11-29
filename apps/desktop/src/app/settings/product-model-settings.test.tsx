@@ -43,6 +43,7 @@ const engine = {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   engine.env = new Map()
   engine.model = { model: 'apex-flash', provider: MANAGED_PROVIDER_SLUG }
   engine.guard = ''
@@ -153,6 +154,26 @@ describe('Settings › 模型 for an APEX account', () => {
     expect(vi.mocked(requestGatewayForProfile)).toHaveBeenCalledTimes(2)
     expect(engine.env.get('KIMI_API_KEY')).toBe('sk-kimi-test-1')
     expect(screen.queryByRole('button', { name: zh.useApex })).toBeNull()
+  })
+
+  it('switching back restores the relay exactly as the account left it, whatever its entry is named', async () => {
+    // An engine names a custom endpoint after its host: a relay on another host is another slug.
+    engine.model = { model: 'apex-pro', provider: 'custom:relay.example.test' }
+    renderPage()
+    await loaded()
+
+    fireEvent.click(chip('deepseek'))
+    fireEvent.change(keyInput(), { target: { value: 'sk-1' } })
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(inUse('own')).toBe(true))
+
+    fireEvent.click(screen.getByRole('button', { name: zh.useApex }))
+
+    await waitFor(() => expect(inUse('apex')).toBe(true))
+    expect(vi.mocked(setModelAssignment).mock.calls.at(-1)).toEqual([
+      { model: 'apex-pro', provider: 'custom:relay.example.test', scope: 'main' },
+      'default'
+    ])
   })
 
   it('reuses a key already saved for that vendor', async () => {

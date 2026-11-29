@@ -23,11 +23,13 @@
  * credit. The platform tools (video, voice, social data, drafts) keep the
  * account's key, which the main process injects at spawn from the stored
  * credential, not from config.yaml (electron/apex-platform-tools.ts), so they
- * go on counting against the week. 「APEX 模型（自动）」 is the managed relay on
- * the default tier alias; the relay then picks the tier (hc-1037).
+ * go on counting against the week. 「APEX 模型（自动）」 is the managed relay as
+ * the account left it (remembered at the switch), else on the default tier
+ * alias; the relay then picks the tier (hc-1037).
  */
 
 import { MANAGED_PROVIDER_SLUG } from '@/lib/provider-allowlist'
+import { readJson, writeJson } from '@/lib/storage'
 import type { ModelAssignmentRequest, ModelAssignmentResponse } from '@/types/hermes'
 
 import { assistantModelChoice, DEFAULT_MODEL_TIER, MODEL_TIER_ALIAS } from './model-tiers'
@@ -194,16 +196,45 @@ export async function switchToOwnKey(
   }
 }
 
-/** 「APEX 模型（自动）」: the managed relay on the default tier alias, for every assistant the setting covers. */
+/** What 「APEX 模型（自动）」 is assigned as: the managed relay's provider and the model it ran. */
+export interface ApexModel {
+  model: string
+  provider: string
+}
+
+/** The relay as the account's config names it everywhere APEX ships (MANAGED_PROVIDER_SLUG), on the default tier. */
+export const DEFAULT_APEX_MODEL: ApexModel = {
+  model: MODEL_TIER_ALIAS[DEFAULT_MODEL_TIER],
+  provider: MANAGED_PROVIDER_SLUG
+}
+
+const APEX_MODEL_STORAGE_KEY = 'apex.desktop.own-key.apex-model'
+
+/**
+ * Remember the relay's provider and model the moment the account leaves it, so
+ * switching back restores exactly that, whatever name the relay's
+ * `custom_providers` entry carries (an engine names an endpoint after its host).
+ */
+export function rememberApexModel(model: ApexModel): void {
+  writeJson(APEX_MODEL_STORAGE_KEY, model)
+}
+
+/** The relay the account left, or the shipped default when none was remembered. */
+export function recallApexModel(): ApexModel {
+  const stored = readJson<Partial<ApexModel>>(APEX_MODEL_STORAGE_KEY)
+  const provider = String(stored?.provider || '').trim()
+  const model = String(stored?.model || '').trim()
+
+  return provider && model ? { model, provider } : DEFAULT_APEX_MODEL
+}
+
+/** 「APEX 模型（自动）」: back on the managed relay, for every assistant the setting covers. */
 export async function switchToApexModel(
   writer: ModelChoiceWriter,
-  profiles: readonly (string | undefined)[]
+  profiles: readonly (string | undefined)[],
+  apex: ApexModel = DEFAULT_APEX_MODEL
 ): Promise<void> {
   for (const profile of profiles) {
-    await assignMain(
-      writer,
-      { model: MODEL_TIER_ALIAS[DEFAULT_MODEL_TIER], provider: MANAGED_PROVIDER_SLUG, scope: 'main' },
-      profile
-    )
+    await assignMain(writer, { model: apex.model, provider: apex.provider, scope: 'main' }, profile)
   }
 }
