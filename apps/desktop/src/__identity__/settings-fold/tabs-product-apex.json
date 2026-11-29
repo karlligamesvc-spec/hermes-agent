@@ -11,8 +11,8 @@
   },
   "/settings?tab=config:model": {
     "location": "/settings?tab=config:model",
-    "page": "personalization-view",
-    "rail": "*config:personalization config:memory config:voice notifications config:appearance im activity usage account about"
+    "page": "product-model-view",
+    "rail": "config:personalization config:memory config:voice notifications config:appearance im activity *usage account about"
   },
   "/settings?tab=config:chat": {
     "location": "/settings?tab=config:chat",
@@ -151,7 +151,7 @@
   },
   "/settings?tab=usage": {
     "location": "/settings?tab=usage",
-    "page": "用量你的套餐，和这个周期用了多少。还没读到用量。登录 APEX 账号后，这里会显示套餐和用了多少。升级查看使用记录",
+    "page": "用量你的套餐，和这个周期用了多少。还没读到用量。登录 APEX 账号后，这里会显示套餐和用了多少。升级查看使用记录usage-model-row",
     "rail": "config:personalization config:memory config:voice notifications config:appearance im activity *usage account about"
   },
   "/settings?tab=mcp": {
@@ -166,8 +166,8 @@
   },
   "/settings?tab=config:model&aux=vision": {
     "location": "/settings?tab=config:model&aux=vision",
-    "page": "personalization-view",
-    "rail": "*config:personalization config:memory config:voice notifications config:appearance im activity usage account about"
+    "page": "product-model-view",
+    "rail": "config:personalization config:memory config:voice notifications config:appearance im activity *usage account about"
   },
   "/settings?tab=config:advanced&field=agent.max_turns": {
     "location": "/settings?tab=config:advanced&field=agent.max_turns",

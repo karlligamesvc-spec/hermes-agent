@@ -148,6 +148,12 @@ _TOOL_SEAMS = (
         "keeps the earlier task's approach, and a new task of the same kind may copy it.",
     ),
     (
+        "main_thread_model",
+        "apex-overlay: hc-1309 one-thread model seam did not apply (see prior error). "
+        "In Desktop's one thread, a resumed conversation keeps the model it last used: after "
+        "switching between APEX's models and the user's own key, it may go on with the old one.",
+    ),
+    (
         "install_approval",
         "apex-overlay: hc-1275 install approval seam did not apply (see prior error). "
         "The assistant can install, update or enable third-party plugins, skills and MCP "

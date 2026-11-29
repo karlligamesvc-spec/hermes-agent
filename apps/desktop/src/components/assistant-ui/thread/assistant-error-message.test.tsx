@@ -96,8 +96,9 @@ describe('the error card in single-thread product mode', () => {
   })
 
   it.each([
-    ['auth', '模型服务没有接受这次登录。请重新登录 APEX 后再试（用自己密钥的，检查一下密钥）。'],
-    ['billing', '额度不够了，你的消息还没有得到回答。'],
+    // hc-1309: without an APEX account every turn is on the user's own key, so the card says it was that key.
+    ['auth', '厂商没有接受你自己的 Key，你的消息还没有得到回答。检查一下 Key 填得对不对、套餐还在不在有效期。'],
+    ['billing', '你自己的 Key 那边额度或余额不够了，你的消息还没有得到回答。'],
     ['runtime', 'APEX 在这台电脑上的引擎出了问题，你的消息还没有得到回答。一直这样的话，退出 APEX 再重新打开。'],
     ['disk', '磁盘空间不够，这一轮没法继续。腾出一些空间后再试。']
   ])('names what to do for a %s failure', async (layer, body) => {

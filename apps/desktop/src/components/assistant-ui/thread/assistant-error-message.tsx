@@ -1,8 +1,10 @@
 import { ErrorPrimitive, useAuiState } from '@assistant-ui/react'
 import type { FC } from 'react'
 
-import { useSingleThreadUpstreamCopy } from '@/i18n/single-thread-upstream-copy'
-import type { ErrorSurface } from '@/lib/error-surface'
+import { type OwnKeyCopy, useOwnKeyCopy } from '@/i18n/own-key'
+import { type SingleThreadUpstreamCopy, useSingleThreadUpstreamCopy } from '@/i18n/single-thread-upstream-copy'
+import { type ErrorSurface, httpErrorSentence, modelChoiceExit } from '@/lib/error-surface'
+import { useModelChoiceHidden } from '@/store/model-choice'
 import { useSingleThreadMode } from '@/store/single-thread'
 
 const BODY_CLASS = 'mt-0.5 block min-w-0 text-(--ui-text-secondary)'
@@ -24,6 +26,39 @@ export function serviceSaid(errorText: string): null | string {
 }
 
 /**
+ * The product-mode card's words for one failure. hc-1309: when an APEX
+ * account's turn on the relay hits the weekly-credit wall, the relay's own
+ * sentence is the body (it says when the week resets and that the user's own
+ * key goes on); when the user's own key fails on billing or auth, the card says
+ * it was their key, and the vendor's words go under it.
+ */
+export function productErrorBody(input: {
+  apexAccount: boolean
+  copy: SingleThreadUpstreamCopy
+  errorText: string
+  ownKey: OwnKeyCopy
+  surface: ErrorSurface | undefined
+}): { body: string; words: null | string } {
+  const { copy, errorText, ownKey, surface } = input
+  const exit = modelChoiceExit(surface, input.apexAccount)
+
+  if (exit === 'use-own-key') {
+    return { body: httpErrorSentence(errorText) || copy.errorBody.billing, words: null }
+  }
+
+  const said = serviceSaid(errorText)
+
+  if (exit === 'model-settings') {
+    return {
+      body: surface?.layer === 'billing' ? ownKey.ownKeyBilling : ownKey.ownKeyAuth,
+      words: said ?? httpErrorSentence(errorText)
+    }
+  }
+
+  return { body: (surface && copy.errorBody[surface.layer]) || copy.errorBody.generic, words: said }
+}
+
+/**
  * hc-1116: the error card's body. In single-thread product mode it says what
  * happened in APEX's words, by the layer that failed, instead of the engine's
  * English (which names /model, /retry and `hermes` commands); the service's own
@@ -33,6 +68,8 @@ export function serviceSaid(errorText: string): null | string {
 export const AssistantErrorMessage: FC = () => {
   const singleThread = useSingleThreadMode()
   const copy = useSingleThreadUpstreamCopy()
+  const ownKey = useOwnKeyCopy()
+  const apexAccount = useModelChoiceHidden()
   const surface = useAuiState(s => s.message.metadata?.custom?.errorSurface as ErrorSurface | undefined)
 
   const errorText = useAuiState(s => {
@@ -45,11 +82,11 @@ export const AssistantErrorMessage: FC = () => {
     return <ErrorPrimitive.Message className={BODY_CLASS} />
   }
 
-  const words = serviceSaid(errorText)
+  const { body, words } = productErrorBody({ apexAccount, copy, errorText, ownKey, surface })
 
   return (
     <span className={BODY_CLASS} data-slot="aui_error-body">
-      {(surface && copy.errorBody[surface.layer]) || copy.errorBody.generic}
+      {body}
       {words && (
         <span className="mt-1 block text-(--ui-text-tertiary)" data-slot="aui_error-service-said">
           {copy.serviceSaid}

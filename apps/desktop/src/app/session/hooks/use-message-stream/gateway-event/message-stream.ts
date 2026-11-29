@@ -18,6 +18,7 @@ import { clearAllPrompts } from '@/store/prompts'
 import { providerWaitText, setSessionProviderWait } from '@/store/provider-wait'
 import { setCurrentUsage, setTurnStartedAt } from '@/store/session'
 import { refreshSupportedSessionControlAfterTurn } from '@/store/session-control'
+import { isSingleThreadMode } from '@/store/single-thread'
 import { pruneFinishedSessionSubagents } from '@/store/subagents'
 import { clearActiveSessionTodos } from '@/store/todos'
 
@@ -33,9 +34,14 @@ function firstBillingLine(text: string): string {
  * we cache it per-session (drives the in-chat banner) AND raise one sticky,
  * billing-specific toast — never the generic "Hermes error" — with a smart CTA
  * (Nous → in-app Settings → Billing, other providers → their billing page).
+ *
+ * hc-1309: not in single-thread product mode. There the error card says it in
+ * APEX's words (the relay's own sentence for the weekly-credit wall) and offers
+ * 「用我自己的 Key」; the toast and the banner would add the engine's English
+ * ("Out of credits — Custom", /model) and a button to a page product mode hides.
  */
 function surfaceBillingBlock(sessionId: string, raw: unknown): void {
-  if (!raw || typeof raw !== 'object') {
+  if (!raw || typeof raw !== 'object' || isSingleThreadMode()) {
     return
   }
 

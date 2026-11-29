@@ -147,8 +147,17 @@ function LocationProbe() {
 }
 
 // Written out here rather than read from product-settings.ts: the check must not reuse what it checks.
+// hc-1309: an APEX account's 模型 is its own-key page (no rail entry, reached from 用量 and ⌘K).
 const KEPT: Record<Account, readonly string[]> = {
-  apex: ['config:personalization', 'config:memory', 'config:voice', 'notifications', 'config:appearance', 'about'],
+  apex: [
+    'config:personalization',
+    'config:memory',
+    'config:voice',
+    'notifications',
+    'config:appearance',
+    'about',
+    'config:model'
+  ],
   'own-key': [
     'config:personalization',
     'config:memory',
@@ -159,7 +168,15 @@ const KEPT: Record<Account, readonly string[]> = {
     'config:model',
     'providers'
   ],
-  tier: ['config:personalization', 'config:memory', 'config:voice', 'notifications', 'config:appearance', 'about']
+  tier: [
+    'config:personalization',
+    'config:memory',
+    'config:voice',
+    'notifications',
+    'config:appearance',
+    'about',
+    'config:model'
+  ]
 }
 
 /** The settings tab a location opens, `null` when it is not Settings; a field search target keeps its field. */
@@ -248,8 +265,11 @@ describe('⌘K: every row the product palette lists', () => {
         const base = target.tab.split('&')[0]
 
         expect(KEPT[account], `${landing.label} → ${landing.to}`).toContain(base)
-        // 记忆 is the ledger in product mode: no row may point at one of the engine's memory fields.
-        expect(target.field && base === 'config:memory', `${landing.label} → ${landing.to}`).toBe(false)
+        // 记忆 is the ledger in product mode: no row may point at one of the engine's memory fields;
+        // an APEX account's 模型 is its own-key page, so none at the engine's model fields either.
+        const fieldless = base === 'config:memory' || (account !== 'own-key' && base === 'config:model')
+
+        expect(Boolean(target.field) && fieldless, `${landing.label} → ${landing.to}`).toBe(false)
       }
     },
     120_000
@@ -368,6 +388,8 @@ const EXITS: Record<string, string> = {
   'app/settings/model-tier-settings.tsx → providers': 'inside 档位, itself folded',
   'app/settings/plugin-install-modal.tsx → keys': 'Capabilities › Plugins, whose doors hc-1085 folded',
   'app/settings/plugin-install-modal.tsx → plugins': 'a moved tab: redirects to Capabilities',
+  'app/settings/product-settings.ts → config:model':
+    '用量’s 对话模型 row (hc-1309): kept, an APEX account’s own-key page with no rail entry',
   'app/settings/product-settings.ts → plans': 'the account menu’s 升级 (hc-1133): kept, for an APEX account',
   'app/settings/product-settings.ts → usage': 'the account menu’s 本周额度 (hc-1133): kept',
   'app/settings/toolset-config-panel.tsx → keys': 'Capabilities › Toolsets, whose doors hc-1085 folded',
@@ -375,7 +397,7 @@ const EXITS: Record<string, string> = {
     'the status bar’s connection switcher; product mode’s bar drops it',
   'app/skills/index.tsx → config:model': 'Capabilities › vision, whose doors hc-1085 folded',
   'components/assistant-ui/thread/assistant-message.tsx → config:model':
-    '切换提供方 on an error: hidden where nobody picks a model (hc-1015); the user’s own key keeps 模型',
+    '切换提供方 on an error: hidden where nobody picks a model (hc-1015), where 用我自己的 Key / 模型设置 lead to the account’s own-key page instead (hc-1309); the user’s own key keeps 模型',
   'components/onboarding/index.tsx → providers': 'local models, behind the --local launch flag',
   'components/tips/use-tip-rotation.ts → providers': 'local models, behind the --local launch flag'
 }

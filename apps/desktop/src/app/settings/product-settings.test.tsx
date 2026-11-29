@@ -65,7 +65,8 @@ afterEach(() => {
 // Written out here rather than read from product-settings.ts: the check must not reuse what it checks.
 const COMMON = ['config:personalization', 'config:memory', 'config:voice', 'notifications', 'config:appearance', 'im']
 
-const PRODUCT = [...COMMON, 'activity', 'usage', 'account', 'plans', 'about']
+// hc-1309: an APEX account's 模型 is kept (its own-key page) but has no rail entry, like the plans page.
+const PRODUCT = [...COMMON, 'activity', 'usage', 'config:model', 'account', 'plans', 'about']
 
 const OWN_KEY = [...COMMON, 'usage', 'config:model', 'providers', 'about']
 
@@ -129,7 +130,9 @@ describe('settingsTabFolded / settingsRowFolded', () => {
     ['config:memory&field=memory.provider', true],
     ['notifications', false],
     ['about', false],
-    ['config:model', true],
+    // hc-1309: 模型 is the account's own-key page; the engine's model fields are not on it.
+    ['config:model', false],
+    ['config:model&field=model.default', true],
     ['providers&pview=keys', true],
     ['gateway', true],
     ['keybinds', true],
@@ -144,7 +147,7 @@ describe('settingsTabFolded / settingsRowFolded', () => {
     expect(settingsTabFolded(tab)).toBe(folded)
   })
 
-  it.each(['config:model', 'providers&pview=keys'])('own key: %s stays', tab => {
+  it.each(['config:model', 'config:model&field=model.default', 'providers&pview=keys'])('own key: %s stays', tab => {
     setAccount('own-key')
     setMode('product')
 
@@ -222,7 +225,6 @@ describe('the Settings overlay in product mode', () => {
   })
 
   it.each([
-    '/settings?tab=config:model',
     '/settings?tab=config:chat',
     '/settings?tab=config:workspace',
     '/settings?tab=config:safety',
@@ -245,6 +247,28 @@ describe('the Settings overlay in product mode', () => {
     for (const page of ['config-', 'vault-view', 'providers-view', 'gateway-view', 'keybind-view', 'keys-view']) {
       expect(document.body.textContent).not.toContain(page)
     }
+  })
+
+  it('an APEX account’s 模型 opens its own-key page; 用量 stays lit, and the rail keeps ten sections', () => {
+    setAccount('apex')
+    setMode('product')
+    renderSettings('/settings?tab=config:model')
+
+    expect(document.querySelector('[data-testid="product-model-settings"]')).not.toBeNull()
+    expect(document.body.textContent).not.toContain('config-model')
+    expect(document.querySelector('[data-tour="nav-config:model"]')).toBeNull()
+    expect(document.querySelector('[data-tour="nav-usage"]')?.className).toContain('bg-(--ui-bg-tertiary)')
+    expect(railLabels()).toHaveLength(10)
+  })
+
+  it('without an APEX account 模型 is the engine’s page, with its own rail entry', () => {
+    setAccount('own-key')
+    setMode('product')
+    renderSettings('/settings?tab=config:model')
+
+    expect(screen.getByText('config-model')).toBeTruthy()
+    expect(document.querySelector('[data-testid="product-model-settings"]')).toBeNull()
+    expect(document.querySelector('[data-tour="nav-config:model"]')?.className).toContain('bg-(--ui-bg-tertiary)')
   })
 
   it('switching to developer mode and back, the rail and the page follow at once', () => {

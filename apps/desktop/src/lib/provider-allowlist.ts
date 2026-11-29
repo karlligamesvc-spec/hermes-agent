@@ -39,13 +39,15 @@ export const DOMESTIC_PROVIDER_SLUGS: ReadonlySet<string> = new Set([
   'kimi-coding-cn', // Kimi / Moonshot (China platform.moonshot.cn)
   'alibaba', // Qwen Cloud / DashScope (通义千问)
   'alibaba-coding-plan', // Alibaba Cloud Coding Plan (Qwen)
+  'alibaba-token-plan-cn', // Alibaba Cloud Model Studio Token Plan, mainland (hc-1309: an own-key preset)
   'qwen-oauth', // Qwen OAuth
   'minimax', // MiniMax (international)
   'minimax-oauth', // MiniMax OAuth
   'minimax-cn', // MiniMax (China)
   'stepfun', // StepFun Step Plan
   'xiaomi', // Xiaomi MiMo
-  'tencent-tokenhub' // Tencent TokenHub
+  'tencent-tokenhub', // Tencent TokenHub
+  'tencent-tokenplan' // Tencent Token Plan (hc-1309: one of Settings › 模型's own-key presets)
 ])
 
 /** The ApexNodes managed-relay provider slug — the zero-key "platform" default.

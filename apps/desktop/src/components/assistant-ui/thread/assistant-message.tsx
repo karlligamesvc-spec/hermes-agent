@@ -40,7 +40,8 @@ import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { CopyButton } from '@/components/ui/copy-button'
 import { useI18n } from '@/i18n'
-import { type ErrorSurface, formatErrorDiagnostics, isOAuthReauthSurface } from '@/lib/error-surface'
+import { useOwnKeyCopy } from '@/i18n/own-key'
+import { type ErrorSurface, formatErrorDiagnostics, isOAuthReauthSurface, modelChoiceExit } from '@/lib/error-surface'
 import { triggerHaptic } from '@/lib/haptics'
 import {
   AlertCircle,
@@ -548,6 +549,38 @@ const SwitchProviderAction: FC<{ label: string; primary?: boolean }> = ({ label,
   )
 }
 
+/**
+ * hc-1309: where nobody picks a model on a chat surface (an APEX account in
+ * product mode, `$modelChoiceHidden`), the error card's way to Settings › 模型:
+ * 「用我自己的 Key」 off the weekly-credit wall, 「模型设置」 when the user's own
+ * key failed. The mirror of SwitchProviderAction, mounted under the same router gate.
+ */
+const ModelChoiceAction: FC<{ surface: ErrorSurface | undefined }> = ({ surface }) => {
+  const navigate = useNavigate()
+  const ownKey = useOwnKeyCopy()
+  const apexAccount = useModelChoiceHidden()
+  const exit = apexAccount ? modelChoiceExit(surface, true) : null
+
+  if (!exit) {
+    return null
+  }
+
+  return (
+    <Button
+      data-model-choice-exit={exit}
+      onClick={() => {
+        triggerHaptic('submit')
+        navigate(`${SETTINGS_ROUTE}?tab=config:model`)
+      }}
+      size="sm"
+      type="button"
+    >
+      <KeyRound className="size-3.5" />
+      {exit === 'use-own-key' ? ownKey.useOwnKeyAction : ownKey.openModelSettings}
+    </Button>
+  )
+}
+
 const ErrorRecoveryActions: FC = () => {
   const { t } = useI18n()
   const copy = t.assistant.thread
@@ -676,6 +709,7 @@ const ErrorRecoveryActions: FC = () => {
         {showSwitchProvider && inRouter && (
           <SwitchProviderAction label={copy.errorSwitchProvider} primary={switchProviderIsPrimary} />
         )}
+        {inRouter && <ModelChoiceAction surface={surface} />}
       </div>
 
       <details className="group/error-diagnostics border-t border-[color-mix(in_srgb,var(--dt-destructive)_16%,var(--ui-stroke-secondary))] pt-2">
