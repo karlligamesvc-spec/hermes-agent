@@ -33,6 +33,11 @@ vi.mock('@/app/settings/notifications-settings', () => ({ NotificationsSettings:
 vi.mock('@/app/settings/personalization-settings', () => ({
   PersonalizationSettings: () => <div>personalization-view</div>
 }))
+// hc-1309: an APEX account's 模型 page and 用量's 对话模型 row (product-model-settings.test.tsx tests them).
+vi.mock('@/app/settings/product-model-settings', () => ({
+  ModelChoiceUsageRow: () => <div>usage-model-row</div>,
+  ProductModelSettings: () => <div>product-model-view</div>
+}))
 vi.mock('@/app/settings/providers-settings', () => ({
   PROVIDER_VIEWS: ['accounts', 'keys', 'custom-endpoints', 'local'],
   ProvidersSettings: ({ view }: { view: string }) => <div>providers-view-{view}</div>

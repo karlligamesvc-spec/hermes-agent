@@ -2,7 +2,8 @@
  * hc-1109: what product mode's Settings shows that the other modes don't — its
  * rail (product-settings.ts says which tabs, in which order) and the 记忆,
  * 连接微信和飞书 and 用量 pages. hc-1133 adds 账号, 助手与记录 and the plans page
- * (product-account-settings.tsx).
+ * (product-account-settings.tsx); hc-1309 an APEX account's 模型
+ * (product-model-settings.tsx).
  */
 
 import { useStore } from '@nanostores/react'
@@ -12,6 +13,7 @@ import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import { planLabel, upgradeLabel, useAccountMenuCopy } from '@/i18n/account-menu'
+import { useOwnKeyCopy } from '@/i18n/own-key'
 import { useSettingsProductCopy } from '@/i18n/settings-product'
 import { formatUsedPercent, useSingleThreadSidebarCopy } from '@/i18n/single-thread-sidebar'
 import { BarChart3, Brain, MessageCircle } from '@/lib/icons'
@@ -34,7 +36,13 @@ import {
   ProductActivitySettings,
   ProductPlansSettings
 } from './product-account-settings'
-import { $productSettingsViews, SETTINGS_PLANS_ROUTE } from './product-settings'
+import { ModelChoiceUsageRow, ProductModelSettings } from './product-model-settings'
+import {
+  $productSettingsViews,
+  railEntryFor,
+  SETTINGS_PLANS_ROUTE,
+  settingsModelPageIsAccounts
+} from './product-settings'
 import type { SettingsView } from './types'
 
 /** The rail as given outside product mode; in product mode only the kept tabs, in product order. */
@@ -46,6 +54,7 @@ export function useProductSettingsRail(
   const views = useStore($productSettingsViews)
   const copy = useSettingsProductCopy()
   const accountCopy = useAccountMenuCopy()
+  const ownKeyCopy = useOwnKeyCopy()
 
   return useMemo(() => {
     if (!views) {
@@ -54,8 +63,11 @@ export function useProductSettingsRail(
 
     const byId = new Map(groups.map(group => [group.id, group]))
 
+    // A page with no entry of its own (the plans page, an APEX account's 模型) lights the one it belongs to.
+    const lit = railEntryFor(activeView, views) ?? activeView
+
     const own = (id: SettingsView, icon: OverlayNavGroup['icon'], label: string): OverlayNavGroup => ({
-      active: activeView === id,
+      active: lit === id,
       icon,
       id,
       label,
@@ -63,26 +75,25 @@ export function useProductSettingsRail(
     })
 
     const memory = byId.get('config:memory')
+    // 模型, never 档位: tier mode's name for the engine's page is not product mode's.
+    const model = byId.get('config:model')
 
-    // The plans page has no entry: it is opened from 升级 and belongs to 账号, which stays lit.
     const productOnly: Partial<Record<string, OverlayNavGroup>> = {
-      account: {
-        ...own('account', ACCOUNT_ICON, accountCopy.account),
-        active: activeView === 'account' || activeView === 'plans'
-      },
+      account: own('account', ACCOUNT_ICON, accountCopy.account),
       activity: own('activity', ACTIVITY_ICON, accountCopy.activity),
       'config:memory': memory && { ...memory, label: copy.memory },
+      'config:model': model && { ...model, label: ownKeyCopy.title },
       im: own('im', MessageCircle, copy.im),
       usage: own('usage', BarChart3, copy.usage)
     }
 
     // One short list: no gap before 提供方 (developer mode sets one off its sub-nav).
     return views.flatMap(view => {
-      const group = productOnly[view] ?? byId.get(view)
+      const group = railEntryFor(view, views) ? undefined : (productOnly[view] ?? byId.get(view))
 
       return group ? [{ ...group, gapBefore: false }] : []
     })
-  }, [accountCopy, activeView, copy, groups, select, views])
+  }, [accountCopy, activeView, copy, groups, ownKeyCopy, select, views])
 }
 
 /** The page for a product-only tab (and 记忆, the ledger here); null for every other tab. */
@@ -96,6 +107,10 @@ export function productSettingsPage(view: string): ReactNode {
 
     case 'config:memory':
       return <ProductMemorySettings />
+
+    // An APEX account's own page; without an account, the engine's model page as before.
+    case 'config:model':
+      return settingsModelPageIsAccounts() ? <ProductModelSettings /> : null
 
     case 'im':
       return <ProductImSettings />
@@ -214,6 +229,7 @@ function ProductUsageSettings() {
             title={accountCopy.weeklyUsage}
           />
         )}
+        {isApexAccount(auth) && <ModelChoiceUsageRow />}
       </div>
     </SettingsContent>
   )

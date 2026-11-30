@@ -1,0 +1,68 @@
+[
+  {
+    "id": "aliyun-token-plan",
+    "provider": "alibaba-token-plan-cn",
+    "keyEnv": "ALIBABA_TOKEN_PLAN_CN_API_KEY",
+    "baseUrlEnv": "ALIBABA_TOKEN_PLAN_CN_BASE_URL",
+    "baseUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+    "models": ["qwen3.7-plus", "qwen3.7-max", "auto", "qwen3.8-flash"],
+    "plan": true,
+    "keyPrefixes": ["sk-sp-"],
+    "consoleUrl": "https://bailian.console.aliyun.com/cn-beijing/subscription/token-plan/personal"
+  },
+  {
+    "id": "tencent-token-plan",
+    "provider": "tencent-tokenplan",
+    "keyEnv": "TOKENPLAN_API_KEY",
+    "baseUrlEnv": "TOKENPLAN_BASE_URL",
+    "baseUrl": "https://tokenhub.tencentmaas.com/plan/anthropic",
+    "models": ["tc-code-latest", "glm-5.4", "kimi-k3.1-pro", "deepseek-v4-pro-0813", "hy4"],
+    "plan": true,
+    "keyPrefixes": ["sk-tp-"],
+    "consoleUrl": "https://console.cloud.tencent.com/tokenhub/tokenplan/common"
+  },
+  {
+    "id": "kimi-code",
+    "provider": "kimi-coding",
+    "keyEnv": "KIMI_API_KEY",
+    "baseUrlEnv": "KIMI_BASE_URL",
+    "baseUrl": "https://api.kimi.com/coding",
+    "models": ["kimi-for-coding", "k3.1-pro", "k3"],
+    "plan": true,
+    "keyPrefixes": ["sk-kimi-"],
+    "consoleUrl": "https://www.kimi.com/code/console"
+  },
+  {
+    "id": "glm-coding-plan",
+    "provider": "zai",
+    "keyEnv": "GLM_API_KEY",
+    "baseUrlEnv": "GLM_BASE_URL",
+    "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
+    "models": ["glm-5.3", "glm-5.4", "glm-5.3-flash"],
+    "plan": true,
+    "keyPrefixes": [],
+    "consoleUrl": "https://bigmodel.cn/coding-plan/personal/overview"
+  },
+  {
+    "id": "mimo-token-plan",
+    "provider": "xiaomi",
+    "keyEnv": "XIAOMI_API_KEY",
+    "baseUrlEnv": "XIAOMI_BASE_URL",
+    "baseUrl": "https://token-plan-cn.xiaomimimo.com/v1",
+    "models": ["mimo-v2.6-pro", "mimo-v2.6-flash"],
+    "plan": true,
+    "keyPrefixes": ["tp-", "ttp-"],
+    "consoleUrl": "https://platform.xiaomimimo.com/#/console/plan-manage"
+  },
+  {
+    "id": "deepseek",
+    "provider": "deepseek",
+    "keyEnv": "DEEPSEEK_API_KEY",
+    "baseUrlEnv": "DEEPSEEK_BASE_URL",
+    "baseUrl": "https://api.deepseek.com",
+    "models": ["deepseek-flash", "deepseek-v4-pro"],
+    "plan": false,
+    "keyPrefixes": [],
+    "consoleUrl": "https://platform.deepseek.com/api_keys"
+  }
+]

@@ -6,6 +6,8 @@
 // Advisory contract: older backends never send this — every consumer must
 // keep working when it is absent (legacy string-sniffing stays as fallback).
 
+import { MANAGED_PROVIDER_SLUG } from './provider-allowlist'
+
 export const ERROR_SURFACE_LAYERS = [
   'provider',
   'endpoint',
@@ -78,6 +80,64 @@ export function isOAuthReauthSurface(surface: ErrorSurface | null | undefined): 
   provider: string
 } {
   return surface?.layer === 'auth' && surface.authKind === 'oauth' && Boolean(surface.provider)
+}
+
+/**
+ * hc-1309: was this turn on the APEX relay? The engine names the relay's
+ * runtime provider `custom` (the managed endpoint is a custom provider); the
+ * user's own key is one of the presets' engine providers (lib/own-key.ts).
+ */
+function onApexRelay(surface: ErrorSurface): boolean {
+  const provider = String(surface.provider || '')
+    .trim()
+    .toLowerCase()
+
+  return !provider || provider === 'custom' || provider === MANAGED_PROVIDER_SLUG
+}
+
+/** Where an error card sends someone about the model: off the APEX relay, or to fix their own key. */
+export type ModelChoiceExit = 'model-settings' | 'use-own-key'
+
+/**
+ * hc-1309, for product mode's error card:
+ *  - `use-own-key`: an APEX account's turn on the relay hit a billing wall — the
+ *    week's credit is used up (hc-1307's 402), and the user's own key is the way on;
+ *  - `model-settings`: the user's own key failed on billing (the vendor's plan or
+ *    balance ran out) or on auth (the vendor refused the key);
+ *  - null: anything else, including the relay refusing the account's key, which
+ *    the managed recovery owns (store/managed-recovery.ts).
+ * Without an APEX account every turn is on the user's own key.
+ */
+export function modelChoiceExit(
+  surface: ErrorSurface | null | undefined,
+  apexAccount: boolean
+): ModelChoiceExit | null {
+  if (!surface || (surface.layer !== 'billing' && surface.layer !== 'auth')) {
+    return null
+  }
+
+  if (apexAccount && onApexRelay(surface)) {
+    return surface.layer === 'billing' ? 'use-own-key' : null
+  }
+
+  return 'model-settings'
+}
+
+const HTTP_SENTENCE_MAX = 300
+
+/**
+ * The service's own sentence in an engine failure summary: what follows
+ * `HTTP <status>:` (agent/api_error_summary.py), first line only. For the APEX
+ * relay's weekly-credit 402 this is the relay's whole sentence, in Chinese.
+ */
+export function httpErrorSentence(errorText: string): null | string {
+  const words = /^HTTP \d{3}:[ \t]*([^\n]+)/.exec(errorText.trim())?.[1]?.trim()
+
+  if (!words) {
+    return null
+  }
+
+  return words.length > HTTP_SENTENCE_MAX ? `${words.slice(0, HTTP_SENTENCE_MAX - 1)}…` : words
 }
 
 /** Plain-text error-details blob for the error card's "Copy error details". */
