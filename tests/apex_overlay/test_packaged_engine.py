@@ -129,7 +129,8 @@ def test_source_build_env_refuses_an_installed_engine_before_pm(engine_running, 
     assert _snapshot(engine_running) == before
 
 
-def test_source_build_env_still_acquires_npm_for_a_checkout(tmp_path, monkeypatch):
+def test_source_build_env_still_acquires_pnpm_for_a_checkout(tmp_path, monkeypatch):
+    """A source checkout still gets PM's package manager: pnpm since upstream v0.23.5 (hc-1317)."""
     from hermes_cli.source_build import source_build_env
     from pm import paths
     from pm.package import Runner
@@ -138,7 +139,7 @@ def test_source_build_env_still_acquires_npm_for_a_checkout(tmp_path, monkeypatc
     monkeypatch.setattr(paths, "repo_root", lambda: tmp_path)
     monkeypatch.setattr(pm, "ensure", lambda name, **kwargs: acquired.append(name) or Runner(name, kwargs["base_env"]))
     assert source_build_env()["CI"] == "1"
-    assert acquired == ["npm"]
+    assert acquired == ["pnpm"]
 
 
 def test_no_source_script_runs_against_an_installed_engine(engine, tmp_path, monkeypatch):

@@ -96,12 +96,17 @@ const payloadEvents = {
   branch: { event_name: 'push', ref: 'refs/heads/feature', sha: SHA },
 }
 
+// ApexNodes hc-1317: the fork keeps upstream's Linux bundled builds disabled (build-linux-* are
+// one-step stubs without a cache leg) until they are re-enabled in desktop-bundled-release.yml.
+const LINUX_BUNDLES_DISABLED = ['build-linux-x64', 'build-linux-arm64']
+  .every(id => /\(disabled for now\)/.test(desktop.jobs[id]?.name ?? ''))
+
 it('finds a release and a commit leg for every native target, a release leg per Linux target, and the payload producer', () => {
   const legs = desktopLegs.map(([, job]) => `${targetOf(job)}:${job['cache-mode']}`).sort()
   const targets = ['darwin-arm64', 'win32-arm64', 'win32-x64']
   // Linux builds only on tag builds, so it has no read-only commit leg.
   expect(legs).toEqual([...targets.flatMap(target => [`${target}:read`, `${target}:write`]),
-    'linux-arm64:write', 'linux-x64:write'].sort())
+    ...(LINUX_BUNDLES_DISABLED ? [] : ['linux-arm64:write', 'linux-x64:write'])].sort())
   expect(cacheUsers(payload)).toHaveLength(1)
 })
 

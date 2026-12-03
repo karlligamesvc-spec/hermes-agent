@@ -123,11 +123,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
 
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+      # hc-1317: pnpm since upstream v0.23.5. PM's pins (pm/lock.json) give Node and pnpm; Node stays
+      # major 26: the engine bundle's gzip bytes follow the Node major (hc-1058), change it only in a
+      # minor release; 26 since 0.18.0 (hc-1233).
+      - name: Set up locked Node and pnpm
+        uses: ./.github/actions/setup-pm
         with:
-          node-version: 26  # the engine bundle's gzip bytes follow the Node major (hc-1058): change it only in a minor release; 26 since 0.18.0 (hc-1233)
-          cache: npm
+          toolchain: node
 
       - name: Record release identity
         id: release-identity
@@ -138,9 +140,10 @@ jobs:
           node -e "const p=require('./bundled-runtime.json'); process.stdout.write('runtime_commit='+p.runtime_commit+'\\nruntime_version='+p.runtime_version+'\\n')" >> "$GITHUB_OUTPUT"
 
       # Root install: apps/desktop's build asserts a root workspace install
-      # (assert-root-install.cjs) and links @hermes/shared via the workspace.
-      - name: Install dependencies (root workspaces)
-        run: npm ci
+      # (assert-root-install.cjs) and links @hermes/shared via the workspace. Only apps/desktop and
+      # what it depends on; Electron's postinstall is allowed in pnpm-workspace.yaml (allowBuilds).
+      - name: Install dependencies (apps/desktop workspace)
+        run: pnpm install --frozen-lockfile --prod=false --filter "{./apps/desktop}..."
 
       - name: Import Developer ID certificate
         env:
@@ -239,10 +242,10 @@ jobs:
             ${{ runner.temp }}/bundled-engine/runtime-payload-notary.json
             ${{ runner.temp }}/bundled-engine/*.notarization-checks.json
 
-      # `npm run build` = assert-icon/root-install + write-build-stamp +
+      # `pnpm run build` = assert-icon/root-install + write-build-stamp +
       # stage-install-script + stage-native-deps + tsc + vite build — the
       # renderer/dist, install-stamp.json and native-deps that electron-builder
-      # packs. `npm run builder` alone does NOT run it: on a clean runner that
+      # packs. `pnpm run builder` alone does NOT run it: on a clean runner that
       # shipped an asar with NO dist/index.html (white screen on launch, caught
       # 2026-07-05). afterSign (scripts/notarize.cjs) submits to notarytool and
       # staples; without the APPLE_* secrets it logs and skips (stays signed).
@@ -254,11 +257,11 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           # The engine and shell share the native matrix target.
           npm_config_arch: ${{ matrix.arch }}
-        # npm run build 先行(dist/stamp/native-deps,白屏防线);--publish never:
+        # pnpm run build 先行(dist/stamp/native-deps,白屏防线);--publish never:
         # build.publish (generic COS feed) 存在使 electron-builder 产出
         # latest-mac.yml + *.blockmap,但不从这里上传(generic provider 本就
         # 不支持推送——下方 COS 步用 coscmd 上传全家桶)。
-        run: npm run build && npm run builder -- --mac dmg zip --${{ matrix.arch }} --publish never
+        run: pnpm run build && pnpm run builder --mac dmg zip --${{ matrix.arch }} --publish never
 
       # Packaged-content gate: electron-builder happily packs an asar missing
       # the renderer (it does not validate inputs), which ships as a white

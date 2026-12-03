@@ -42,6 +42,16 @@ const BOOTSTRAP_INFO_PLIST = path.join(BOOTSTRAP_TAURI_DIR, 'Info.plist')
 
 const DEVICE_PREFIX = 'com.apple.security.device.'
 
+// ApexNodes hc-1317: the APEX Desktop baseline keeps its Info.plist strings in package.json
+// (build.mac.extendInfo) and declares no NSAppleEventsUsageDescription: it does not automate other
+// apps, so its plists stay without the Apple Events entitlement. Declaring the usage string turns the
+// test below on, and both plists must then grant it. Upstream's layout (no build.mac) always runs it.
+const DESKTOP_MAC_INFO = JSON.parse(
+  fs.readFileSync(path.join(REPO_ROOT, 'apps', 'desktop', 'package.json'), 'utf8')
+).build?.mac?.extendInfo
+const AUTOMATES_APPLE_EVENTS =
+  DESKTOP_MAC_INFO === undefined || 'NSAppleEventsUsageDescription' in DESKTOP_MAC_INFO
+
 function loadEntitlements(plistPath: string): Record<string, unknown> {
   assert.ok(fs.existsSync(plistPath), `missing entitlements file: ${plistPath}`)
   const data = plist.parse(fs.readFileSync(plistPath, 'utf-8'))
@@ -65,7 +75,7 @@ test('inherit plist grants microphone (regression #37718)', () => {
   )
 })
 
-test('both plists grant Apple Events automation', () => {
+test.skipIf(!AUTOMATES_APPLE_EVENTS)('both plists grant Apple Events automation', () => {
   const main = loadEntitlements(MAIN_PLIST)
   const inherit = loadEntitlements(INHERIT_PLIST)
 

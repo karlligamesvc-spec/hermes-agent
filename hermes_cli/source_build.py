@@ -48,7 +48,7 @@ def source_build_env(base_env: dict | None = None, *, explicit: bool = False, ve
     # activated in-process. Icon generation starts an isolated child, which needs
     # the selected venv executable rather than the store interpreter.
     root = repo_root()
-    refusal = packaged_engine_refusal(root)  # before PM acquires npm
+    refusal = packaged_engine_refusal(root)  # before PM acquires pnpm
     if refusal:
         raise RuntimeError(refusal)
     python = str(project_python(root)) if running_from_selected_environment(root) else sys.executable

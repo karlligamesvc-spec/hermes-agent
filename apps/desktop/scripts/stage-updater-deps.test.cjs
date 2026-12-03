@@ -69,3 +69,18 @@ test('nothing resolvable (main missing, no index.js) -> null, never a lying path
 test('unreadable package dir -> null', () => {
   assert.equal(entryRelFor(path.join(os.tmpdir(), 'hc436-definitely-missing-dir')), null)
 })
+
+// hc-1317: pnpm resolves each package into its virtual-store slot; the staged tree must put it at
+// <name> (scoped names keep their scope), where require() from vendor/node_modules looks.
+const { stagedDestFor, STAGE_NODE_MODULES } = require('./stage-updater-deps.cjs')
+
+for (const [name, srcDir, expected] of [
+  ['electron-updater', '/repo/node_modules/.pnpm/electron-updater@6.8.9/node_modules/electron-updater', 'electron-updater'],
+  ['@scope/pkg', '/repo/node_modules/.pnpm/@scope+pkg@1.0.0/node_modules/@scope/pkg', '@scope/pkg'],
+  ['fs-extra', '/repo/node_modules/electron-updater/node_modules/fs-extra', 'electron-updater/node_modules/fs-extra'],
+]) {
+  test(`staged at ${expected}: ${srcDir}`, () => {
+    const from = srcDir.split('/').join(path.sep)
+    assert.equal(path.relative(STAGE_NODE_MODULES, stagedDestFor(name, from)).split(path.sep).join('/'), expected)
+  })
+}

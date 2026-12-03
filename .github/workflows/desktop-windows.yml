@@ -102,11 +102,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
 
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+      # hc-1317: pnpm since upstream v0.23.5. PM's pins (pm/lock.json) give Node and pnpm; Node stays
+      # major 26: the engine bundle's gzip bytes follow the Node major (hc-1058), change it only in a
+      # minor release; 26 since 0.18.0 (hc-1233).
+      - name: Set up locked Node and pnpm
+        uses: ./.github/actions/setup-pm
         with:
-          node-version: 26  # the engine bundle's gzip bytes follow the Node major (hc-1058): change it only in a minor release; 26 since 0.18.0 (hc-1233)
-          cache: npm
+          toolchain: node
 
       - name: Record release identity
         id: release-identity
@@ -118,9 +120,10 @@ jobs:
           node -e "const p=require('./bundled-runtime.json'); process.stdout.write('runtime_commit='+p.runtime_commit+'\\nruntime_version='+p.runtime_version+'\\n')" >> "$GITHUB_OUTPUT"
 
       # Root install: apps/desktop's build asserts a root workspace install
-      # (assert-root-install.cjs) and links @hermes/shared via the workspace.
-      - name: Install dependencies (root workspaces)
-        run: npm ci
+      # (assert-root-install.cjs) and links @hermes/shared via the workspace. Only apps/desktop and
+      # what it depends on; Electron's postinstall is allowed in pnpm-workspace.yaml (allowBuilds).
+      - name: Install dependencies (apps/desktop workspace)
+        run: pnpm install --frozen-lockfile --prod=false --filter "{./apps/desktop}..."
 
       - name: Prove owned Windows process trees release executable locks
         working-directory: apps/desktop
@@ -189,7 +192,7 @@ jobs:
         working-directory: apps/desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npm run dist:win -- --publish never
+        run: pnpm run dist:win --publish never
 
       # hc-436: symmetric updater-deps integrity gate. The Mac workflow already
       # verified electron-updater survived into the packaged Resources; Windows

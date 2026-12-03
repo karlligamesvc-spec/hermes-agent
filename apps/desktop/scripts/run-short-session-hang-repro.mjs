@@ -223,8 +223,19 @@ function resolveRef(rawRef) {
   return resolved
 }
 
+// The root lock: pnpm's since hc-1317 (upstream v0.23.5), npm's before.
+function readRootLock(sha) {
+  for (const file of ['pnpm-lock.yaml', 'package-lock.json']) {
+    const object = `${sha}:${file}`
+    if (spawnSync('git', ['cat-file', '-e', '--end-of-options', object], { cwd: REPO_ROOT }).status === 0) {
+      return run('git', ['show', '--end-of-options', object])
+    }
+  }
+  throw new Error(`${sha} has neither pnpm-lock.yaml nor package-lock.json`)
+}
+
 function readTargetMetadata(sha) {
-  const lock = run('git', ['show', '--end-of-options', `${sha}:package-lock.json`])
+  const lock = readRootLock(sha)
   const pyproject = run('git', ['show', '--end-of-options', `${sha}:pyproject.toml`])
   const uvLock = run('git', ['show', '--end-of-options', `${sha}:uv.lock`])
   const pkg = JSON.parse(run('git', ['show', '--end-of-options', `${sha}:apps/desktop/package.json`]))
@@ -289,7 +300,8 @@ function prepareTarget(label, sha, root, output) {
 
     const targetDesktop = join(targetRoot, 'apps/desktop')
     const buildLog = join(output, `${label}-build.log`)
-    run('npm', ['run', '--prefix', 'apps/desktop', 'build'], {
+    const pnpm = existsSync(join(targetRoot, 'pnpm-lock.yaml'))
+    run(pnpm ? 'pnpm' : 'npm', pnpm ? ['-C', 'apps/desktop', 'run', 'build'] : ['run', '--prefix', 'apps/desktop', 'build'], {
       cwd: targetRoot,
       env: sanitizedEnv({ VITE_SHORT_SESSION_HANG_REPRO: '1' }),
       logPath: buildLog

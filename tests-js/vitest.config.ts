@@ -28,6 +28,14 @@ export const APEX_DESKTOP_BASELINE: Record<string, string[]> = {
   'renderer-syntax-node.test.mjs': ['apps/desktop/scripts/check-chunks-parse.mjs'],
   // APEX's own notarize.mjs predates upstream's notarytool wait/resume recovery, which this tests.
   'notarize.test.mjs': [PRODUCT_IDENTITY],
+  // hc-1317 (v0.23.5): commit-claim stamps come from upstream's product identity (APEX's
+  // write-build-stamp.mjs has no buildStampPayload).
+  'commit-claim-smoke.test.mjs': [PRODUCT_IDENTITY],
+  // hc-1317 (v0.23.5): the Node programs upstream's desktop build cache (scripts/bundles/desktop_prepare.py)
+  // runs; APEX Desktop builds through desktop-release.yml and never uses that cache.
+  'desktop-build-cache-inputs.test.mjs': [
+    'apps/desktop/scripts/prepare-packaging-tools.mjs', 'apps/desktop/scripts/probe-prepared-native.mjs',
+  ],
 }
 
 const baselineExcludes = Object.entries(APEX_DESKTOP_BASELINE)

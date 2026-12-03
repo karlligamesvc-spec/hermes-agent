@@ -121,7 +121,7 @@ function ensurePackagedApp() {
     return
   }
 
-  run('npm', ['run', 'pack'])
+  run('pnpm', ['run', 'pack'])
 }
 
 function resolveDmgPath() {
@@ -167,7 +167,7 @@ function ensureDmg() {
   if (process.env.HERMES_DESKTOP_SKIP_BUILD === '1' && exists(resolveDmgPath())) {
     return
   }
-  run('npm', ['run', 'dist:mac:dmg'])
+  run('pnpm', ['run', 'dist:mac:dmg'])
 }
 
 function ensureNsis() {
@@ -177,7 +177,7 @@ function ensureNsis() {
   if (process.env.HERMES_DESKTOP_SKIP_BUILD === '1' && resolveNsisPath()) {
     return
   }
-  run('npm', ['run', 'dist:win:nsis'])
+  run('pnpm', ['run', 'dist:win:nsis'])
 }
 
 function openApp() {
@@ -405,14 +405,14 @@ function printArtifacts(options = {}) {
 
 function help() {
   console.log(`Usage:
-  npm run test:desktop:existing  # build packaged app, launch with normal PATH/existing Hermes
-  npm run test:desktop:fresh     # build packaged app, launch with temp userData + HERMES_HOME
-  npm run test:desktop:dmg       # (macOS only) build DMG and open it
-  npm run test:desktop:nsis      # (win32 only) build NSIS installer
-  npm run test:desktop:all       # build installer, validate app payload, print paths
+  pnpm run test:desktop:existing  # build packaged app, launch with normal PATH/existing Hermes
+  pnpm run test:desktop:fresh     # build packaged app, launch with temp userData + HERMES_HOME
+  pnpm run test:desktop:dmg       # (macOS only) build DMG and open it
+  pnpm run test:desktop:nsis      # (win32 only) build NSIS installer
+  pnpm run test:desktop:all       # build installer, validate app payload, print paths
 
 Fast rerun (skip rebuild if the packaged app already exists):
-  HERMES_DESKTOP_SKIP_BUILD=1 npm run test:desktop:fresh
+  HERMES_DESKTOP_SKIP_BUILD=1 pnpm run test:desktop:fresh
 `)
 }
 

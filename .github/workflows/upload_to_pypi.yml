@@ -51,29 +51,23 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # 8.2.0
 
-      - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      # hc-1317: pnpm since upstream v0.23.5 (one workspace lock at the root; Node >= 26 per root engines).
+      - name: Set up locked Node and pnpm
+        uses: ./.github/actions/setup-pm
         with:
-          node-version: "22"
+          toolchain: node
 
-      - name: Build web dashboard
+      - name: Install web dashboard and TUI dependencies
         uses: ./.github/actions/retry
         with:
-          command: npm ci
-          working-directory: web
+          command: pnpm install --frozen-lockfile --prod=false --filter "{./web}..." --filter "{./ui-tui}..."
 
       - name: Compile web dashboard
-        run: npm run build
+        run: pnpm run build
         working-directory: web
 
-      - name: Build TUI bundle
-        uses: ./.github/actions/retry
-        with:
-          command: npm ci
-          working-directory: ui-tui
-
       - name: Compile TUI bundle
-        run: npm run build
+        run: pnpm run build
         working-directory: ui-tui
 
       - name: Bundle TUI into hermes_cli

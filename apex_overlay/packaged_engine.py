@@ -13,7 +13,8 @@ The bundle ships the built TUI (``hermes_cli/tui_dist``, the layout of upstream'
 and its own Node. From the engine's own bundle manifest this module provides:
 
 - ``bundled_node``: the Node the shipped TUI runs on, so PM never downloads one;
-- ``build_refusal``: why a frontend build must not start, before PM acquires npm or anything is written.
+- ``build_refusal``: why a frontend build must not start, before PM acquires its package manager
+  (pnpm since upstream v0.23.5, npm before) or anything is written.
 
 ``hermes_cli/main_tui_launch.py`` and ``hermes_cli/source_build.py`` call these through one hook
 each, tolerating a tree without this package. A plugin ``apply()`` cannot arm them in time:
@@ -53,12 +54,12 @@ def bundled_node(root: Path) -> str | None:
 
 
 def build_refusal(root: Path) -> str | None:
-    """Why no frontend build (PM's npm, ``npm ci``, a compiler) may run for ``root``; ``None`` if it may."""
+    """Why no frontend build (PM's pnpm, its install, a compiler) may run for ``root``; ``None`` if it may."""
     if bundle_manifest(root) is None:
         return None
     return (
         f"{root} is an engine installed by APEX Desktop. Hermes does not build frontends inside it: "
-        "npm ci and the compilers would rewrite files Desktop verifies at every launch, and they "
+        "the package install and the compilers would rewrite files Desktop verifies at every launch, and they "
         "need the network. `hermes --tui` runs the TUI shipped with the engine; the web dashboard, "
         "`hermes --tui --dev` and `hermes desktop` need a Hermes source checkout."
     )

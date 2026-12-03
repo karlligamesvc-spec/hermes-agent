@@ -48,7 +48,7 @@ test('checkRootInstall fails when katex is missing but vite is present', () => {
     const result = checkRootInstall(appDir, tempRoot)
     assert.equal(result.ok, false)
     assert.match(result.error, /katex/)
-    assert.match(result.error, /npm ci/)
+    assert.match(result.error, /pnpm install --frozen-lockfile/)
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true })
   }

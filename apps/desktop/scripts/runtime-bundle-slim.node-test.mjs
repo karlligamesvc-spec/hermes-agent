@@ -5,6 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 
 import { BUNDLE_EXCLUDED_PATHS, excludedAgentBrowserBinaries, pruneUnusedRuntimePaths } from '../../../scripts/build-runtime-bundle.mjs'
+import { lockImporters } from '../../../scripts/build/pnpm-lock.mjs'
 
 // hc-951: the engine bundle drops paths no installed engine reads. These tests pin what goes, and
 // derive what must stay from the consumers themselves, so widening the list past a reader turns red.
@@ -106,11 +107,12 @@ test('the model catalog seed that hermes reads from the install root stays in th
   }
 })
 
-test('every npm workspace manifest stays, because frontend builds reach their installed-engine refusal through them', () => {
-  const lock = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package-lock.json'), 'utf8'))
-  const workspaces = Object.values(lock.packages).filter(entry => entry.link).map(entry => entry.resolved)
+// hc-1317: pnpm since upstream v0.23.5, so the workspaces are the lock's importers ('.' is the root).
+test('every workspace manifest stays, because frontend builds reach their installed-engine refusal through them', () => {
+  const workspaces = Object.keys(lockImporters(fs.readFileSync(path.join(repoRoot, 'pnpm-lock.yaml'), 'utf8')))
+    .filter(dir => dir !== '.')
   assert.ok(workspaces.includes('ui-tui') && workspaces.includes('apps/shared'), 'the lock no longer links the TUI workspaces')
-  for (const rel of [...workspaces.map(dir => `${dir}/package.json`), 'package.json', 'package-lock.json']) {
+  for (const rel of [...workspaces.map(dir => `${dir}/package.json`), 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']) {
     assert.ok(!isExcluded(rel), `${rel} is excluded, but frontend builds reach their installed-engine refusal through the workspace manifests`)
   }
 })
