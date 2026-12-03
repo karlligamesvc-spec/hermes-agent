@@ -142,8 +142,22 @@
 | `test_title_generator.py` 1 条 | 上游新加 `weakref.finalize(upgrade, hold.close)`：升级线程对象被回收时关掉它写入的存储。fork 这条测试用 `side_effect` 返回一个没人持有的临时 mock，GC 时机一到存储就关了，标题写不进去（单独跑 3/3 红，开 DEBUG 日志反而绿） | 测试持有 `maybe_auto_title` 返回的线程对象，和真实线程运行期间一直存活一致。同类写法全仓只有这一处 |
 | `test_session_skill_previews.py`（hc-999） | 同上文“全量 pytest 抓到的合并缺陷”一节 | 已在那一节修 |
 | 本机能复现、CI 上没红的 | `test_update_ci_routing.py` 本机 16 条：macOS 自带 bash 3.2 没有 `mapfile`（给本机加一个 `mapfile` 补丁后两文件 61 条全过） | 环境问题，不改 |
-| 只在 CI 上红、计时类 | `test_owner_loop_claim_read`（owner loop 落后 4.03 s）、`test_approval_windows` 的线性时间检查（3.0 s，上限 2 s） | 负载敏感；fork main 上 `test_approval_windows.py` 是绿的。看第三轮 CI |
-| 只在 Linux CI 上红 | `test_single_profile_host_serves_new_profile.py`：rescan 在 5 秒内没等到 reconcile 完成，回 `pending`，没有 `added`。这个文件在 fork main 的 CI 上 3.8 s 全过，这次 20 s；本机（强制在 macOS 上跑）3.9 s 全过；上游 v0.23.5 的 stable release 是绿的 | 原因没查到。看第三轮 CI，若再红就推诊断提交 |
+| 只在 CI 上红、计时类 | `test_owner_loop_claim_read`（owner loop 落后 4.03 s）、`test_approval_windows` 的线性时间检查（3.0 s，上限 2 s） | 第三轮：前者通过（负载抖动）；后者见下一节 |
+| 只在 Linux CI 上红 | `test_single_profile_host_serves_new_profile.py`：rescan 在 5 秒内没等到 reconcile 完成，回 `pending`，没有 `added` | 原因已查到，见下一节 |
+
+## 第三次 PR CI（d22c95f34f）
+
+第三轮 Python 测试 8 个分片里 4 个红，共 4 组，都不是 APEX 行为的回归：
+
+| 测试 | 原因 | 处理 |
+|---|---|---|
+| `test_linux_x64_userland.py::test_linux_workflow_shell_selects_the_right_userland` 两档 | v0.23.5 新测试，读 `desktop-bundled-release.yml` 里 Linux 构建 job 的 “Build and package” 步骤；fork 那里是 `(disabled for now)` 占位（APEX 不发 Linux Desktop，硬规则 15），`next()` 找不到步骤抛 StopIteration。第二轮就红了，第二轮清单漏列 | 进 `LINUX_BUNDLE_SKIPS`：只在两个占位 job 都还在时跳过，Linux 构建恢复就自动重新跑。同一文件的另两条只跑 `scripts/ci/linux_x64_userland.sh`，照常跑。同类出口：读 Linux 构建 job 的测试共 5 个文件，`test_linux_desktop_builds.py`、`test_commit_claim_trust_boundary.py` 已在清单里，`test_canary_release_pipeline.py`、`test_render_builds_publication.py` 在 CI 上通过，不改 |
+| `test_single_profile_host_serves_new_profile.py` 第一条（第一到三轮都红）、`test_multiplex_hot_serve_live.py::test_invalid_hot_profile_config_is_parked_and_unserved`（第三轮红，第二轮绿） | v0.23.5 给每个新上线 profile 起适配器时都先跑 `recover_left_core_in`，它把仓里整个 `plugin-catalog/`（2,684 个 YAML）解析一遍。本机计时：这一步 0.6 s，所有核都忙时 3.3 s；fork main 同一步 0.05 s。`rescan-profiles` 只等 5 s，等不到就回 `pending`。上游 Python 测试跑在 8–32 vCPU 的 Blacksmith 机器上，fork 用 4 vCPU 的 ubuntu-latest，于是超时。代码路径与上游逐字相同（gateway/ 下 fork 只改了 7 个与此无关的文件，目录加载、平台恢复、left-core 迁移几个模块一行没改） | 进 `FORK_RUNNER_SKIPS`（只在 fork 的 GitHub Actions 里跳过，本机照跑），理由里写明后续：目录在进程内只解析一次，并报上游。走真实 5 s 窗口的同类测试还有 `test_platform_hot_start.py`、`test_gateway_snapshot_restore_live.py`，三轮都过，没加 |
+| `test_approval_windows.py` 线性时间检查的 `; ssh -x` ×3000、`\n ssh -x` ×3000 两档（第二、三轮都红） | 上游 v0.23.5 的检测规则让这两档比 fork main 慢约 1.4 倍（本机 0.36–0.39 s，fork main 0.23–0.26 s）；fork 的 runner 上与另外 3 个测试进程并行，用了 3–3.5 s，测试写死上限 2 s。fork 自己加的只读探测前置检查耗时约 0 | 同上进 `FORK_RUNNER_SKIPS`，只跳这两档；同一测试的 2000 次两档照跑，仍能抓到平方级扫描 |
+
+顺带修了守卫：`test_fork_runner_skips_name_real_tests_and_their_follow_up` 不认 `async def`，现在认（同文件的兄弟守卫本来就认）。反向验证：清单里塞一条不存在的测试，守卫仍然变红。
+
+产品面（另开票，不在本 PR）：多助手用户在 Desktop 新建助手时，宿主网关同样每次解析整个目录；机器忙或较慢时 `rescan-profiles` 先回 `pending`，调用方（`host_attach.request_serve_profile`）当作“还没接管”稍后重试，不报错，但新助手要晚一拍才可用。
 
 ## 待 Kael 决定
 
@@ -175,6 +189,9 @@
 | canary 调用把 `release` 改成 false | `test_desktop_e2e_lanes.py::test_a_canary_e2e_run_reaches_every_suite_but_the_deferred_ones` |
 | `_secure_state_db_files` 去掉 chmod 的 `FileNotFoundError` 容错 | `test_sidecar_gone_mid_open.py` 的两档（改注入点前这条反向验证在 pytest 里不红：文件系统守卫先 lstat 了一次，注入落在了循环之前） |
 | 标题测试不持有线程对象（改回前） | `TestRuntimeNoticesNeverNameASession` 单独跑 3/3 红 |
+| 去掉 `LINUX_BUNDLE_SKIPS` 的 userland 条目 | CI run 47208030626 slice 1：`test_linux_x64_userland.py` 两档 StopIteration（第二轮 run 47194203891 同样） |
+| 去掉三条 `FORK_RUNNER_SKIPS`（rescan 两条、线性时间两档） | CI run 47208030626 slice 4/5/8 的对应失败；本机把 `GITHUB_ACTIONS=true` 去掉则 4 档照跑并通过 |
+| 守卫的正则改回只认 `def` | `test_fork_runner_skips_name_real_tests_and_their_follow_up` 在 async 的 rescan 条目上变红 |
 
 没在本机验证的：Playwright e2e（`segment-summary.spec.ts`）；完整打包到 beforePack 就停下（要先暂存 bundled runtime，由 CI 的 desktop-macos 构建完成），留给 `desktop-release.yml` 候选构建；Windows 构建。
 

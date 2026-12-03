@@ -132,12 +132,31 @@ _COMPACTION_EDGE_ON_RUNNER = (
     "(scripts/run_tests.sh's /var/tmp/hermes-pytest-<uid>/r-<id>/pytest-of-runner/pytest-0 is 64) it compacts one turn "
     "early, PRESSURE_1 stays verbatim and both cases fail. Report it upstream (size the pressure from the measured "
     "prompt), then drop these entries")
+_RESCAN_WINDOW_ON_RUNNER = (
+    "hc-1317 follow-up (upstream report): v0.23.5 starts a newly served profile's adapters through "
+    "recover_left_core_in, which parses the whole in-tree plugin-catalog (2,684 YAML files) every time. A developer "
+    "Mac takes 0.6 s for it, 3.3 s with every core busy (fork main's same step: 0.05 s); on the fork's 4-vCPU "
+    "ubuntu-latest the rescan-profiles verb's 5 s wait runs out first and answers 'pending'. Upstream runs these "
+    "tests on 8-32 vCPU Blacksmith runners. Parse the catalog once per process (report it upstream), then drop these entries")
+_LINEAR_SCAN_ON_RUNNER = (
+    "hc-1317 follow-up (upstream report): v0.23.5's detection makes these two 3000-repeat scans about 1.4x slower "
+    "than fork main (0.36-0.39 s on a developer Mac); on the fork's 4-vCPU ubuntu-latest, beside three other test "
+    "workers, they took 3-3.5 s against the test's fixed 2 s bound. The 2000-repeat cases of the same test keep "
+    "running and still catch a quadratic scan. Report the fixed bound upstream, then drop these entries")
+_LINEAR_SCAN_TEST = ("tests/tools/test_approval_windows.py::TestPowerShellPositionalScriptAndAbbreviatedSwitches::"
+                     "test_repeated_launcher_words_scan_in_linear_time")
 FORK_RUNNER_SKIPS: dict[str, str] = {
     "tests/hermes_cli/test_git_trampoline_windows_live.py::TestGitTrampolineLive::test_locate_real_git_finds_runner_git_core": _GIT_CORE_ON_RUNNER,
     "tests/hermes_cli/test_git_trampoline_windows_live.py::TestGitTrampolineLive::test_ensure_non_trampoline_git_swaps_live": _GIT_CORE_ON_RUNNER,
     **{"tests/gateway/test_journey_compress_restart_fifo.py::"
        f"test_followers_survive_compression_and_restart_in_order_exactly_once[{restart}]": _COMPACTION_EDGE_ON_RUNNER
        for restart in ("graceful", "crash")},
+    "tests/gateway/test_single_profile_host_serves_new_profile.py::"
+    "test_profile_created_after_a_single_profile_boot_is_served_without_a_restart": _RESCAN_WINDOW_ON_RUNNER,
+    "tests/gateway/test_multiplex_hot_serve_live.py::test_invalid_hot_profile_config_is_parked_and_unserved":
+        _RESCAN_WINDOW_ON_RUNNER,
+    # pytest's ids escape the newline: "\\n" is the two characters the collected id carries.
+    **{f"{_LINEAR_SCAN_TEST}[{repeat * 3000}]": _LINEAR_SCAN_ON_RUNNER for repeat in ("; ssh -x", "\\n ssh -x")},
 }
 _SLOW_BROWSE_ON_MACOS_RUNNER = (
     "hc-1203 follow-up (upstream report): upstream runs its macOS lane on 12-vCPU Blacksmith runners; on the fork's "
@@ -163,6 +182,8 @@ LINUX_BUNDLE_SKIPS: dict[str, str] = {
     "tests/ci/test_linux_desktop_builds.py": "replays the Linux AppImage jobs' userland, stage and phase steps",
     "tests/ci/test_commit_claim_trust_boundary.py::test_untrusted_claims_route_only_to_read_only_native_legs_and_skip_linux":
         "finds the Linux build legs through tests/ci/desktop_release_roles.linux_builds",
+    "tests/ci/test_linux_x64_userland.py::test_linux_workflow_shell_selects_the_right_userland":
+        "runs the Linux jobs' 'Build and package' step shell",
 }
 
 

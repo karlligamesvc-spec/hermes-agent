@@ -65,7 +65,8 @@ def test_fork_runner_skips_name_real_tests_and_their_follow_up():
     for nodeid, reason in (baseline.FORK_RUNNER_SKIPS | baseline.FORK_MACOS_RUNNER_SKIPS).items():
         module, _, test = nodeid.partition("::")
         name = re.sub(r"\[.*\]$", "", test.rsplit("::", 1)[-1])  # hc-1203: a parametrized id names its function
-        assert re.search(rf"^\s*def {re.escape(name)}\(", (REPO / module).read_text(encoding="utf-8"), re.MULTILINE), nodeid
+        source = (REPO / module).read_text(encoding="utf-8")
+        assert re.search(rf"^\s*(async )?def {re.escape(name)}\(", source, re.MULTILINE), nodeid  # hc-1317: async tests too
         assert "follow-up" in reason, f"{nodeid}: a fork-runner skip must name the follow-up that removes it"
 
 
