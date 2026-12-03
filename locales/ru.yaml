@@ -162,6 +162,7 @@ gateway:
     resumed:               "▶ Цель возобновлена: {goal}\nПродолжаю прямо сейчас — немедленно сделаю следующий шаг."
     invalid:               "Недопустимая цель: {error}"
     set:                   "⊙ Цель задана (бюджет {budget} ходов): {goal}\nЯ продолжу работу, пока цель не будет достигнута, вы её не приостановите/очистите, или бюджет не исчерпается.\nУправление: /goal status · /goal pause · /goal resume · /goal clear"
+    gate_add_admin_only:   "⛔ /goal gate add требует явно настроенного администратора шлюза (allow_admin_from для ЛС, group_allow_admin_from для групп)."
 
   help:
     header:                "📖 **Команды Hermes**\n"

@@ -2838,6 +2838,15 @@ class GatewaySlashCommandsMixin:
             if not gate_arg or gate_lower == "list":
                 return mgr.render_gates()
             if gate_lower.startswith("add "):
+                # SECURITY (GHSA-8hwc-9vw4-p6q9, upstream #101499; hc-1316 backport):
+                # a gate is persisted and later executed with shell=True at every
+                # goal turn boundary (run_gate), with no approval prompt. With no
+                # admin list configured every allowed sender counts as unrestricted,
+                # so only an explicitly configured admin may add one (the same
+                # fail-closed check that guards cross-origin /resume). list/remove/
+                # clear stay open so a non-admin can still inspect and recover.
+                if not self._resume_caller_is_admin(event.source):
+                    return t("gateway.goal.gate_add_admin_only")
                 command = gate_arg[len("add"):].strip()
                 try:
                     gate = mgr.add_gate(command)
