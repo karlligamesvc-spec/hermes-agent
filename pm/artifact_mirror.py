@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 from pm.downloader import Source
-from pm.index_config import npm_registry_url
+from pm.index_config import npm_registry, npm_registry_url
 
 _LAYOUT = json.loads(Path(__file__).with_name("artifact-mirror.json").read_text(encoding="utf-8-sig"))
 KEY_PREFIX = _LAYOUT["prefix"]
@@ -44,10 +44,14 @@ def apexnodes_cn_mirror_url(sha256: str) -> str | None:
 def pinned_source(url: str, dest: Path, sha256: str) -> Source:
     archive = mirror_url(sha256)
     # The lock records registry.npmjs.org; a user's npm mirror serves the same pinned bytes (#123132).
-    url = npm_registry_url(url, os.environ)
+    mirrored = npm_registry_url(url, os.environ)
+    # A LAN registry is often plain http (#150032). Only its rewritten URL may use it.
+    registry = npm_registry(os.environ) if mirrored != url else ""
+    http_mirror = registry if registry.startswith("http://") else ""
     cn = apexnodes_cn_mirror_url(sha256)
     if cn is not None:
         # Mainland first (github.com / overseas CDNs are blocked or slow there), then the
         # original URL and the public mirror -- every candidate checks the same sha256.
-        return Source(cn, dest, sha256, fallbacks=tuple(dict.fromkeys(u for u in (url, archive) if u != cn)))
-    return Source(url, dest, sha256, fallbacks=() if url == archive else (archive,))
+        return Source(cn, dest, sha256, fallbacks=tuple(dict.fromkeys(u for u in (mirrored, archive) if u != cn)),
+                      http_mirror=http_mirror)
+    return Source(mirrored, dest, sha256, fallbacks=() if mirrored == archive else (archive,), http_mirror=http_mirror)

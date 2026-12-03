@@ -40,7 +40,7 @@ def ledger_env(tmp_path, monkeypatch):
 
     monkeypatch.setattr(skill_ledger, "get_hermes_home", lambda: home)
     monkeypatch.setattr(skill_usage, "get_hermes_home", lambda: home)
-    monkeypatch.setattr(skill_manager_tool, "SKILLS_DIR", skills_dir)
+    monkeypatch.setattr("tools.skills_tool.SKILLS_DIR", skills_dir)
     monkeypatch.setattr(skill_utils, "get_all_skills_dirs", lambda: [skills_dir])
     # Ledger tests need the mutation to land. Background-review approval
     # staging has its own contract tests and otherwise returns success=True

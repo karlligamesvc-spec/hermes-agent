@@ -12,7 +12,8 @@ from typing import Callable, Optional
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from hermes_cli.web_deps import LateState, late
+from hermes_cli.config_backend import CONFIG_MUTATION_LOCK
+from hermes_cli.web_deps import late
 from hermes_cli.config import cfg_get
 from hermes_cli.web_routers._common import config_scoped_to_thread
 from hermes_cli.web_server_dashboard import (
@@ -38,7 +39,6 @@ mutate_config = late("mutate_config", "hermes_cli.config")
 # network and hold the scope for their whole duration, and ``_profile_scope`` also holds the
 # process-global skills lock.
 _config_profile_scope = late("_config_profile_scope", "hermes_cli.web_server_profiles")
-_CONFIG_MUTATION_LOCK = LateState("_CONFIG_MUTATION_LOCK")
 
 
 def _set_dashboard_key(key: str, value, profile: Optional[str] = None) -> None:
@@ -50,7 +50,7 @@ def _set_dashboard_key(key: str, value, profile: Optional[str] = None) -> None:
     from hermes_cli.web_model_mutations import model_mutation_commit
 
     # ApexNodes hc-903: Desktop commit fence before the config lock (one lock order).
-    with _config_profile_scope(profile), model_mutation_commit(), _CONFIG_MUTATION_LOCK:
+    with _config_profile_scope(profile), model_mutation_commit(), CONFIG_MUTATION_LOCK:
         mutate_config(edit)
 
 
@@ -362,7 +362,7 @@ async def put_plugin_providers(request: Request, body: _PluginProvidersPutBody,
                         if not isinstance(config.get(section), dict):
                             config[section] = {}
                         config[section][key] = value
-            with model_mutation_commit(), _CONFIG_MUTATION_LOCK:
+            with model_mutation_commit(), CONFIG_MUTATION_LOCK:
                 mutate_config(edit)
         _invalidate_plugins_hub_cache()
         return {"ok": True}
@@ -391,7 +391,7 @@ async def post_plugin_visibility(request: Request, name: str, body: _PluginVisib
             config["dashboard"]["hidden_plugins"] = hidden_list
         from hermes_cli.web_model_mutations import model_mutation_commit
 
-        with _config_profile_scope(profile), model_mutation_commit(), _CONFIG_MUTATION_LOCK:
+        with _config_profile_scope(profile), model_mutation_commit(), CONFIG_MUTATION_LOCK:
             mutate_config(edit)
         _invalidate_plugins_hub_cache()
         return {"ok": True, "name": name, "hidden": body.hidden}

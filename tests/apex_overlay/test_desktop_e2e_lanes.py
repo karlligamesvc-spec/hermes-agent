@@ -33,8 +33,9 @@ LANES = {
     "e2e-desktop-core": ("apps/desktop/e2e/core/playwright.config.ts", "e2e_desktop_core", False),
     "e2e-desktop-update": ("apps/desktop/e2e/update/playwright.config.ts", "e2e_desktop_update", True),
 }
-# Upstream's release exclusions: the PR-only jobs and the deferred legacy Desktop E2E (e2e-desktop).
-UPSTREAM_EXCLUDED = {"history-check", "lockfile-diff", "prompt-surface-diff", "supply-chain", "e2e-desktop"}
+# Upstream's release exclusions: the deferred legacy Desktop E2E (e2e-desktop) only. Since v0.23.5 the
+# PR-only checks are steps of repo-guards, which runs on every event (tests/ci/test_required_results.py).
+UPSTREAM_EXCLUDED = {"e2e-desktop"}
 
 _spec = importlib.util.spec_from_file_location("required_results", REPO / "scripts/ci/required_results.py")
 rr = importlib.util.module_from_spec(_spec)
