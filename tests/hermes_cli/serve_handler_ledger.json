@@ -2,15 +2,15 @@
  "counts": {
   "http": {
    "keep-host-wide": 1,
-   "undecided": 355
+   "undecided": 357
   },
   "rpc": {
    "authority": 113,
    "keep-host-wide": 1,
-   "undecided": 181
+   "undecided": 182
   },
   "websocket": {
-   "undecided": 10
+   "undecided": 11
   }
  },
  "decisions": [
@@ -142,6 +142,7 @@
   {"current_path": "hermes_cli.web_routers.models:get_auxiliary_models", "decision": "undecided", "handler": "GET /api/model/auxiliary", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.models:get_model_info", "decision": "undecided", "handler": "GET /api/model/info", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.models:get_moa_models", "decision": "undecided", "handler": "GET /api/model/moa", "kind": "http", "ref": ""},
+  {"current_path": "hermes_cli.web_routers.models:get_model_mutation_capabilities", "decision": "undecided", "handler": "GET /api/model/mutation", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.models:get_model_options", "decision": "undecided", "handler": "GET /api/model/options", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.models:get_recommended_default_model", "decision": "undecided", "handler": "GET /api/model/recommended-default", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.transfer:read_dashboard_backup_chunk", "decision": "undecided", "handler": "GET /api/ops/backup/chunk", "kind": "http", "ref": ""},
@@ -294,6 +295,7 @@
   {"current_path": "hermes_cli.web_routers.messaging:apply_telegram_onboarding", "decision": "undecided", "handler": "POST /api/messaging/telegram/onboarding/{pairing_id}/apply", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.messaging:start_whatsapp_onboarding", "decision": "undecided", "handler": "POST /api/messaging/whatsapp/onboarding/start", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.messaging:apply_whatsapp_onboarding", "decision": "undecided", "handler": "POST /api/messaging/whatsapp/onboarding/{pairing_id}/apply", "kind": "http", "ref": ""},
+  {"current_path": "hermes_cli.web_routers.models:fence_model_mutation", "decision": "undecided", "handler": "POST /api/model/mutation/fence", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.models:set_model_assignment", "decision": "undecided", "handler": "POST /api/model/set", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.ops:run_backup", "decision": "undecided", "handler": "POST /api/ops/backup", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.ops:prune_checkpoints", "decision": "undecided", "handler": "POST /api/ops/checkpoints/prune", "kind": "http", "ref": ""},
@@ -378,6 +380,7 @@
   {"current_path": "hermes_cli.web_routers.tools:select_toolset_model", "decision": "undecided", "handler": "PUT /api/tools/toolsets/{name}/model", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.tools:select_toolset_provider", "decision": "undecided", "handler": "PUT /api/tools/toolsets/{name}/provider", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.ops:set_webhook_enabled", "decision": "undecided", "handler": "PUT /api/webhooks/{name}/enabled", "kind": "http", "ref": ""},
+  {"current_path": "hermes_cli.web_routers.audio:qwen_realtime_ws", "decision": "undecided", "handler": "WS /api/audio/qwen-realtime", "kind": "websocket", "ref": ""},
   {"current_path": "hermes_cli.web_routers.audio:speak_stream_ws", "decision": "undecided", "handler": "WS /api/audio/speak-stream", "kind": "websocket", "ref": ""},
   {"current_path": "hermes_cli.web_routers.audio:transcribe_stream_ws", "decision": "undecided", "handler": "WS /api/audio/transcribe-stream", "kind": "websocket", "ref": ""},
   {"current_path": "hermes_cli.web_routers.chat_ws:console_ws", "decision": "undecided", "handler": "WS /api/console", "kind": "websocket", "ref": ""},
@@ -575,6 +578,7 @@
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "prompt.resolve_unknown", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "prompt.steer_queued", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "prompt.submit", "kind": "rpc", "ref": ""},
+  {"current_path": "authority refuses (-32601); standalone: legacy server.dispatch", "decision": "undecided", "handler": "prompt.turn.status", "kind": "rpc", "ref": "D3"},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "reload.env", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "reload.mcp", "kind": "rpc", "ref": ""},
   {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "request.answer", "kind": "rpc", "ref": "D3"},
