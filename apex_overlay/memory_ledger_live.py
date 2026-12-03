@@ -196,18 +196,16 @@ def _hinted(history: Any) -> bool:
 
 def _stored_ledger(session_id: str) -> Optional[Ledger]:
     """The ledger in a session's stored prompt: the bytes its frozen prompt was built with, or None."""
-    from hermes_state import SessionDB
+    from persistence.core.errors import STORE_FAILURES
+    from persistence_assembly import open_persistence_reader, profile_scope
 
     try:
-        db = SessionDB(read_only=True)
-        try:
-            row = db.get_session(session_id)
-        finally:
-            db.close()
-    except (sqlite3.Error, OSError) as exc:
+        with open_persistence_reader(profile_scope().profile_dir) as store:
+            record = store.sessions.get(session_id)
+    except (*STORE_FAILURES, sqlite3.Error, OSError) as exc:
         logger.warning("apex-overlay: could not read the stored prompt of session %s: %s", session_id, exc)
         return None
-    return parse((row or {}).get("system_prompt"))
+    return parse(record.system_prompt if record is not None else None)
 
 
 def _remember(session_id: str, session: _Session) -> None:

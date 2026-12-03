@@ -1,0 +1,210 @@
+# hc-1317 — Hermes v0.23.5 同步、npm → pnpm 与补丁对账
+
+## 结论
+
+- APEX fork 从 `7a2bd7f6e5`（fork main，基线 v0.23.0 / `2bd378ed1b`）合并上游 `v0.23.5`（`a428f5344f`）。区间规模：上游 14,853 个提交，fork 自 v0.23.0 起 1,761 个提交；合并冲突 664 个文件。v0.23.6（`a6d60eda2a`）没有合并，只做了只读评估（文末）。
+- 合并原则沿用 hc-911、hc-1203 与 AGENTS 硬规则 #11：身份层、中文默认值、业务导航、托管服务接线和发布链路保留 APEX；上游的 runtime、安全和稳定性改进吸收进来；上游新的产品行为能接线就默认关，交给 Kael 决定。
+- **Desktop 仍以 APEX 现行版本为基线**：`apps/desktop` 先按 fork main 逐字节还原，上游新增的 Desktop 文件删除；之后只为 pnpm 改了安装与打包要碰到的地方（见“npm → pnpm”）。Electron 仍是 40.10.2。
+- **npm 退场，改用 pnpm**：跟随上游，删掉 `package-lock.json`，用上游的 `pnpm-workspace.yaml` / `pnpm-lock.yaml` 和 pm 固定的 pnpm 12.15.0（Node 26.12.1）。`apps/desktop` 留在 pnpm 工作区里，锁文件重新生成。
+- 本票不是发版票：不推进 Desktop 版本号、updater feed、COS 安装包、云镜像或生产部署。
+
+## 合并冲突处理
+
+| 冲突 | 处理 |
+|---|---|
+| `apps/desktop`（其余全部上游 Desktop 改动） | 按 fork main 逐字节还原（硬规则 #11），上游新增的 Desktop 文件删除 |
+| workflows（37 个） | 24 个内容冲突按“fork main × 换标签后的 v0.23.0 × 换标签后的 v0.23.5”三方重合；所有 Blacksmith runner 标签和 `useblacksmith/*` action 换回 GitHub 托管标签和固定版本的 action。上游删掉的 13 个 guard workflow 一并删除，其中 fork 改过的搬进上游的新位置：图标新鲜度对 APEX 图标的豁免 → `scripts/ci/check_icons.sh`；供应链扫描在同步 PR 上只看本 PR 自己的行 → `scripts/ci/scan_supply_chain.py`；贡献者检查只在 fork 自己的提交线上走（`--first-parent`）→ `scripts/ci/check_contributor_emails.py`。同步 PR 的 ratchet 接进合并后的 `lint` job 与 `scripts/ci/catalog_changed_entries.py`；`scripts/ci/required_results.py` 只继续排除 fork 推迟的 Desktop E2E 两条；`tests/ci/workflow_steps.py` 的新回放缓存把 fork 的 `runner_temp` 参数算进键 |
+| hc-903 Desktop 配置写入围栏（`config_env.py`、`models.py`、`tools.py`） | 上游按来源绑定的 key 处理 + fork 在 Desktop 提交围栏前的 dry-run |
+| hc-954 打包引擎拒绝构建 | 保留拒绝，上游新的离线 TUI 兜底接在它后面 |
+| `hermes_state*` 搬进 `persistence/sqlite/_state/` | fork 的三处改动跟着搬：chmod 竞争容忍、会话预览规则、WAL 持有者二次确认 |
+| `tools/approval.py`（hc-1034 / hc-1223） | 上游把“仅限手动”和“扫描未完成”也算作一次性卡片；「本任务都允许」只在非一次性卡片上提供（以前只排除智能拒绝）。**行为变化**，见“待 Kael 决定” |
+| `tools/skills_hub.py` | 上游每一跳都做连接时 SSRF 校验，loopback 地址直接拒绝；fork 的“loopback hub 绕开系统代理”例外已无路可走，删除 |
+| `tui_gateway`（`prompt_turn.py`、`methods_prompt.py`）、测试文件 | 两边合并；fork 的标题生成测试改用上游的存储句柄 |
+| `Dockerfile` | 保留 APEX 的字体、库和 IM extras，以及去掉 Webapp 构建阶段（hc-1203）；前端构建阶段本来就是上游的 pnpm |
+| `package.json`（根）、`scripts/install.sh` | 取上游的 pnpm engines 与安装逻辑，COS 优先的那段保留 |
+| 锁文件 | `package-lock.json` 删除；`pnpm-lock.yaml` 见下 |
+
+## APEX 接缝移植（合并后）
+
+| 接缝 | v0.23.5 的变化 | 处理 |
+|---|---|---|
+| `cron_desktop_delivery`（清单 ①） | `tools/cronjob_job_args.py` 搬到 `cron/job_args.py`；`post_import.when_imported` 等一个永远不来的旧模块名，接缝悄悄失效，Desktop 对话里的定时任务会告诉用户“不会投递回来” | `_ARGS_MODULE = "cron.job_args"`；会话读写改用存储接口（`open_persistence` 的 `sessions` / `lineage` / `messages`），`search_sessions` 的排序保持不变 |
+| 新守卫 `tests/apex_overlay/test_seam_target_modules.py` | — | 扫描 `apex_overlay/` 和 APEX 插件里每个 `*_MODULE(S)` 常量和 `when_imported("…")` 目标，要求都是本树里存在的模块 |
+| `custom_base_url_guard` | `_apply_main_model_assignment` 移到 `hermes_cli.model_assignment.apply_main_model_assignment`，按 `model_selection_config_updates` 写规范选择形状 | 改包新函数 |
+| `memory_ledger_live`（清单 ③） | `hermes_state.SessionDB` 成了 shim | 改用 `open_persistence_reader(profile_scope().profile_dir)` 读冻结的 system prompt；`STORE_FAILURES` 一并兜住 |
+| `segment_summary` | 上游 `_build_summary_prompt` 改为返回 `[system, user]` 两条 | 新增 `with_rules(prompt)`，把边界规则追加到 system 那条；没有 system 槽时记错误、不改；e2e `segment-summary.spec.ts` 改读 `receivedSystemPrompts`（与 `result-delivery-prompt.spec.ts` 同法） |
+| `cron_account_env`、`im_launch_profile` | 上游被包函数多了参数 | 透传 `*args, **kwargs`；`im_launch_profile` 尊重显式传入的 `process_home` |
+| `install_approval` | 上游新增 `_HERMES_CONFIG_SET_APPROVAL_POLICY` 规则 | APEX 设置规则排在它前面 |
+| `desktop_quiet_quit`、`gateway_bootstrap`、`cloud_browser_exec`、`cron_result_prompt`、`picker_probe_widening` | 被包对象还在，调用链变了（`gateway/run_shutdown_home_notice.py`；`_prepare_primary_adapter` → `_create_adapter_off_loop_deps`；`_refresh_name_dependent_defs`） | 代码不变，说明与测试按新路径改 |
+| `upstream_copy`（hc-1116） | 3 条新的上游文案、1 条删除 | `gateway.debug.nous_refused`、`gateway.context.cache_unknown_runtime`、`platform.telegram.vault_code.body` 先留上游原文（第一条提到 Nous，见“待 Kael 决定”）；`gateway.topic.system_topic_intro` 移出列表；hc1116 golden 与 `result-delivery-off/before-hc1131.json` 补上上游新加的 widget 框架句 |
+| `packaged_engine`、`hermes_cli/source_build.py` | PM 在源码构建里取 pnpm | 文案与注释改为 pnpm；拒绝点不变（PM 取包管理器之前） |
+
+### 清单 ② `folder.attach`：代码不动，接缝变更提案
+
+- 现状：`apex_overlay/folder_grants.py` 在 `tui_gateway.server` 上注册 `folder.attach`（`server.register_method` + `registry.method` 契约），授权存在 tui 会话 dict 上，`_prepare_turn_input` 重新绑定时加入已授权的根目录。
+- v0.23.5 有了正式的插件 RPC：`ctx.register_rpc(name, handler)` → `plugin.<plugin_id>.<name>`（`hermes_cli/plugin_rpc.py`），契约 `canonical_namespace("plugin.{plugin_id}.{name}", capability="plugin-rpc-v1")`。它只由会话权威端提供（`gateway/session_controls.py`、`gateway/session_plugin_rpc.py`）：闸是 `session:control` 加逐会话授权，handler 形如 `(params, *, session_id)`，在所属 profile 作用域里离开事件循环执行。
+- 现在不搬，因为：(1) Desktop 的对话回合（`prompt.submit`、`_prepare_turn_input`）还跑在 tui_gateway 分发器上，它从不查 `_plugin_rpc_methods`，插件 RPC 从 Desktop 的 `requestGateway` 够不着；(2) handler 只拿到 session_id，拿不到 tui 会话 dict 和 `_session_cwd`，授权得搬到按 session_id 存、自己负责会话结束清理的地方；(3) HMAC 授权 key 的校验不用改。
+- 提案（等 Desktop 会话搬到权威端时做）：`apex-overlay` 插件用 `register_rpc` 注册 `folder_attach`；授权存在按 `(profile, session_id)` 为键的模块 dict 里，会话结束钩子清掉；`_resolve_path` 扩展读这个 dict。Desktop：`runtime.describe` 带 `plugin-rpc-v1` 时调 `plugin.apex-overlay.folder_attach`，否则调 `folder.attach`；`folder.attach` 再留一个版本给旧引擎。契约测试从 METHODS 移到这个命名空间。
+
+### 清单 ③ `memory_ledger_live`
+
+- **不采用 `conversation_id`**，账本继续按 session_id。`agent.prompt_cache_scope.conversation_id(agent)`（谱系根）只进提示段的 `session_info`；`pre_llm_call` 钩子拿不到它，`apex_memory` 工具 handler 只拿到 session_id。`run_agent.py` 交给钩子的“conversation_id”其实是 `_gateway_session_key`（网关路由键），和谱系根不是一回事，按这个名字建键会把两者混在一起。`_stored_ledger` 必须读物理会话行的冻结 system prompt；压缩后的新 id 有自己存的 prompt，所以按 id 才对。
+- **不采用 `redact_text`**：账本段是用户自己的记忆进自己模型的提示，与对话文本同类；上游只对发往第三方记忆服务的内容脱敏（`agent/memory_manager.py` 的 `_redact_for_provider` / `redact_for_egress`），从不脱敏提示里的记忆块。脱敏会改字节：实时比对拿冻结 prompt 的账本和 Desktop 的镜像比，只脱一边会让每条像密钥的行每轮都显示“已变”；两边都脱属于 `apex_overlay/memory_ledger` 的写入路径，要做另开票。`PluginContext.redact_text` 是插件上下文的方法，这个接缝模块没有 ctx。
+- **subagent 自动续跑**：`delegation.auto_resume`（v0.23.5，`tools/delegate_tool_auto_resume.py`）默认 False（`hermes_cli/config_defaults.py`）。APEX 三处配置都不设它：Desktop 种子 `apex-managed.ts` 只设 `delegation.max_iterations`，`cli-config.yaml.example` 没有，云端 `app/services/hermes_profile.py` 不写 delegation 块；也没有 `apex_overlay` 模块读委派的续跑记录。不依赖它。
+
+### 清单 ④ 技能索引宽度
+
+- 上游新增 `skills.index_desc_limit`（60–1024，默认 60 = `SKILL_PROMPT_DESC_LIMIT`）。所有截断都经过 `clip_skill_description(desc, limit)`，hc-1203 的中日韩断点在任意宽度下都生效：`tests/agent/test_skill_index_cjk_clip.py` 新增 100 / 110 两档和“配置宽度确实传到截断”的测试。
+- `prompt_builder` 的快照复用、LRU 键、快照写入都带当前宽度，前后一致，不用改。
+- APEX 三处配置都不设宽度（`apps/desktop/electron/apex-managed.ts`、`cli-config.yaml.example`、apex-nodes `app/services/hermes_profile.py`），沿用上游默认 60。
+- apex-nodes 侧：hc-1165 的测试夹具在 `get_skill_desc_limit` 处停止展开（替身一调用就报错），有 `limit` 参数时显式传默认宽度；`FEATURE-CONTRACTS.md` 的“前 57 个字”改写为“前「索引宽度 − 3」个字，上游默认 60 即 57 个字”（伴随 PR）。
+- `.github/apex-upstream-baseline.json` → v0.23.5 `a428f5344f`（标签对象已用 ls-remote 核对）。
+
+## npm → pnpm
+
+| 位置 | 处理 |
+|---|---|
+| `package-lock.json` | 删除 |
+| `pnpm-lock.yaml` | 上游锁 + `apps/desktop` importer，`pnpm install --lockfile-only` 后 `pnpm dedupe`（`dedupe --check` 干净）。只有 Electron 40.10.2，没有上游的 44 |
+| `apps/desktop/package.json` | `@hermes/shared` 用 `workspace:*`；直接依赖钉到 fork main npm 锁里的版本（electron-updater 6.8.9、remend 1.3.0、streamdown 2.5.0、@radix-ui/react-slot 1.3.3、concurrently 10.0.4、electron-builder 26.15.3、esbuild 0.28.1、tsx 4.23.1、wait-on 9.0.10）；codemirror 三件保留范围以便 dedupe 收成一份；pnpm 不提升，补上源码直接 import 的 devDependencies（app-builder-lib、builder-util、builder-util-runtime、@electron/asar、@noble/hashes、@tailwindcss/node、playwright、ws）；`get-windows` 从 optional 移到 dependencies（与上游同因：pnpm ≥11.6 会按名字跳过 optional 的它）；`engines.npm` 写成拒绝文案；脚本全部 `pnpm run` / `pnpm exec` |
+| `apps/desktop/.npmrc`（新） | 与上游同一份：`engine-strict=true`，让 npm 在这个目录里拒绝安装和建锁（`tests-js/npm-refused-in-workspaces.test.mjs`） |
+| `pnpm-workspace.yaml` | `allowBuilds` 加 `electron@40.10.2`（postinstall 取 dev、e2e 和 vitest electron 项目用的二进制）、`esbuild@0.28.1`（APEX 打包器版本）；`get-windows` 保持上游的 false（`stage-native-deps.mjs` 在 win32 自己跑安装器）；`minimumReleaseAgeExclude` 去掉 APEX 锁里没有的 `electron@44.10.2`、`pele@1.13.0`（`hermes pm update --pnpm` 也会这么做） |
+| `desktop-macos.yml`、`desktop-windows.yml` 构建 job | `setup-node` + npm 缓存换成 `./.github/actions/setup-pm`（`toolchain: node`，给出 pm 固定的 Node 26.12.1 与 pnpm）；`pnpm install --frozen-lockfile --prod=false --filter "{./apps/desktop}..."`；构建 `pnpm run build && pnpm run builder …` / `pnpm run dist:win`。只读的 preflight / 回读 job 仍用 setup-node 26（不装依赖） |
+| `upload_to_pypi.yml` | setup-pm + `pnpm install --filter "{./web}..." --filter "{./ui-tui}..."` |
+| 查过不用改 | `openfilm-patch.yml`（第三方工具包，自带 npm 锁）；`Dockerfile`（前端阶段已是上游 pnpm；runtime 里的 npm 与 Photon sidecar 的 `npm ci` 是独立 npm 项目）；`scripts/build-runtime-bundle.mjs`（随包 Node 的 `npm -g` 装 agent-browser / hypit；编译 TUI 走被构建源码自己的 `scripts/build/node-deps.mjs`，要求 PATH 上有 pm 固定的 pnpm，构建 job 的 setup-pm 提供）；`apex_overlay/hypit_project.mjs`（用户 hypit 项目自己的 npm 锁）；旧 QA 报告里的命令（当时的实录）；仓里剩下的 5 个 `package-lock.json` 都是不在 pnpm 工作区里的独立 npm 项目：photon sidecar、whatsapp-bridge、website、nix 的 node-gyp 这 4 个上游 v0.23.5 同样保留；`scripts/media-tools/hypit-runtime` 是 APEX 的，给用户机器上随包 Node 的 `npm -g` 装 hypit 时钉版本并生成国内镜像清单（`npm_mirror.py`、`registry-install-smoke.mjs` 读它） |
+
+**pnpm 不提升带出的打包问题**（APEX 基线还是 npm 布局的写法，全在 `apps/desktop`）：
+
+| 文件 | 问题 | 处理 |
+|---|---|---|
+| `scripts/stage-native-deps.cjs` | 写死仓库根 `node_modules/node-pty`，build 直接失败 | 从 apps/desktop 按真实模块解析 |
+| `scripts/stage-updater-deps.cjs` | 从仓库根解析 electron-updater（pnpm 下解析不到）；按“最外层 node_modules 之后的路径”落位，pnpm 的 `.pnpm/<槽>/node_modules/<名>` 会落到 `vendor/node_modules/.pnpm/…`，打包后 main 进程找不到 electron-updater | 从 apps/desktop 解析；去掉 pnpm 槽前缀，平铺到 `<名>`；同名不同版本直接报错（平铺只放得下一份）。闭包 16 个包，没有冲突 |
+| `scripts/patch-electron-builder-mac-binary.mjs` | 在仓库根找 `app-builder-lib`，找不到就**静默跳过**，正式构建会悄悄少了这个 Mac 兜底补丁 | 从 electron-builder 自己加载的那份解析；写之前先 unlink，不经硬链接改到 pnpm 的共享 store |
+| `src/app/chat/right-rail/preview-tour.ts` | 按相对路径读仓库根的 `driver.js/dist/driver.js.iife.js?raw`，vite build 失败（typecheck 不解析 `?raw`，所以 typecheck 是绿的） | 改读 apps/desktop 自己的 `node_modules`（driver.js 1.8.0 的 exports 不暴露这个文件；上游升到 1.9.0 后改用包名） |
+| `src/styles.css` | 品牌字体 `Collapse-Bold.woff2` 按仓库根路径引用；解析不到时 vite 只警告、原样保留，打包后字体缺失 | 改为 apps/desktop 自己的 `node_modules` |
+| `scripts/stage-native-deps.mjs` | 无预编译二进制时的 electron-rebuild 兜底用仓库根 `.bin/electron-rebuild`，pnpm 下不存在，而且 `.bin` 是 shell 脚本，node 跑不了 | 从 apps/desktop 解析 `@electron/rebuild` 的 CLI 文件 |
+| `scripts/connector-rehearsal.mjs` | 仓库根 `.bin/vite` | apps/desktop 的 `.bin/vite` |
+| 测试 | `desktop-electron-pin.test.ts` 读 npm 锁；`desktop-macos-workflow.test.cjs` 认 setup-node；`runtime-bundle-slim.node-test.mjs` 读 npm 锁的 workspace；`tests-js/override-pins.test.mjs` 读根 `package.json` 的 overrides | 分别改读 `pnpm-lock.yaml` 的 apps/desktop importer（并要求锁里所有 `electron@` 都是钉住的版本）、pm 锁的 Node、`pnpm-lock.yaml` importers（外加 `pnpm-lock.yaml`、`pnpm-workspace.yaml` 必须留在引擎包里）、`pnpm-workspace.yaml` 的 overrides |
+
+**tests-js 里上游新测试对 APEX 基线的处理**：`commit-claim-smoke.test.mjs`（要上游的 `product-identity.cjs`）、`desktop-build-cache-inputs.test.mjs`（要上游 Desktop 构建缓存跑的 `prepare-packaging-tools.mjs`、`probe-prepared-native.mjs`）进 `vitest.config.ts` 的 `APEX_DESKTOP_BASELINE`（引用的路径一旦移植进来就自动恢复）；`desktop-mac-entitlements.test.ts` 新的 Apple Events 断言在 APEX 未声明 `NSAppleEventsUsageDescription` 时跳过（见“待 Kael 决定”）；`setup-pm-cache.test.mjs` 在 fork 的 Linux bundled 构建仍是占位 job 时不期望 Linux 缓存 leg。
+
+**本机 Electron 40.10.2 的已知问题**：Electron 40.10.2 的 postinstall 用 `extract-zip@2.0.1` 解包；在 macOS 上用 Node 26（26.7.0、26.12.1 都试过）它解出第一个文件后 promise 不再 resolve，事件循环清空，进程以 0 退出，`dist/` 只有 `LICENSES.chromium.html`；同一个 zip 用 Node 24.19.0 解出全部 261 个文件。fork main 用 npm 时就是这样，不是这次引入的。Linux CI 不受影响：fork main 的 JS 检查在 Node 26.12.1 下 postinstall 后 `electron-runtime.mjs` 直接判定已就绪。打包也不受影响：`run-electron-builder.mjs` 只在 dist 里有 Electron 可执行文件时才复用它，否则 electron-builder 自己下载。本机要跑 Electron 测试时，手动解包：
+
+```bash
+cd node_modules/.pnpm/electron@40.10.2_supports-color@10.2.2/node_modules/electron
+rm -rf dist && mkdir dist && ditto -x -k ~/Library/Caches/electron/<hash>/electron-v40.10.2-darwin-arm64.zip dist
+printf "Electron.app/Contents/MacOS/Electron" > path.txt
+```
+
+上游 Electron 44 改用原生的 `@electron-internal/extract-zip`，升 Electron 时这个问题会一起消失。
+
+## 待 Kael 决定
+
+1. **`gateway.debug.nous_refused`**：上游新文案提到 Nous，先按上游原文留着（与 hc-1203 的“Kael 定”那一组同类）。
+2. **Desktop 的 Apple Events 自动化**：上游 v0.23.5 给两份 entitlements 加了 `com.apple.security.automation.apple-events`，让 AppleScript 能操作其他 App（如备忘录），前提是 Info.plist 带 `NSAppleEventsUsageDescription`。APEX 两样都没有，这次不加（签名产物的权限面变化）。要开：在 `apps/desktop/package.json` 的 `build.mac.extendInfo` 加用途说明（中英文案），两份 plist 加 entitlement；`tests-js/desktop-mac-entitlements.test.ts` 会自动开始要求两份 plist 都授权。
+3. **「本任务都允许」的范围**（告知）：随上游，“仅限手动”和“扫描未完成”的批准卡片不再提供「本任务都允许」，只能单次允许。
+
+## 验证
+
+（门禁结果见 PR 正文；这里记方法与反向验证。）
+
+| 撤掉 / 注入 | 变红的测试 |
+|---|---|
+| `cron_desktop_delivery` 改回 `tools.cronjob_job_args` | `tests/apex_overlay/test_cron_desktop_delivery_*` 4 条 |
+| `skill_utils` 去掉中日韩断点 | `tests/agent/test_skill_index_cjk_clip.py` 7 条（含 100 / 110 两档） |
+| apex-nodes hc-1165 夹具去掉宽度探测 | 同步分支上 hc-1165、hc-1182、hc-1248、hc-1138 共 22 条（fork main 上照样通过） |
+| 引擎包排除 `pnpm-workspace.yaml` | `runtime-bundle-slim.node-test.mjs` 的 workspace 清单测试（连同两条相邻检查共 3 条） |
+| apps/desktop 注入 `yaml: 2.9.0`（override 强制 2.9.1） | `override-pins.test.mjs`，报出的正是这条冲突 |
+| 删掉 `apps/desktop/.npmrc` | `npm-refused-in-workspaces.test.mjs` 的 apps/desktop 一条 |
+| `apps/desktop/package.json` 声明 `NSAppleEventsUsageDescription` | `desktop-mac-entitlements.test.ts` 的 Apple Events 断言（plist 未授权） |
+| `stage-updater-deps.cjs` 去掉 pnpm 槽前缀处理 | `stage-updater-deps.test.cjs` 的两条 pnpm 落位测试 |
+
+没在本机验证的：Playwright e2e（`segment-summary.spec.ts`）；完整打包到 beforePack 就停下（要先暂存 bundled runtime，由 CI 的 desktop-macos 构建完成），留给 `desktop-release.yml` 候选构建；Windows 构建。
+
+## 上游新增的 lint 门禁（v0.23.5 起覆盖 APEX 代码）
+
+| 门禁 | 报出的 APEX 代码 | 处理 |
+|---|---|---|
+| ruff `F822`（`__all__` 里列了不存在的名字） | `apex_overlay/__init__.py` 的 `__all__` 列的是子模块名 | 删掉这个 `__all__`；没有地方 `from apex_overlay import *` |
+| `scripts/check_packaged_imports.py`（打包代码导入的顶层包必须在 `pyproject.toml` 的 `packages.find` 里） | 引擎代码导入 `apex_overlay` | `include` 加 `apex_overlay`、`apex_overlay.*` |
+| `scripts/install_root_lint.py`（基线棘轮，新出现的 `__file__` 推根要么改用 `project_root_str()`，要么进基线并写理由） | 7 处：三个与 apex-nodes 逐字节同源的插件、vendored `_apex_probe.py`、`media_tools.py`、live-tools、`main_tui_launch.py` | 逐条进基线并写理由。试过把后三处改成 `project_root_str()`：`test_title_font`（2 条）与 `test_packaged_engine`（1 条）变红——它们按 `__file__` 定位所在引擎树，不是安装根，所以保留 |
+| footguns `open()` 未带编码 | `scripts/ci/catalog_changed_entries.py` | `encoding="utf-8-sig"` |
+| 代码健康度 ratchet（同步 PR 口径：`--base <fork main> --upstream-base <v0.23.5>`） | F821 两条：fork 给 `hermes_state` 测试加的两处改动，被合并带进了上游搬家后的测试文件，引用的还是旧模块名（`tests/persistence_sqlite/core/test_cross_vm_fs_wal_refusal.py` 的 `hermes_state_wal.sys`、`test_readonly_preflight.py` 的 `hermes_state.os`），一跑就 NameError；CC 一条：`hermes_cli/main_provider_setup.py::_upsert_custom_provider` 26 → 27 | 两个测试改用新模块（`sqlite_support.sys`、`persistence.sqlite._state.repair.os`），38 条通过。CC 属于“上游增长 + fork 已有补丁”：上游 v0.23.5 给 `_save_custom_provider` 加了 #77471（新条目的明文 key 写进 `.env`，条目只留 `key_env`），fork 早把这个函数拆成了 `_upsert_custom_provider`，合并时把这一分支移植进来。按 hc-911 的机制记进 `.github/apex-upstream-baseline.json` 的 `health_allow`，只在本次同步生效。同类排查：fork 相对 v0.23.5 改过的 575 个 Python 文件跑 F821，逐个（文件，名字）对比上游同一文件，除这两处外没有新增 |
+
+## v0.23.6 只读评估
+
+**结论：先不合。** 先把 v0.23.5 收口发布，再按下面四张前置票推进。v0.23.5→v0.23.6（`a428f5344f`→`a6d60eda2a`）有 2,545 个提交、4,998 个文件、582 个改名。评估方法：读 `git diff v0.23.5 v0.23.6`；另搭两棵临时树（各自是 v0.23.5 / v0.23.6 加 overlay），用 `python -S` 各跑一遍 `tests/apex_overlay`。v0.23.6 那棵多失败约 170 条，集中在 27 个测试文件。
+
+有两件事打中 APEX：
+
+- 飞书、微信、QQ Bot 适配器移出 core，改成运行时从 GitHub 拉的 catalog 插件。这打中 IM 主链路。
+- `tools/` 下大批模块搬进 `approval/`、`speech/`、`browser/`、`terminal_backends/`、`tools/mcp/`。这打中 overlay 接缝。
+
+本节下文的“未核实”都是指没实跑。
+
+### 对 runtime overlay 的影响
+
+**静默失效（日志里只留一条 warning）：**
+
+- **豆包配音不再注册。** `doubao_tts.py` 导入的 `tools.tts_tool_delivery` 已挪到 `speech/synthesis/delivery.py`，而且没有 compat 别名。overlay 吞掉了 ImportError，于是默认声音退回 Edge。
+- **ChatCut 权益门不触发。** 接缝 `when_imported` 等的是 `tools.mcp_tool_config` / `tools.mcp_tool_registration`，上游只导入 `tools/mcp/` 下的新名字，补丁一次都不跑。`test_seam_target_modules` 扫不到这种元组写法，漏报了。
+- **Desktop 的 COS 浏览器安装器失效。** `tools.browser_launcher` 已挪到 `browser/launcher.py`，没有别名。Chromium 回到从海外 CDN 下载。
+- **飞书冷启动的后台建连抛 AttributeError。** `gateway_bootstrap.py` 调用的 `_wire_teams_pipeline_runtime()` 已删；现有接缝测试能报出这一条。
+- **飞书重连 supervisor（hc-384/1174）。** 挂点还在，但被包装的类换成了外部 feishu 插件 2.0.0。新插件是否还有 `_ws_client` 等属性：未核实。
+
+**靠 compat 别名还能跑，但 CI 的严格 finder 会红，要改用新模块名：**
+
+- `install_approval`
+- `stt_no_lazy_install`
+- `browser_window`
+- `approval_rules_prompt`
+- live-tools 用到的 `tools.environments.local`
+
+**查过、没变的挂点：**
+
+- `_create_adapter`、`_handle_message`、`_handle_message_with_agent`、`_deliver_platform_notice`、`_send_with_retry`
+- `secret_scope` 的三个目标
+- 插件 `ctx.register_*` 和 6 个 hook 名
+
+### 对 Desktop 多助手 IM 的影响
+
+- **三个 IM 平台离开 core。** 平台目录和 `Platform` 枚举成员（飞书、微信、QQ）都删了，来源改为 `plugin-catalog/*.yaml`。
+- **启动时现场安装。** gateway 和每次 agent 启动时，如果 home 用了这个 IM（Desktop 只靠 env 注入也算）而 `<home>/plugins/<名>` 不存在，就现场 `git clone --depth 1`。唯一开关是 `security.allow_lazy_installs`，默认开，APEX 没设。
+- **升级后的首次启动。** IM 一直离线，直到 clone 完成。clone 失败时，下一轮回复里会插进英文提示，之后按 1 小时到 1 周递增重试。
+- **按 profile 隔离。** 插件按 HERMES_HOME 隔离。“IM 只在默认 profile”照样成立，但副助手以后要接 IM，得在自己的 home 再装一份。
+- **工具域被改写。** 迁移会把在用飞书的 home 的 `feishu_doc` / `feishu_drive` 工具域设成“飞书以外的平台全关”。APEX 的飞书文档写入和多维表格写入都挂在 `feishu_doc`，在 Desktop、微信、QQ 里可能看不到。未实测。
+- **cron 投递到飞书 / 微信** 要求插件已注册。外部插件是否带 fork 的微信会话过期修复和 hc-1012 语音修复：未核实。
+
+### 对用 fork main 构建云端镜像的影响
+
+- **extras。** fork `Dockerfile` 的 `uv sync` 还带 `--extra dingtalk --extra wecom`，v0.23.6 的 `pyproject.toml` 删了这两个 extra，构建会失败。两个渠道 hc-1300 已下线，直接删掉即可。docker build 未实跑。
+- **锁文件。** `uv.lock` 和 `pnpm-lock.yaml` 必冲突，只能重新生成。
+- **`pm/lock.json`。** 只有 CfT 从 156 升到 158，国内镜像要往 COS 补传 158。
+- **容器内的 IM 适配器。** 要等 gateway 启动后从 GitHub 拉。hc-1237 网络隔离后容器能否出网：未核实。
+
+### 合并面
+
+- fork 原位改过的 `tools/approval.py`、`tools/environments/local.py`（hc-544）、`write_approval.py`、`url_safety.py`、`approval_context.py`，在上游已变成薄转发，要手工移到新位置。
+- 微信、wecom 适配器会出现 modify/delete 冲突。
+- 两边都改过的文件有 361 个，合并前 `merge.renameLimit` 要设到 3000 以上。
+
+### 前置票（票号按三处查重后再取）
+
+1. **IM 适配器来源，需要 Kael 拍板。** 二选一：
+   - A：fork 继续自带飞书 / 微信 / QQ 插件，用接缝关掉这三项的自动安装和工具域改写；
+   - B：官方插件按固定 sha 预装进镜像和 Desktop 安装包，关掉现场下载，把 supervisor、banners、bootstrap 和微信修复移到插件侧。
+2. **接缝改成“新名优先、旧名兜底”。** 这一步可以先在 v0.23.5 上合。同时修 `test_seam_target_modules`：要能扫到元组写法，对等 compat 别名的 `when_imported` 报红。
+3. **构建准备。** 删掉 dingtalk / wecom 两个 extra，重新生成两份锁文件，往 COS 补传 CfT 158，把原位改动移到新路径。
+4. **打包产物验收。** 全新空环境、断开 GitHub，覆盖：
+   - 三个 IM 的收发
+   - cron 投递
+   - 飞书工具是否可见
+   - 豆包配音
+
+**未核实：**
+
+- docker build 实跑
+- 外部插件的内部实现
+- 容器和 Desktop 能否访问 GitHub，Desktop 上有没有 git
+- 工具域改写的实际效果
+- Windows 端

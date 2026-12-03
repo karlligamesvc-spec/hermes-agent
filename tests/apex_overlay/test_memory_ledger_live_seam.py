@@ -286,14 +286,12 @@ def test_a_rendering_this_parser_does_not_know_says_nothing(root, changed):
 
 
 def _stored(root, session_id: str, prompt: str) -> None:
-    from hermes_state import SessionDB
+    from persistence.conversation.sessions import NewSession
+    from persistence_assembly import open_persistence, profile_scope
 
-    db = SessionDB()
-    try:
-        db.create_session(session_id, "desktop")
-        db.update_system_prompt(session_id, prompt)
-    finally:
-        db.close()
+    with open_persistence(profile_scope()) as store:
+        store.sessions.create(NewSession(session_id=session_id, source="desktop"))
+        store.sessions.update_system_prompt(session_id, prompt)
 
 
 def test_a_restored_session_hears_only_what_its_prompt_and_history_do_not_have(root):

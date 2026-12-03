@@ -38,7 +38,7 @@ class TestDetectCrossVmFs:
         ("/datastore", False),          # sibling path sharing a prefix string, not a mount prefix
     ])
     def test_only_virtiofs_and_9p_mounts_are_flagged(self, tmp_path, monkeypatch, path, expected):
-        monkeypatch.setattr(hermes_state_wal.sys, "platform", "linux")
+        monkeypatch.setattr(sqlite_support.sys, "platform", "linux")  # the detector answers False off Linux
         mi = _mountinfo(tmp_path, [ROOT_EXT4, BIND_VIRTIOFS, BIND_9P, NESTED_EXT4, SPACE_VIRTIOFS])
         assert _detect_cross_vm_fs(path, mountinfo_path=mi) is expected
 

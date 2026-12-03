@@ -1,8 +1,10 @@
 """hc-1309: Desktop's one thread follows its assistant's model setting (``apex_overlay.main_thread_model``).
 
 Everything runs the real ``session.resume`` handler (deferred and cold paths) and the real per-turn sync
-(``_sync_agent_model_with_config``) over a real ``SessionDB`` row in a real profile home. Only the agent build,
-the background hydration and the model switch itself are stand-ins; the switch records what it was asked to do.
+(``_sync_agent_model_with_config``) over a real stored row in a real profile home, written and served through the
+storage interface (``open_persistence``; hc-1317: ``hermes_state.SessionDB`` is a deprecation shim since upstream
+v0.23.5, and ``session.resume`` reads only a store that is a storage interface handle). Only the agent build, the
+background hydration and the model switch itself are stand-ins; the switch records what it was asked to do.
 
 The row is the one thread as Desktop leaves it after the user chatted on 「APEX 模型（自动）」: titled
 「APEX 主线」, its persisted route the APEX relay. The profile's ``config.yaml`` then says DeepSeek, which is what
@@ -29,7 +31,10 @@ import pytest
 
 from apex_overlay import main_thread_model
 from apex_overlay.result_delivery_prompt import DEVELOPER_MODE_MARKER
-from hermes_state import SessionDB
+from persistence_assembly import open_persistence, profile_scope
+from tests.fixtures.storage_seed import seed_messages, seed_session
+# close_storage_handles is autouse: imported here, it closes every storage_handle after each test.
+from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 from tui_gateway import server
 
 REPO = Path(__file__).resolve().parents[2]
@@ -62,7 +67,7 @@ def home(monkeypatch, tmp_path):
     monkeypatch.setenv("HERMES_HOME", str(launch))
     monkeypatch.setenv("APEX_SINGLE_THREAD_ACTIVE", "1")
     monkeypatch.setattr(server, "_hermes_home", str(launch))
-    monkeypatch.setattr(server, "_get_db", lambda: SessionDB(db_path=launch / "state.db"))
+    monkeypatch.setattr(server, "_get_db", lambda: storage_handle(launch))
     monkeypatch.setattr(server, "_enable_gateway_prompts", lambda: None)
     monkeypatch.setattr(server, "_schedule_resume_hydration", _NoopHydration())
     monkeypatch.setattr(server, "_schedule_agent_build", lambda *a, **k: None)
@@ -82,14 +87,10 @@ def home(monkeypatch, tmp_path):
 def _store(home: Path, title: str, model_config: dict | None = None) -> None:
     """The row a Desktop chat leaves: the model column and ``model_config`` both name the route it ran."""
     route = model_config or dict(RELAY_ROUTE)
-    db = SessionDB(db_path=home / "state.db")
-    try:
-        db.create_session(STORED, "desktop", model=route["model"], model_config=route)
-        db.set_session_title(STORED, title)
-        db.append_message(STORED, "user", "帮我写一条视频脚本")
-        db.append_message(STORED, "assistant", "好的")
-    finally:
-        db.close()
+    with open_persistence(profile_scope(home=home)) as db:
+        seed_session(db, STORED, "desktop", title=title, model=route["model"], model_config=route)
+        seed_messages(db, STORED, {"role": "user", "content": "帮我写一条视频脚本"},
+                      {"role": "assistant", "content": "好的"})
 
 
 def _resume(**params) -> tuple[str, dict]:

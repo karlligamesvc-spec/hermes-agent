@@ -177,8 +177,8 @@ def _install_scope_builder(module: ModuleType) -> bool:
         return True
 
     @functools.wraps(build)
-    def build_with_account(hermes_home):
-        scope = build(hermes_home)
+    def build_with_account(hermes_home, *args, **kwargs):  # v0.23.5 added process_home / template_env
+        scope = build(hermes_home, *args, **kwargs)
         try:
             if _multiplexed_cron_execution():
                 fill(scope)

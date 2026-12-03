@@ -45,8 +45,8 @@ and assigns the main model to the virtual provider ``moa``::
 **B — bare ``custom`` with an empty ``base_url``.** The managed relay IS the
 bare ``custom`` provider (``apex-managed.ts`` ``MANAGED_PROVIDER = 'custom'``),
 whose endpoint identity lives entirely in ``model.base_url``.
-``_apply_main_model_assignment`` (``hermes_cli/web_server.py``) clears
-``base_url`` on a provider switch, so a round trip through **A** (relay →
+``apply_main_model_assignment`` (``hermes_cli/model_assignment.py``) clears
+``base_url`` on a switch whose result carries none, so a round trip through **A** (relay →
 ``moa`` → back) leaves ``provider: custom`` with ``base_url: ''``. Bare
 ``custom`` matches no row by slug, and the URL clause above needs a non-blank
 ``base_url`` — so again nothing is current. Observed on a real install with an

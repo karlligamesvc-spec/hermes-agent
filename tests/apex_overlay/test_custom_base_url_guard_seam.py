@@ -1,7 +1,7 @@
 """Seam-test + behavior test for apex_overlay.custom_base_url_guard.
 
 Pins the upstream symbol the seam monkey-patches
-(``hermes_cli.web_server_config._apply_main_model_assignment``) so an upstream
+(``hermes_cli.model_assignment.apply_main_model_assignment``) so an upstream
 rename/move turns a silently-disarmed seam into a loud CI failure, and proves
 the regression it exists for:
 
@@ -88,18 +88,19 @@ def restore_meta_path():
 # ---------------------------------------------------------------------------
 
 def test_seam_target_apply_main_model_assignment_exists():
-    """apex_overlay patches hermes_cli.web_server_config._apply_main_model_assignment.
+    """apex_overlay patches hermes_cli.model_assignment.apply_main_model_assignment.
 
     It is the single chokepoint every main-slot assignment goes through
     (``/api/model/set``, custom-endpoint activate, profile writes). If upstream
     renames/moves it, custom-family switches silently start erasing
     ``model.base_url`` again.
     """
-    from hermes_cli import web_server_config
+    from hermes_cli import model_assignment
 
-    fn = getattr(web_server_config, custom_base_url_guard._TARGET_ASSIGN_FN, None)
+    assert custom_base_url_guard._TARGET_WEB_MODULE == "hermes_cli.model_assignment"
+    fn = getattr(model_assignment, custom_base_url_guard._TARGET_ASSIGN_FN, None)
     assert fn is not None, (
-        "hermes_cli.web_server_config._apply_main_model_assignment is gone — the "
+        "hermes_cli.model_assignment.apply_main_model_assignment is gone — the "
         "custom base_url guard can no longer attach. Update "
         "apex_overlay.custom_base_url_guard._TARGET_ASSIGN_FN and the wrapper."
     )
@@ -268,9 +269,9 @@ def test_repair_config_base_url_skips_a_managed_install(hermes_config, monkeypat
 @pytest.fixture
 def raw_assign():
     """Upstream's own assignment function, with any seam wrapper peeled off."""
-    from hermes_cli import web_server_config
+    from hermes_cli import model_assignment
 
-    return inspect.unwrap(web_server_config._apply_main_model_assignment)
+    return inspect.unwrap(model_assignment.apply_main_model_assignment)
 
 
 @pytest.fixture
@@ -444,31 +445,31 @@ def test_boot_repair_restores_the_full_picker_catalog(hermes_config):
 # apply() — patches an already-loaded module, arms an import hook otherwise
 # ---------------------------------------------------------------------------
 
-def test_apply_patches_an_already_loaded_web_server(monkeypatch, restore_meta_path):
-    from hermes_cli import web_server_config
+def test_apply_patches_an_already_loaded_target_module(monkeypatch, restore_meta_path):
+    from hermes_cli import model_assignment
 
-    original = web_server_config._apply_main_model_assignment
+    original = model_assignment.apply_main_model_assignment
     monkeypatch.setattr(custom_base_url_guard, "_APPLIED", False)
     try:
         assert custom_base_url_guard.apply() is True
-        patched = web_server_config._apply_main_model_assignment
+        patched = model_assignment.apply_main_model_assignment
         assert getattr(patched, custom_base_url_guard._MARK, False) is True
 
         # Second apply is a no-op (already applied).
         monkeypatch.setattr(custom_base_url_guard, "_APPLIED", False)
         assert custom_base_url_guard.apply() is True
-        assert web_server_config._apply_main_model_assignment is patched
+        assert model_assignment.apply_main_model_assignment is patched
     finally:
-        web_server_config._apply_main_model_assignment = original
+        model_assignment.apply_main_model_assignment = original
 
 
 def test_apply_arms_an_import_hook_instead_of_importing(
     monkeypatch, tmp_path, restore_meta_path
 ):
-    """The dashboard module must not be dragged into gateway/CLI processes."""
-    module_name = "_apex_overlay_fake_dashboard_under_test"
+    """apply() runs inside plugin discovery: it must not import the target module eagerly."""
+    module_name = "_apex_overlay_fake_assignment_under_test"
     (tmp_path / f"{module_name}.py").write_text(
-        "def _apply_main_model_assignment(model_cfg, result, api_key=''):\n"
+        "def apply_main_model_assignment(model_cfg, result, api_key=''):\n"
         "    return {'provider': result.target_provider, 'base_url': result.base_url}\n",
         encoding="utf-8",
     )
@@ -485,13 +486,13 @@ def test_apply_arms_an_import_hook_instead_of_importing(
     try:
         module = importlib.import_module(module_name)
         assert getattr(
-            module._apply_main_model_assignment, custom_base_url_guard._MARK, False
+            module.apply_main_model_assignment, custom_base_url_guard._MARK, False
         ) is True, "the hook must patch the module as it loads"
         assert len(sys.meta_path) == hooks_before, (
             "the hook is one-shot and must unhook itself after firing"
         )
         # The patched function still behaves like the module's own.
-        assert module._apply_main_model_assignment(
+        assert module.apply_main_model_assignment(
             {}, _switch_result("custom", "x")
         )["provider"] == "custom"
     finally:
@@ -502,7 +503,7 @@ def test_apply_reports_failure_when_the_symbol_is_missing(
     monkeypatch, tmp_path, restore_meta_path
 ):
     """A renamed/moved upstream symbol must fail loudly, not silently no-op."""
-    module_name = "_apex_overlay_symbolless_dashboard_under_test"
+    module_name = "_apex_overlay_symbolless_assignment_under_test"
     sys.modules[module_name] = types.ModuleType(module_name)
     monkeypatch.setattr(custom_base_url_guard, "_TARGET_WEB_MODULE", module_name)
     monkeypatch.setattr(custom_base_url_guard, "_APPLIED", False)

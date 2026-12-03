@@ -737,6 +737,9 @@ exclude-newer-package = { certifi = false }
 include = [
   "agent",
   "agent.*",
+  # ApexNodes hc-1317: packaged code imports the overlay (hermes_cli/source_build.py, main_tui_launch.py, ...).
+  "apex_overlay",
+  "apex_overlay.*",
   "tools",
   "tools.*",
   "hermes_cli",

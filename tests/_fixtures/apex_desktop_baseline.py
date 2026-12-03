@@ -42,7 +42,6 @@ _MARKER_CORPUS_READERS = (
 # test id or module path -> upstream Desktop paths it needs
 SKIPS: dict[str, tuple[str, ...]] = {
     "tests/ci/test_channel_build_publication.py::test_receiver_allocation_uses_official_identity_only_inside_scope": _PRODUCT_IDENTITY,
-    "tests/ci/test_desktop_bundle_smoke.py::test_canary_publisher_consumes_staged_bytes_and_writes_pointer_last": _PRODUCT_IDENTITY,
     "tests/ci/test_channel_build_publication.py::test_scoped_receiver_publication_preserves_existing_head_and_requires_smoke[receiver]": _PRODUCT_IDENTITY,
     # Upstream's Desktop build runs scripts/build/desktop.mjs from its electron-builder config;
     # APEX's build is apps/desktop's own package.json pipeline.

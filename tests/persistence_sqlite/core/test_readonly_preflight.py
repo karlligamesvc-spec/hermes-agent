@@ -24,6 +24,7 @@ import pytest
 
 import storage_user_copy
 from persistence.sqlite._holder import StoreHolder
+from persistence.sqlite._state import repair
 from persistence.sqlite._state.repair import preflight_db_writability
 
 pytestmark = [
@@ -211,7 +212,7 @@ class TestSkips:
                 gone.unlink(missing_ok=True)
             return real_access(path, mode, *args, **kwargs)
 
-        monkeypatch.setattr(hermes_state.os, "access", vanishes_before_access)
+        monkeypatch.setattr(repair.os, "access", vanishes_before_access)
         preflight_db_writability(db, db_label="custom.db")
         assert not gone.exists()
 

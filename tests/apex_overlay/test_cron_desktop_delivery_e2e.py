@@ -21,7 +21,7 @@ import pytest
 
 import cron.jobs as jobs_mod
 from cron import scheduler
-import tools.cronjob_job_args as job_args
+from cron import job_args
 from apex_overlay import cron_desktop_delivery as seam
 from hermes_state import SessionDB
 from tools import cronjob_tools
@@ -224,15 +224,16 @@ def test_a_job_made_in_a_desktop_chat_brings_its_result_back_into_that_chat(engi
     # v0.23.0: an agent fire runs inside the gateway's cron execution; outside one, run_job hands the job to
     # the gateway over RPC. Bind the owner execution the gateway's executor binds (hc-1203).
     from gateway import session_cron
-    from hermes_state_registry import acquire, release_or_close
+    from persistence_assembly import open_persistence, profile_scope
 
-    owner_db = acquire(home / "state.db")  # the registry's canonical store, as the gateway owner holds it
-    token = session_cron.bind_execution(SimpleNamespace(db=owner_db), f"cron_{job['id']}_e2e", job["id"], None)
+    # The gateway owner's store handle, as its SessionAuthority carries it (gateway/session_authority.py).
+    owner = open_persistence(profile_scope(home=home), eager=True)
+    token = session_cron.bind_execution(SimpleNamespace(persistence=owner), f"cron_{job['id']}_e2e", job["id"], None)
     try:
         success, _output, final_response, error = scheduler.run_job({**job, "model": "fake-model"})
     finally:
         session_cron._execution.reset(token)
-        release_or_close(owner_db)
+        owner.close()
     assert (success, error) == (True, None) and final_response == RESULT
     assert scheduler._deliver_result({**job, "execution_id": "exec-e2e"}, final_response) is None
 

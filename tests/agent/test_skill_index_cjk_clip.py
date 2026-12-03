@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import pytest
 
-from agent.skill_utils import SKILL_PROMPT_DESC_LIMIT, clip_skill_description, extract_skill_description
+from agent.skill_utils import (
+    SKILL_PROMPT_DESC_LIMIT, clip_skill_description, extract_skill_description, get_skill_desc_limit,
+)
 
 # Real APEX descriptions (apex-nodes app/skills), the first characters of each.
 SHORT_VIDEO_STUDIO = (
@@ -61,3 +63,26 @@ def test_rows_without_a_late_cjk_boundary_follow_upstream(desc, shown):
                                   "Create practical social posts for朋友圈、小红书、社群公告、门店活动 and promotional copy"])
 def test_a_row_never_exceeds_the_budget(desc):
     assert len(clip_skill_description(desc)) <= SKILL_PROMPT_DESC_LIMIT
+
+
+# hc-1317: v0.23.5 lets a profile widen the index (skills.index_desc_limit, 60..1024). The CJK break
+# follows the width: a Chinese row widened to 100 still keeps its whole budget instead of falling back
+# to the space before its last English term.
+WIDE_ROW = "账号运营" * 22 + "与 Hypit 工程" + "复盘" * 10
+
+
+def test_the_default_width_stays_upstreams():
+    assert SKILL_PROMPT_DESC_LIMIT == 60
+    assert get_skill_desc_limit() == SKILL_PROMPT_DESC_LIMIT
+
+
+@pytest.mark.parametrize("width", [100, 110])
+def test_a_widened_chinese_row_keeps_its_whole_budget(width):
+    assert clip_skill_description(WIDE_ROW, limit=width) == WIDE_ROW[:width - 3] + "..."
+
+
+def test_the_configured_width_reaches_the_clip(monkeypatch):
+    from agent import skill_utils
+    monkeypatch.setattr(skill_utils, "_skills_cfg_get", lambda key: 100 if key == "index_desc_limit" else None)
+    assert get_skill_desc_limit() == 100
+    assert extract_skill_description({"description": WIDE_ROW}) == WIDE_ROW[:97] + "..."

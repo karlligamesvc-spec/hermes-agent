@@ -65,7 +65,7 @@ def upstream_sync_release() -> str:
         local = os.path.join(os.path.dirname(os.path.abspath(__file__)), "upstream_sync_baseline.py")
         if not os.path.isfile(local):
             return ""
-        with open(local, encoding="utf-8") as handle:
+        with open(local, encoding="utf-8-sig") as handle:
             source = handle.read()
     found = subprocess.run([sys.executable, "-", "--base", "HEAD^1", "--head", "HEAD", "--fetch"],
                            input=source, stdout=subprocess.PIPE, encoding="utf-8", check=True,

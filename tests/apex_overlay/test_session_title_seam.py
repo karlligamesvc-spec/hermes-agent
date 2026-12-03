@@ -1,8 +1,10 @@
 """hc-1192: session titles follow the interface language; a remote custom route titles at turn start.
 
 The seam is installed on the real ``agent.title_generator`` through its own ``apply()`` for each test and
-every patched name goes back afterwards. Titles are written to a real ``SessionDB``; only the title model
-(``call_llm``) and the config file are stand-ins. The model stand-in reads the system prompt it is given,
+every patched name goes back afterwards. Titles are written to a real store through the storage interface
+(``open_persistence``, as a live agent's ``persistence`` handle; hc-1317: ``hermes_state.SessionDB`` is a
+deprecation shim since upstream v0.23.5 and no longer reads titles back); only the title model (``call_llm``)
+and the config file are stand-ins. The model stand-in reads the system prompt it is given,
 so a test sees what the prompt asks for, not just what a canned answer says.
 """
 
@@ -20,11 +22,35 @@ import pytest
 
 from agent import title_generator as tg
 from apex_overlay import session_title
-from hermes_state import SessionDB
+from persistence.conversation.sessions import NewSession
 
 REPO = Path(__file__).resolve().parents[2]
 RELAY = {"model": "apex-flash", "provider": "custom", "base_url": "https://apex-nodes.com/relay/v1"}
 GREETING_EXCEPTION = "only a greeting, with no topic yet"
+
+
+@pytest.fixture
+def store(tmp_path):
+    """A writer's storage interface handle on a fresh profile home: what titles are written through."""
+    from persistence_assembly import open_persistence, profile_scope
+
+    handle = open_persistence(profile_scope(home=tmp_path))
+    try:
+        yield handle
+    finally:
+        handle.close()
+
+
+def _create(store, session_id: str, title: str | None = None) -> None:
+    store.sessions.create(NewSession(session_id=session_id, source="desktop"))
+    if title is not None:
+        store.sessions.set_title(session_id, title)
+
+
+def _title(store, session_id: str) -> tuple:
+    """The stored title and its provenance (``derived`` / ``llm`` / ``user``)."""
+    source = store.sessions.get_title_source(session_id)
+    return store.sessions.get_title(session_id), source.value if source is not None else None
 
 
 @pytest.fixture
@@ -128,39 +154,37 @@ def test_following_the_user_keeps_upstreams_prompt(seam, monkeypatch, title_mode
 # ② The greeting placeholder
 
 
-def test_halo_on_a_chinese_desktop_waits_for_the_first_real_request(seam, monkeypatch, title_model, tmp_path):
+def test_halo_on_a_chinese_desktop_waits_for_the_first_real_request(seam, monkeypatch, title_model, store):
     """The 08-14 opener, replayed: "halo" is no longer titled in Indonesian and locked; the next request
     names the session, in Chinese."""
     _config(monkeypatch)
-    db = SessionDB(tmp_path / "state.db")
-    db.create_session(session_id="sess-1", source="desktop")
+    _create(store, "sess-1")
     history = [{"role": "user", "content": "halo"}]
 
-    seam.maybe_auto_title(db, "sess-1", "halo", history, main_runtime=RELAY)
+    seam.maybe_auto_title(store, "sess-1", "halo", history, main_runtime=RELAY, persistence=store)
     seam.wait_for_title_upgrades(10)
-    assert (db.get_session_title("sess-1"), db.get_session_title_source("sess-1")) == ("halo", "derived")
+    assert _title(store, "sess-1") == ("halo", "derived")
 
     request = "帮我把这两条抖音分享口令里的视频下载下来"
     history += [{"role": "assistant", "content": "你好！"}, {"role": "user", "content": request}]
-    seam.maybe_auto_title(db, "sess-1", request, history, main_runtime=RELAY)
+    seam.maybe_auto_title(store, "sess-1", request, history, main_runtime=RELAY, persistence=store)
     seam.wait_for_title_upgrades(10)
-    assert (db.get_session_title("sess-1"), db.get_session_title_source("sess-1")) == ("下载两条抖音分享视频", "llm")
+    assert _title(store, "sess-1") == ("下载两条抖音分享视频", "llm")
     assert all("Write the title in Simplified Chinese." in prompt for prompt in title_model.prompts)
 
 
 def test_a_greeting_whose_instant_title_collided_shows_the_placeholder_in_chinese(seam, monkeypatch, title_model,
-                                                                                    tmp_path):
+                                                                                    store):
     """"你好" is usually taken by an older session, so the instant title is declined and the placeholder is
     what the sidebar shows: 「友好问候」, still a placeholder the next request renames."""
     _config(monkeypatch)
-    db = SessionDB(tmp_path / "state.db")
-    db.create_session(session_id="older", source="desktop")
-    db.set_session_title("older", "你好")
-    db.create_session(session_id="sess-1", source="desktop")
+    _create(store, "older", title="你好")
+    _create(store, "sess-1")
 
-    seam.maybe_auto_title(db, "sess-1", "你好", [{"role": "user", "content": "你好"}], main_runtime=RELAY)
+    seam.maybe_auto_title(store, "sess-1", "你好", [{"role": "user", "content": "你好"}], main_runtime=RELAY,
+                          persistence=store)
     seam.wait_for_title_upgrades(10)
-    assert (db.get_session_title("sess-1"), db.get_session_title_source("sess-1")) == ("友好问候", "derived")
+    assert _title(store, "sess-1") == ("友好问候", "derived")
     assert GREETING_EXCEPTION in title_model.prompts[-1] and '{"title": "Friendly greeting"}' in title_model.prompts[-1]
 
 
@@ -203,16 +227,15 @@ def test_the_placeholder_comes_back_in_the_title_language(seam, monkeypatch, res
     assert seam.generate_title("你好") == expected
 
 
-def test_a_translated_placeholder_is_stored_as_a_placeholder(seam, monkeypatch, tmp_path):
+def test_a_translated_placeholder_is_stored_as_a_placeholder(seam, monkeypatch, store):
     """A model that writes the placeholder in Chinese anyway: stored at ``derived``, not as the final name."""
     _config(monkeypatch, response_language="auto")
     response = MagicMock()
     response.choices[0].message.content = '{"title": "友好问候"}'
     monkeypatch.setattr(tg, "call_llm", lambda **_kwargs: response)
-    db = SessionDB(tmp_path / "state.db")
-    db.create_session(session_id="sess-1", source="desktop")
-    seam.auto_title_session(db, "sess-1", "你好")
-    assert (db.get_session_title("sess-1"), db.get_session_title_source("sess-1")) == ("友好问候", "derived")
+    _create(store, "sess-1")
+    seam.auto_title_session(store, "sess-1", "你好", persistence=store)
+    assert _title(store, "sess-1") == ("友好问候", "derived")
 
 
 # ③ When the model title starts
@@ -257,19 +280,20 @@ def test_a_title_pin_elsewhere_still_starts_at_once(seam, monkeypatch):
 
 
 class _Agent:
-    """What ``_maybe_title_session_at_turn_start`` reads off an agent, on a real session store."""
+    """What ``_maybe_title_session_at_turn_start`` reads off an agent, on a real store: a live agent carries
+    its writer's storage interface handle as ``persistence`` beside ``_session_db``."""
 
-    def __init__(self, db, runtime):
+    def __init__(self, store, runtime):
         self.platform, self.session_id, self.api_key, self.api_mode = "desktop", "sess-1", "sk-x", "chat_completions"
         self.model, self.provider, self.base_url = runtime["model"], runtime["provider"], runtime["base_url"]
-        self._session_db, self._session_db_created = db, True
+        self._session_db, self.persistence, self._session_db_created = store, store, True
 
 
 @pytest.mark.parametrize("base_url, at_turn_start", [
     ("https://apex-nodes.com/relay/v1", True),
     ("http://127.0.0.1:8080/v1", False),
 ])
-def test_the_relay_titles_while_the_first_turn_runs(seam, monkeypatch, tmp_path, base_url, at_turn_start):
+def test_the_relay_titles_while_the_first_turn_runs(seam, monkeypatch, store, base_url, at_turn_start):
     """The real turn-start entry: on the relay the model title goes out with the turn, so a long first turn
     no longer shows the pasted text until it ends; on a local server it still waits for ``finalize_turn``."""
     from agent import turn_context
@@ -279,9 +303,8 @@ def test_the_relay_titles_while_the_first_turn_runs(seam, monkeypatch, tmp_path,
     response = MagicMock()
     response.choices[0].message.content = '{"title": "下载两条抖音分享视频"}'
     monkeypatch.setattr(tg, "call_llm", lambda **_kwargs: asked.set() or response)
-    db = SessionDB(tmp_path / "state.db")
-    db.create_session(session_id="sess-1", source="desktop")
-    agent = _Agent(db, {**RELAY, "base_url": base_url})
+    _create(store, "sess-1")
+    agent = _Agent(store, {**RELAY, "base_url": base_url})
     pasted = "7.89 复制打开抖音，看看【上门做饭】的作品 https://v.douyin.com/abc123/ a@B.go 12/31"
 
     turn_context._maybe_title_session_at_turn_start(agent, [{"role": "user", "content": pasted}])
@@ -289,7 +312,7 @@ def test_the_relay_titles_while_the_first_turn_runs(seam, monkeypatch, tmp_path,
     assert (getattr(agent, "_deferred_title_upgrade", None) is None) is at_turn_start
     turn_context.start_deferred_title_upgrade(agent)  # what finalize_turn does; a no-op when nothing waits
     tg.wait_for_title_upgrades(10)
-    assert db.get_session_title("sess-1") == "下载两条抖音分享视频"
+    assert store.sessions.get_title("sess-1") == "下载两条抖音分享视频"
 
 
 # The seam itself

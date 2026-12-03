@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import inspect
+import textwrap
 import types
 
 import pytest
@@ -184,13 +186,34 @@ def test_plugin_register_applies_gateway_bootstrap_seam():
     assert "gateway_bootstrap" in called
 
 
-def test_plugin_discovery_precedes_first_adapter_creation():
-    from pathlib import Path
+def _calls(method) -> list[str]:
+    """What ``method``'s body calls, in source order: ``self.x(...)`` as ``x``, a bare ``f(...)`` as ``f``."""
+    tree = ast.parse(textwrap.dedent(inspect.getsource(method)))
+    calls = sorted((node for node in ast.walk(tree) if isinstance(node, ast.Call)),
+                   key=lambda node: (node.lineno, node.col_offset))
+    return [getattr(node.func, "attr", None) or getattr(node.func, "id", None) for node in calls]
 
-    src = (Path(__file__).resolve().parents[2] / "gateway" / "run_startup.py").read_text(encoding="utf-8")
-    discover_idx = src.find("discover_plugins()")
-    create_idx = src.find("self._create_adapter(", discover_idx)
-    assert discover_idx != -1 and create_idx != -1 and discover_idx < create_idx
+
+def test_plugin_discovery_precedes_first_adapter_creation():
+    """Startup discovers plugins (which applies this seam) before it creates the first adapter, and that
+    creation calls ``_create_adapter`` on the event loop, where the wrapper can schedule its task.
+
+    hc-1317: v0.23.5 moved the boot's create out of ``_start_prefilter_platforms`` into
+    ``_prepare_primary_adapter`` → ``_create_adapter_off_loop_deps``, so the chain is followed through the
+    real ``GatewayRunner`` methods instead of searching one file for both strings."""
+    from gateway.run import GatewayRunner as runner
+
+    start = _calls(runner._start_impl)
+    recover = start.index("_start_recover_previous_run")
+    assert recover < start.index("_start_prefilter_platforms")
+    assert not {"_prepare_primary_adapter", "_create_adapter_off_loop_deps", "_create_adapter"} & set(start[:recover])
+    assert "_start_register_plugins_relay_hooks" in _calls(runner._start_recover_previous_run)
+    assert "discover_plugins" in _calls(runner._start_register_plugins_relay_hooks)
+
+    assert "_prepare_primary_adapter" in _calls(runner._start_prefilter_platforms)
+    assert "_create_adapter_off_loop_deps" in _calls(runner._prepare_primary_adapter)
+    # Called directly, not handed to an executor: a worker thread has no running loop for create_task.
+    assert "_create_adapter" in _calls(runner._create_adapter_off_loop_deps)
 
 
 def test_apex_overlay_enabled_in_config():

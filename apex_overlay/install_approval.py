@@ -22,7 +22,7 @@ Under ``approvals.mode: manual`` (APEX Desktop) the assistant could run every on
 terminal tool without asking. On 2026-11-22 ``detect_dangerous_command`` returned False for
 ``hermes plugins install kinocut --enable --yes-deps``.
 
-This seam appends one rule per command family to ``DANGEROUS_PATTERNS_COMPILED``. It changes only
+This seam adds one rule per command family to ``DANGEROUS_PATTERNS_COMPILED``. It changes only
 which commands need consent; each surface's own policy still decides what consent means:
 
 - APEX Desktop (``manual``): the approval card it already draws for ``approval.request``;
@@ -44,6 +44,16 @@ also let ``hermes "plugins" install x`` and ``eval "hermes plugins install x"`` 
 The three install descriptions say "third-party": that word is how the Desktop approval sentence
 picks its install warning (``RISKS`` in apps/desktop/src/components/assistant-ui/process/step-intent.ts).
 The settings one does not, so its card keeps the plain sentence.
+
+Upstream's own approval-policy rule
+===================================
+Since v0.23.5 upstream asks too before ``hermes config set|unset`` on ``approvals…`` or
+``command_allowlist`` (``tools/approval_config_set.py``, "hermes config set approval settings"). That
+rule sits earlier in the list, so an appended settings rule would never be the one that answers and
+the card would show upstream's words. The settings rule therefore goes in just ahead of the first rule
+that answers for a change to the approval policy (``_APPROVAL_POLICY_PROBES``); the other three are
+still appended. Upstream's rule stays: a spelling only it recognises (``hermes config -p work set …``,
+``ai.hermes``) still asks, in upstream's words.
 """
 
 from __future__ import annotations
@@ -68,6 +78,10 @@ SETTINGS_DESCRIPTION = "change the Hermes settings that turn approvals, plugins,
 
 # Setting keys that switch code or the approval policy; `agent.*` only for its toolset list.
 _SWITCH_KEYS = r"(?:approvals|command_allowlist|plugins|skills|mcp_servers|agent\.disabled_toolsets)\b"
+
+#: Changes to the approval policy itself, as the engine sees them (lowercased): the settings rule is
+#: placed ahead of whichever rule already answers for these.
+_APPROVAL_POLICY_PROBES = ("hermes config set approvals.mode off", "hermes config set command_allowlist '[]'")
 
 INSTALL_RULES = (
     (
@@ -95,6 +109,20 @@ def apply() -> bool:
     flags = getattr(module, "_RE_FLAGS", re.IGNORECASE | re.DOTALL)
     present = {description for _, description in rules}
     for pattern, description in INSTALL_RULES:
-        if description not in present:
-            rules.append((re.compile(pattern, flags), description))
+        if description in present:
+            continue
+        rule = (re.compile(pattern, flags), description)
+        if description == SETTINGS_DESCRIPTION:
+            rules.insert(_ahead_of_the_policy_rule(rules), rule)
+        else:
+            rules.append(rule)
     return True
+
+
+def _ahead_of_the_policy_rule(rules: list) -> int:
+    """Index of the first rule that already answers for a change to the approval policy (upstream's,
+    since v0.23.5), else the end of the list."""
+    for index, (pattern_re, _description) in enumerate(rules):
+        if any(pattern_re.search(probe) for probe in _APPROVAL_POLICY_PROBES):
+            return index
+    return len(rules)

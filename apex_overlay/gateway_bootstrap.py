@@ -11,6 +11,8 @@ hook is now ``GatewayRunner._create_adapter``: the first cold-start Feishu
 creation is scheduled as a tracked task and the synchronous loop is told no
 adapter was created.  Reconnects and every other platform use upstream's
 method unchanged.  This avoids copying the large, fast-moving startup loop.
+Since v0.23.5 the boot reaches it through ``_prepare_primary_adapter`` →
+``_create_adapter_off_loop_deps``, which still calls it on the event loop.
 """
 
 from __future__ import annotations

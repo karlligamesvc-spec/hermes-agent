@@ -21,7 +21,7 @@ import pytest
 
 import cron.jobs as jobs_mod
 from cron import scheduler
-import tools.cronjob_job_args as job_args
+from cron import job_args
 from apex_overlay import cron_desktop_delivery as seam
 from hermes_state import SessionDB
 from tools import cronjob_tools
@@ -270,9 +270,10 @@ def test_a_retry_never_posts_twice(home, desktop_turn, broadcasts):
 
 
 def _open_chat(monkeypatch, home: Path, *, running: bool) -> dict:
+    from tests.gateway.fixtures.storage_handles import storage_handle
     from tui_gateway import server
 
-    db = SessionDB(db_path=home / "state.db")
+    db = storage_handle(home)  # a live agent's _session_db is a storage handle (run_agent.py)
     session = {"session_key": CHAT, "history": [{"role": "user", "content": "帮我建一个定时任务"}],
                "history_lock": threading.Lock(), "history_version": 3, "running": running,
                "agent": SimpleNamespace(session_id=CHAT, _session_db=db), "profile_home": str(home)}
@@ -556,17 +557,17 @@ def test_a_drainer_pass_during_a_write_never_sees_a_half_written_result(home, de
                                                                           caplog_at_debug):
     """A result queued while another one waits: the drainer's pass may land mid-write. The file appears whole or
     not at all, so nothing is moved aside and the result is delivered once."""
-    import utils
+    import utils.files  # the writer's own module: utils re-exports atomic_replace, _atomic_write calls it here
 
     seen = []
-    real_replace = utils.atomic_replace
+    real_replace = utils.files.atomic_replace
 
     def a_drainer_pass_before_the_rename(tmp, target):
         queued = sorted(p.name for p in Path(target).parent.glob("*.json"))
         seen.append((queued, seam.drain_home(home)))
         return real_replace(tmp, target)
 
-    monkeypatch.setattr(utils, "atomic_replace", a_drainer_pass_before_the_rename)
+    monkeypatch.setattr(utils.files, "atomic_replace", a_drainer_pass_before_the_rename)
     job = _desktop_job(home)
     with caplog_at_debug() as caplog:
         scheduler._deliver_result(job, RESULT)
@@ -647,11 +648,11 @@ def test_apply_before_the_imports_patches_them_when_they_load():
     script = (
         "import sys\n"
         "from apex_overlay import cron_desktop_delivery as seam\n"
-        "names = ('tools.cronjob_tools', 'tools.cronjob_job_args', 'cron.scheduler')\n"
+        "names = ('tools.cronjob_tools', 'cron.job_args', 'cron.scheduler')\n"
         "assert not any(n in sys.modules for n in names)\n"
         "assert seam.apply() is True and seam.armed() is True\n"
         "assert not any(n in sys.modules for n in names)\n"
-        "import tools.cronjob_tools as tool, tools.cronjob_job_args as args, cron.scheduler as sched\n"
+        "import tools.cronjob_tools as tool, cron.job_args as args, cron.scheduler as sched\n"
         "patched = (tool._JOBLESS_ACTIONS['create'], tool._JOB_ACTIONS['update'], tool._local_delivery_notice,\n"
         "           args._local_delivery_notice, sched._deliver_result)\n"
         "assert all(getattr(fn, seam._MARK, False) for fn in patched), patched\n"

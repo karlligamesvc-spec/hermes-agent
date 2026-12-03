@@ -37,8 +37,8 @@ LEFT_UPSTREAM: dict[str, str] = {
     **{key: TELEGRAM for key in (
         "gateway.topic.default_title", "gateway.topic.help", "gateway.topic.mode_disabled",
         "gateway.topic.new_header", "gateway.topic.restored_last_message", "gateway.topic.root_lobby",
-        "gateway.topic.root_new", "gateway.topic.status_how_to", "gateway.topic.system_topic_intro",
-        "gateway.topic.thread_ready", "platform.telegram.install_hint",
+        "gateway.topic.root_new", "gateway.topic.status_how_to", "gateway.topic.thread_ready",
+        "platform.telegram.install_hint", "platform.telegram.vault_code.body",
     )},
     **{key: "a platform APEX does not connect (Discord, Slack, Matrix, IRC, Google Chat, email)" for key in (
         "gateway.resume.matrix_blocked_no_origin",
@@ -64,6 +64,7 @@ LEFT_UPSTREAM: dict[str, str] = {
     )},
     "gateway.debug.full_logs_hint": "/debug uploads logs to upstream's paste service; whether APEX turns it off is Kael's call",
     "gateway.debug.local_refused": "/debug uploads logs to upstream's paste service; whether APEX turns it off is Kael's call",
+    "gateway.debug.nous_refused": "/debug uploads logs to upstream's paste service; whether APEX turns it off is Kael's call",
     "gateway.debug.share_hint": "/debug uploads logs to upstream's paste service; whether APEX turns it off is Kael's call",
     "gateway.kanban.ping.gave_up": "kanban dispatcher notice; the only way on is the hermes kanban CLI, APEX has none",
     "gateway.kanban.truncated_suffix": "kanban dispatcher notice; the only way on is the hermes kanban CLI, APEX has none",
@@ -78,6 +79,7 @@ LEFT_UPSTREAM: dict[str, str] = {
         "platform.telegram.picker.more_available",
     )},
     "gateway.usage.reset_wrong_provider": "openai-codex only; APEX runs on its relay",
+    "gateway.context.cache_unknown_runtime": "/context on the Codex app-server runtime only; APEX runs on its relay",
     "gateway.verbose.mode_log": "/verbose log mode names a file path, not the product",
     "gateway.skills.diff_truncated": "skill-write approval diff; names a file path, not the product",
     "slash.help.description": "/help's own line inside /help, not a pointer to it",
