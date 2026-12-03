@@ -88,15 +88,39 @@
 
 **tests-js 里上游新测试对 APEX 基线的处理**：`commit-claim-smoke.test.mjs`（要上游的 `product-identity.cjs`）、`desktop-build-cache-inputs.test.mjs`（要上游 Desktop 构建缓存跑的 `prepare-packaging-tools.mjs`、`probe-prepared-native.mjs`）进 `vitest.config.ts` 的 `APEX_DESKTOP_BASELINE`（引用的路径一旦移植进来就自动恢复）；`desktop-mac-entitlements.test.ts` 新的 Apple Events 断言在 APEX 未声明 `NSAppleEventsUsageDescription` 时跳过（见“待 Kael 决定”）；`setup-pm-cache.test.mjs` 在 fork 的 Linux bundled 构建仍是占位 job 时不期望 Linux 缓存 leg。
 
-**本机 Electron 40.10.2 的已知问题**：Electron 40.10.2 的 postinstall 用 `extract-zip@2.0.1` 解包；在 macOS 上用 Node 26（26.7.0、26.12.1 都试过）它解出第一个文件后 promise 不再 resolve，事件循环清空，进程以 0 退出，`dist/` 只有 `LICENSES.chromium.html`；同一个 zip 用 Node 24.19.0 解出全部 261 个文件。fork main 用 npm 时就是这样，不是这次引入的。Linux CI 不受影响：fork main 的 JS 检查在 Node 26.12.1 下 postinstall 后 `electron-runtime.mjs` 直接判定已就绪。打包也不受影响：`run-electron-builder.mjs` 只在 dist 里有 Electron 可执行文件时才复用它，否则 electron-builder 自己下载。本机要跑 Electron 测试时，手动解包：
+**Electron 40.10.2 的安装器解包（换 pnpm 引入，已修）**：Electron 40.10.2 的安装脚本用 `extract-zip@2.0.1` 解包，`extract-zip` 声明 `yauzl@^2.10.0`。fork main 的 npm 锁里它实际用的是 yauzl 3.4.0；pnpm 照声明解析成 2.10.0。yauzl 2.10 在 Node 26（26.7.0、26.12.1 都试过，macOS 和 Linux 都一样）上解压大的压缩条目时，解出第一个文件后 promise 不再 resolve，事件循环清空，进程以 0 退出，`dist/` 只有 `LICENSES.chromium.html`。第一次 CI 的 JS & TS 检查就红在 `just electron-runtime`（“Electron installer did not produce the prepared host runtime”）。处理：
 
-```bash
-cd node_modules/.pnpm/electron@40.10.2_supports-color@10.2.2/node_modules/electron
-rm -rf dist && mkdir dist && ditto -x -k ~/Library/Caches/electron/<hash>/electron-v40.10.2-darwin-arm64.zip dist
-printf "Electron.app/Contents/MacOS/Electron" > path.txt
-```
+- `pnpm-workspace.yaml` 加 `'extract-zip>yauzl': 3.4.0`，只作用于 extract-zip，回到 fork main 实际运行的版本。锁里只有 extract-zip 一个包用 yauzl。
+- 新增守卫 `tests-js/electron-installer-unzip.test.mjs`：用 Electron 自己解析到的 extract-zip，在独立进程里解一个和 Electron 发布包同样形状的 zip（第一项是大的压缩条目，后面还有 6 项），断言全部解出、内容一致。Electron 不再依赖 extract-zip（升到 42 及以上）时跳过，到时 override 和测试一起删。
+- 反向验证：去掉 override、重新锁定后，守卫测试变红（子进程没有输出“extracted”）；不压缩的 zip 在 yauzl 2.10 下也能解开，所以测试用压缩条目。
+- 本机用真实安装器复核：删掉 `dist/` 和 `path.txt` 后跑 `just electron-runtime`，Node 26.12.1 下解出全部 261 个文件。
+- 同类排查：拿 fork main 的 npm 锁和 pnpm 锁逐个包比最高版本。只有 yauzl 是跨大版本回退；其余是 babel、rolldown、typescript-eslint 的小版本，来自上游锁按 14 天发布期选的版本，不影响行为。
 
 上游 Electron 44 改用原生的 `@electron-internal/extract-zip`，升 Electron 时这个问题会一起消失。
+
+## 全量 pytest 抓到的合并缺陷（已修）
+
+| 失败 | 原因 | 处理 |
+|---|---|---|
+| `tests/gateway/test_clarify_recommended_localized.py`（hc-965） | 上游删了 `clarify_gateway.resolve_text_response_for_session`，fork 测试还在调用 | 改走网关读打字回复的真实路径（`get_pending_for_session(..., include_choice_prompts=True)` + `attempt_text_response`，同 `gateway/run_inbound.py`）。同类排查：fork main 与 v0.23.5 的 `clarify_gateway` 相比只少了这两个函数，全仓只剩这一处调用 |
+| `tests/agent/test_deferred_tool_bare_name.py::test_unroutable_call_is_still_rejected[unparseable_args]` | 两边各落一版：上游 #130153 的 `_route_deferred_call` 只在参数能解析时把真名调用改走 `tool_call` 桥，否则回“工具不存在”；fork 的 hc-1040 `_repair_or_bridge` 照样走桥，截断的参数按截断拒绝、坏 JSON 按重试处理 | 保留 fork 行为（工具确实存在，回“不存在”不是实话），上游这一例改测试并注明；fork 的 `test_unparsable_arguments_keep_the_turns_json_handling` 加上延迟的内置工具（`process_manage`）一档，覆盖上游场景。反向验证：`_repair_or_bridge` 遇到解析不了的参数改成上游的回答 → 4 条红（插件、内置工具各两档） |
+| `tests/ci/test_linux_desktop_builds.py`（13 条）、`test_commit_claim_trust_boundary.py` 的 `..._and_skip_linux`（4 条） | v0.23.5 重新启用了 `desktop-bundled-release.yml` 的 Linux AppImage 构建并加了这些测试；APEX 不发 Linux（硬规则 #15），fork 保留 v0.23.0 起的 `(disabled for now)` 占位 job（与 fork main 相同） | `tests/_fixtures/apex_desktop_baseline.py` 新增 `LINUX_BUNDLE_SKIPS`：只在两个占位 job 都还在时跳过，重新启用即自动恢复；守卫测试覆盖判定（两个占位 / 一个重新启用 / 都重新启用 / 少一个 job）与标记范围。反向验证：去掉 arm64 占位名 → 17 条重新运行（失败） |
+| `tests/ci/test_tree_guard_routing.py[apps/desktop/src/lib/agent-transfer.ts]` | 上游的单文件 PR 表用了一个 APEX 基线没有的 Desktop 文件 | 进 Desktop 基线跳过清单（按路径，移植进来即恢复） |
+
+本机还有几类失败是环境造成的，在 CI 的 Linux 上不会出现：
+- `tests/ci/test_update_ci_routing.py` 16 条：macOS 自带 `/bin/bash` 3.2 没有 `mapfile`。
+- `tests/ci/test_prompt_surface.py` 2 条：子进程把平台设成 Linux，macOS 的 Python 找不到 `_sysconfigdata__linux_darwin`。
+- `tests/gateway/status_report/test_reporter_lock.py` 1 条：只在本机 Python 3.14.7 的 venv 上红，pm 固定的 3.14.9 经 `scripts/run_tests.sh` 跑 22 条全过。
+- `tests/agent/test_compaction_prompt_rebuild.py` 3 条：`run_tests.sh` 的临时目录在 `/var/tmp`，macOS 上那是 `/private/var/tmp` 的符号链接，提示词里写的是真实路径；临时目录不经符号链接时 9 条全过。
+
+## 第一次 PR CI 抓到的（已修）
+
+| 检查 | 原因 | 处理 |
+|---|---|---|
+| JS & TS checks | `just electron-runtime` 解不出 Electron（见上文“Electron 40.10.2 的安装器解包”） | `extract-zip>yauzl` override + 守卫测试 |
+| Repository guards（blob 大小） | `pnpm-lock.yaml` 是新文件，611 KiB，超过 500 KiB（上游的是 464 KiB，差的是 APEX Desktop 自己的依赖树） | 进 `.github/blob-size-allowlist.txt` 并写明原因。这个检查只判新增的文本文件，之后改锁文件不再被判，所以这一条只对这次同步起作用。改这个文件要 `/.github/` 的 CODEOWNERS 审 |
+| pnpm deps hash、nix flake check | 锁文件换了，`nix/pnpm-deps-hash` 要跟着换；flake check 的失败都是这个哈希连带的 | 按 CI 算出的值更新（本机没有 nix，只能由 CI 算） |
+| Catalog tests | 同上文 `test_tree_guard_routing.py[apps/desktop/src/lib/agent-transfer.ts]` | 进 Desktop 基线跳过清单 |
 
 ## 待 Kael 决定
 

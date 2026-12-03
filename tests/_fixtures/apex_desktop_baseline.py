@@ -58,6 +58,9 @@ SKIPS: dict[str, tuple[str, ...]] = {
     "tests/ci/test_classify_changes.py::test_every_desktop_update_path_file_starts_the_desktop_update_suite[apps/desktop/electron/updater/checkout.ts]": ("apps/desktop/electron/updater/checkout.ts",),
     "tests/ci/test_classify_changes.py::test_every_desktop_update_path_file_starts_the_desktop_update_suite[apps/desktop/electron/backend-discovery.ts]": ("apps/desktop/electron/backend-discovery.ts",),
     "tests/ci/test_classify_changes.py::test_every_desktop_update_path_file_starts_the_desktop_update_suite[apps/desktop/electron/local-gateway.ts]": ("apps/desktop/electron/local-gateway.ts",),
+    # hc-1317: v0.23.5's one-file-PR table replays a diff of an upstream Desktop module; the other Desktop rows
+    # (apps/desktop/AGENTS.md) still run on the APEX tree.
+    "tests/ci/test_tree_guard_routing.py::test_a_one_file_pr_runs_every_tree_guard_once[apps/desktop/src/lib/agent-transfer.ts]": ("apps/desktop/src/lib/agent-transfer.ts",),
     # hc-1203: v0.23.0's update path (hermes_cli/source_build.py) runs upstream's Webapp recipe; the APEX
     # baseline has none, and the scan of the update's JS closure stops at the first absent file.
     "tests/ci/test_update_ci_routing.py::test_build_scripts_the_update_runs_start_the_upgrade_suite": ("apps/desktop/scripts/build-webapp.mjs",),
@@ -145,6 +148,35 @@ FORK_MACOS_RUNNER_SKIPS: dict[str, str] = {
 }
 
 
+# hc-1317: APEX ships no Linux Desktop (hard rule #15), so desktop-bundled-release.yml keeps the Linux bundled
+# builds as the "(disabled for now)" placeholder jobs upstream itself carried through v0.23.0 (as fork main did).
+# v0.23.5 re-enabled them and added tests of the real Linux jobs. These skips apply only while both placeholders
+# stand: re-enabling the builds lapses them, and the tests run again.
+BUNDLED_RELEASE_WORKFLOW = ".github/workflows/desktop-bundled-release.yml"
+LINUX_BUNDLE_JOBS = ("build-linux-x64", "build-linux-arm64")
+LINUX_PLACEHOLDER = "(disabled for now)"
+# test module, or module::function (every parametrization of it) -> what it needs of the real Linux jobs
+LINUX_BUNDLE_SKIPS: dict[str, str] = {
+    "tests/ci/test_linux_desktop_builds.py": "replays the Linux AppImage jobs' userland, stage and phase steps",
+    "tests/ci/test_commit_claim_trust_boundary.py::test_untrusted_claims_route_only_to_read_only_native_legs_and_skip_linux":
+        "finds the Linux build legs through tests/ci/desktop_release_roles.linux_builds",
+}
+
+
+def linux_bundles_disabled(workflow: Path | None = None) -> bool:
+    """True while every Linux bundled build in ``workflow`` is upstream's placeholder job."""
+    import hermes_yaml
+
+    path = workflow or REPO / BUNDLED_RELEASE_WORKFLOW
+    jobs = (hermes_yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("jobs") or {}
+    return all(str((jobs.get(job) or {}).get("name", "")).endswith(LINUX_PLACEHOLDER) for job in LINUX_BUNDLE_JOBS)
+
+
+def _linux_bundle_entry(nodeid: str) -> str | None:
+    return next((entry for entry in LINUX_BUNDLE_SKIPS
+                 if nodeid == entry or nodeid.startswith((entry + "::", entry + "["))), None)
+
+
 def _absent(paths: tuple[str, ...]) -> bool:
     return all(not (REPO / path).exists() for path in paths)
 
@@ -183,9 +215,16 @@ def pytest_pycollect_makemodule(module_path, parent):
 def pytest_collection_modifyitems(config, items):
     on_fork_ci = os.environ.get(FORK_CI_SIGNAL[0]) == FORK_CI_SIGNAL[1]
     runner_skips = FORK_RUNNER_SKIPS | (FORK_MACOS_RUNNER_SKIPS if sys.platform == "darwin" else {})
+    linux_off = None  # the workflow is read only when an item names a Linux bundle test
     for item in items:
         paths = SKIPS.get(item.nodeid)
+        linux_entry = _linux_bundle_entry(item.nodeid)
+        if linux_entry and linux_off is None:
+            linux_off = linux_bundles_disabled()
         if paths and _absent(paths):
             item.add_marker(pytest.mark.skip(reason=_reason(paths)))
+        elif linux_entry and linux_off:
+            item.add_marker(pytest.mark.skip(reason=(
+                f"ApexNodes hc-1317: {LINUX_BUNDLE_SKIPS[linux_entry]}; {BUNDLED_RELEASE_WORKFLOW} keeps them disabled")))
         elif on_fork_ci and item.nodeid in runner_skips:
             item.add_marker(pytest.mark.skip(reason=f"ApexNodes {runner_skips[item.nodeid]}"))

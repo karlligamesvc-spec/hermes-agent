@@ -56,6 +56,11 @@ overrides:
   yaml: 2.9.1
   vitest: 4.1.12
   '@vitest/mocker': 4.1.12
+  # ApexNodes hc-1317: APEX Desktop's Electron 40 installer unpacks its binary with extract-zip 2,
+  # whose own yauzl 2.10 range stops after the first large entry on Node 26 and exits 0 with the
+  # binary missing. The npm lock before hc-1317 resolved yauzl 3.4.0 under it; this keeps that.
+  # tests-js/electron-installer-unzip.test.mjs fails if the installer's unzip loses entries again.
+  'extract-zip>yauzl': 3.4.0
 
 allowBuilds:
   unicode-animations: false

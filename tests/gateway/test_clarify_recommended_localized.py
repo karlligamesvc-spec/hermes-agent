@@ -40,7 +40,9 @@ class _TextAdapter(BasePlatformAdapter):
 
     async def send(self, chat_id, content, reply_to=None, metadata=None):
         self.sent_text.append(content)
-        cm.resolve_text_response_for_session(SESSION, self.reply)  # answered once the prompt is seen
+        # Answered once the prompt is seen, the way the gateway reads a typed reply (run_inbound.py).
+        pending = cm.get_pending_for_session(SESSION, include_choice_prompts=True)
+        cm.attempt_text_response(pending.clarify_id, self.reply)
         return SendResult(success=True, message_id="t1")
 
     async def connect(self):

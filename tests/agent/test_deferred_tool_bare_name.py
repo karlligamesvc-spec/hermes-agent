@@ -70,11 +70,15 @@ def test_real_name_is_rewritten_into_the_bridge_call(name, arguments, expected, 
         {"toolUseId": "call_1", "name": "tool_call", "input": routed}]
 
 
+# ApexNodes hc-1317: upstream's third case, a real-name call whose arguments do not parse
+# (``'{"action": '``, ids "unparseable_args"), is told the tool does not exist. In the fork the
+# hc-1040 bridge repair still routes it, so truncated arguments are refused as truncated and
+# malformed ones retried, as for any bridged tool:
+# tests/agent/test_turn_tool_validation_bridged_repair.py::test_unparsable_arguments_keep_the_turns_json_handling.
 @pytest.mark.parametrize("arguments, kwargs", [
     (json.dumps(_ARGS), {"enabled_toolsets": ["file"]}),
     (json.dumps(_ARGS), {"valid_tool_names": ("terminal",)}),
-    ('{"action": ', {}),
-], ids=["out_of_scope", "bridge_off", "unparseable_args"])
+], ids=["out_of_scope", "bridge_off"])
 def test_unroutable_call_is_still_rejected(arguments, kwargs):
     verdict, tc, errors, _ = _validate(arguments, **kwargs)
 
