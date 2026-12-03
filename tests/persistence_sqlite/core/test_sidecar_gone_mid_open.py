@@ -57,16 +57,21 @@ def test_sidecar_tightening_skips_a_sidecar_removed_after_its_lstat(tmp_path, mo
         (tmp_path / name).write_bytes(b"")
         os.chmod(tmp_path / name, 0o644)
     gone = tmp_path / vanishing
-    real_chmod = os.chmod
+    real_chmod = _holder._chmod_pinned_inode
+    landed = []
 
-    def close_lands_first(path, mode, *args, **kwargs):
+    # The close lands after the lstat, right before the real chmod reaches the inode (a no-follow
+    # chmod of the path, or an O_PATH descriptor and /proc/self/fd on Linux).
+    def close_lands_first(path, mode):
         if Path(path) == gone:
-            gone.unlink(missing_ok=True)
-        return real_chmod(path, mode, *args, **kwargs)
+            landed.append(path)
+            gone.unlink()
+        return real_chmod(path, mode)
 
-    monkeypatch.setattr(_holder.os, "chmod", close_lands_first)
+    monkeypatch.setattr(_holder, "_chmod_pinned_inode", close_lands_first)
     _holder._secure_state_db_files(db)
 
     survivors = [tmp_path / name for name in names if name != vanishing]
+    assert len(landed) == 1
     assert not gone.exists()
     assert {p.name: p.stat().st_mode & 0o777 for p in survivors} == {p.name: 0o600 for p in survivors}

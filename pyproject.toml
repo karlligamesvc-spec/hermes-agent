@@ -829,7 +829,8 @@ markers = [
 ]
 # integration tests take way too long to run in the normal CI environments
 # ApexNodes hc-911: -p skips upstream tests that need upstream Desktop files APEX does not carry.
-addopts = "-m 'not integration and not live' -p tests._fixtures.apex_desktop_baseline"
+# ApexNodes hc-1317: -p restores upstream defaults the fork changed, for upstream's own suites only.
+addopts = "-m 'not integration and not live' -p tests._fixtures.apex_desktop_baseline -p tests._fixtures.apex_upstream_defaults"
 
 [tool.ty.environment]
 python-version = "3.13"

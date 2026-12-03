@@ -1139,8 +1139,9 @@ class TestRuntimeNoticesNeverNameASession:
         upgrades = []
         with patch("agent.memory_provider.spawn_context_thread",
                    side_effect=lambda target, name, args, kwargs: upgrades.append((target, args, kwargs)) or MagicMock(ident=None)):
-            maybe_auto_title(db, "sess-1", opener, [{"role": "user", "content": opener}], main_runtime=runtime,
-                             persistence=db)
+            # Held like a running thread: the store the upgrade writes through closes when its thread is collected.
+            upgrade_thread = maybe_auto_title(db, "sess-1", opener, [{"role": "user", "content": opener}],
+                                              main_runtime=runtime, persistence=db)
         assert db.sessions.get_title("sess-1") is None  # the instant stage declined the collision
         assert len(upgrades) == 1
 
@@ -1153,6 +1154,7 @@ class TestRuntimeNoticesNeverNameASession:
         target, args, kwargs = upgrades[0]
         with patch("agent.title_generator.call_llm", side_effect=RuntimeError("Error code: 422")):
             target(*args, **kwargs)
+        assert upgrade_thread is not None
         assert db.sessions.get_title("sess-1") == db.sessions.get_title("older") + " #2"
 
 

@@ -46,6 +46,9 @@ SKIPS: dict[str, tuple[str, ...]] = {
     # Upstream's Desktop build runs scripts/build/desktop.mjs from its electron-builder config;
     # APEX's build is apps/desktop's own package.json pipeline.
     "tests/ci/test_update_ci_routing.py::test_desktop_build_scripts_start_the_desktop_update_suite": ("apps/desktop/electron-builder.config.cjs",),
+    # hc-1317: upstream's canary E2E run expects the deferred e2e-desktop-update job to run; the canary
+    # contract for every other lane is tests/apex_overlay/test_desktop_e2e_lanes.py's.
+    "tests/ci/test_update_ci_routing.py::test_a_canary_e2e_run_reaches_every_e2e_suite": _E2E_UPDATE_SUITE,
     # The e2e_desktop_update lane replays upstream's playwright suite (e2e/update/*.spec.ts),
     # and the update-marker corpus is read by upstream Desktop vitest files; APEX carries neither.
     **{f"tests/ci/test_update_ci_routing.py::{test}": _E2E_UPDATE for test in (

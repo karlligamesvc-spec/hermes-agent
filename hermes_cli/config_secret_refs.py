@@ -214,9 +214,16 @@ def is_env_reference(value: Any) -> bool:
     return isinstance(value, str) and bool(_ENV_REF_ONLY_RE.match(value.strip()))
 
 
+# ApexNodes hc-1317: off. Upstream's writers share one variable per endpoint URL, so rotating one named
+# identity's key would rotate every identity on that URL; the fork's hc-903 fence keeps them apart.
+APEX_SECRET_REFS = False
+
+
 def refs_supported() -> bool:
     """Only a file-backed config shares the machine's ``.env``. Under Remote Config the document is
     served to every host while ``.env`` stays local, so a reference would not resolve elsewhere."""
+    if not APEX_SECRET_REFS:
+        return False
     from hermes_cli.config_backend import supports_file_tooling
     return supports_file_tooling()
 

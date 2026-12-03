@@ -99,20 +99,21 @@ class TestRuntimeNoticePreview:
 
     @pytest.mark.parametrize("display_kind", ["process_complete", "internal_notification", "hidden"])
     def test_typed_first_row_yields_to_the_users_words(self, db, display_kind):
-        db.create_session(session_id="s1", source="desktop", model="m")
-        db.append_message("s1", role="user", content="[IMPORTANT: Background process proc_a completed normally "
-                          "(exit code 0).\nCommand: ffmpeg\nOutput:\ndone]", display_kind=display_kind)
-        db.append_message("s1", role="user", content="把素材剪成一条上门做饭 vlog")
+        seed_session(db, "s1", "desktop", model="m")
+        seed_messages(db, "s1",
+                      {"role": "user", "content": "[IMPORTANT: Background process proc_a completed normally "
+                       "(exit code 0).\nCommand: ffmpeg\nOutput:\ndone]", "display_kind": display_kind},
+                      {"role": "user", "content": "把素材剪成一条上门做饭 vlog"})
 
-        (row,) = db.list_sessions_rich(limit=10)
+        (row,) = _listed(db)
 
         assert row["preview"] == "把素材剪成一条上门做饭 vlog"
 
     def test_steer_row_is_the_users_words(self, db):
-        db.create_session(session_id="s1", source="desktop", model="m")
-        db.append_message("s1", role="user", content="先别加字幕", display_kind="steer")
+        seed_session(db, "s1", "desktop", model="m")
+        seed_messages(db, "s1", {"role": "user", "content": "先别加字幕", "display_kind": "steer"})
 
-        (row,) = db.list_sessions_rich(limit=10)
+        (row,) = _listed(db)
 
         assert row["preview"] == "先别加字幕"
 
@@ -121,20 +122,20 @@ class TestAttachmentPathPreview:
     """The preview is every surface's title fallback; a path is never a session's name."""
 
     def test_caption_then_image_directive_previews_the_caption_only(self, db):
-        db.create_session(session_id="s1", source="desktop", model="m")
-        db.append_message("s1", role="user", content=(
+        seed_session(db, "s1", "desktop", model="m")
+        seed_messages(db, "s1", {"role": "user", "content": (
             "这是一个奶茶店，老板拍了几张图\n"
-            "@image:`/Users/me/Library/Application Support/ApexNodes/composer-images/IMG_6352_d081c2.jpg`"))
+            "@image:`/Users/me/Library/Application Support/ApexNodes/composer-images/IMG_6352_d081c2.jpg`")})
 
-        (row,) = db.list_sessions_rich(limit=10)
+        (row,) = _listed(db)
 
         assert row["preview"] == "这是一个奶茶店，老板拍了几张图"
 
     def test_image_only_opener_previews_nothing(self, db):
-        db.create_session(session_id="s1", source="desktop", model="m")
-        db.append_message("s1", role="user", content="@image:`/Users/me/Library/Application Support/IMG_1.jpg`")
+        seed_session(db, "s1", "desktop", model="m")
+        seed_messages(db, "s1", {"role": "user", "content": "@image:`/Users/me/Library/Application Support/IMG_1.jpg`"})
 
-        (row,) = db.list_sessions_rich(limit=10)
+        (row,) = _listed(db)
 
         assert row["preview"] == ""
 

@@ -135,13 +135,17 @@ def _serve():
     original_load = config.load_config
     owned_files = {Path(module.__file__).resolve() for module in
                    (mcp_config, mcp_catalog, plugins_cmd, dashboard_ui, memory_providers, ops)}
+    # hc-1317: the platform catalog refresh reads plugins.enabled/disabled through plugins_cmd while
+    # a route resolves its platform, under the profile lock and before any write: a read, not a writer.
+    from hermes_cli import catalog_platform_listing
+    read_only_files = {Path(catalog_platform_listing.__file__).resolve()}
 
     def load(*args, **kwargs):
         result = original_load(*args, **kwargs)
         caller = inspect.currentframe().f_back
         # A removed RMW fix must reach the same test barrier AFTER capturing
         # its stale document. Correct mutate_config reads never use this gate.
-        if Path(caller.f_code.co_filename).resolve() in owned_files:
+        if Path(caller.f_code.co_filename).resolve() in owned_files and not _called_from(caller, read_only_files):
             gate()
         return result
 
@@ -197,6 +201,14 @@ def _serve():
     web_server.app.router.routes[:0] = controls
     _publish_runtime_ready(ready, port)
     uvicorn.Server(uvicorn.Config(web_server.app, lifespan="off", log_level="critical", access_log=False)).run(sockets=[listener])
+
+
+def _called_from(frame, files):
+    while frame is not None:
+        if Path(frame.f_code.co_filename).resolve() in files:
+            return True
+        frame = frame.f_back
+    return False
 
 
 def disk(home):

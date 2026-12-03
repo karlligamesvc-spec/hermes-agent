@@ -105,6 +105,7 @@
 | `tests/gateway/test_clarify_recommended_localized.py`（hc-965） | 上游删了 `clarify_gateway.resolve_text_response_for_session`，fork 测试还在调用 | 改走网关读打字回复的真实路径（`get_pending_for_session(..., include_choice_prompts=True)` + `attempt_text_response`，同 `gateway/run_inbound.py`）。同类排查：fork main 与 v0.23.5 的 `clarify_gateway` 相比只少了这两个函数，全仓只剩这一处调用 |
 | `tests/agent/test_deferred_tool_bare_name.py::test_unroutable_call_is_still_rejected[unparseable_args]` | 两边各落一版：上游 #130153 的 `_route_deferred_call` 只在参数能解析时把真名调用改走 `tool_call` 桥，否则回“工具不存在”；fork 的 hc-1040 `_repair_or_bridge` 照样走桥，截断的参数按截断拒绝、坏 JSON 按重试处理 | 保留 fork 行为（工具确实存在，回“不存在”不是实话），上游这一例改测试并注明；fork 的 `test_unparsable_arguments_keep_the_turns_json_handling` 加上延迟的内置工具（`process_manage`）一档，覆盖上游场景。反向验证：`_repair_or_bridge` 遇到解析不了的参数改成上游的回答 → 4 条红（插件、内置工具各两档） |
 | `tests/ci/test_linux_desktop_builds.py`（13 条）、`test_commit_claim_trust_boundary.py` 的 `..._and_skip_linux`（4 条） | v0.23.5 重新启用了 `desktop-bundled-release.yml` 的 Linux AppImage 构建并加了这些测试；APEX 不发 Linux（硬规则 #15），fork 保留 v0.23.0 起的 `(disabled for now)` 占位 job（与 fork main 相同） | `tests/_fixtures/apex_desktop_baseline.py` 新增 `LINUX_BUNDLE_SKIPS`：只在两个占位 job 都还在时跳过，重新启用即自动恢复；守卫测试覆盖判定（两个占位 / 一个重新启用 / 都重新启用 / 少一个 job）与标记范围。反向验证：去掉 arm64 占位名 → 17 条重新运行（失败） |
+| `tests/hermes_cli/test_session_skill_previews.py` 的 hc-999 两组（6 条） | 上游把会话存储换成新的持久层，`db` 夹具不再有 `create_session` / `append_message` / `list_sessions_rich`；fork 的预览逻辑本身已经跟着移植进 `persistence/sqlite/conversation/_store/sql_common.py`（只有未分类行和 `/steer` 能当预览）和 `persistence/sqlite/_state/common.py`（去掉行首行尾的附件路径） | 测试改用上游的 `seed_session` / `seed_messages` / `_listed`。反向验证：撤掉这两处 fork 逻辑 → 4 条变红（hidden 和 steer 两档在上游规则下本来就成立）。同类排查：fork 改过的 293 个测试文件里，还在调旧会话库方法的只剩 3 个，跑过都不是这个原因 |
 | `tests/hermes_cli/test_gateway_command_parity.py` | 生成的命令对照表 `website/docs/developer-guide/gateway-command-parity.md` 合并时取了上游的 `/deny` 行（Desktop 一栏 `slash.exec`）；APEX Desktop 对它是 `unavailable: messaging`，fork main 原本就是这样 | 用 `scripts/gen_gateway_command_parity.py` 重新生成，只变这一格 |
 | `tests/hermes_cli/test_serve_handler_ledger.py`（上游新增） | 上游新加的接口账本 `tests/hermes_cli/serve_handler_ledger.json` 不含 fork 自己的 4 个接口：`GET /api/model/mutation`、`POST /api/model/mutation/fence`、`WS /api/audio/qwen-realtime`、RPC `prompt.turn.status` | 用 `scripts/gen_serve_handler_ledger.py` 重新生成（账本和 `programmatic-integration.md` 的方法列表），这 4 个按默认记为 undecided，与上游其余未定接口一致。同类排查：`scripts/gen_*.py` 里所有带 `--check` 的生成器逐个跑过，其余都一致；`generate_icons.py --check` 报 Desktop 图标缺失是 APEX 基线（CI 走 `just check-icons`，带 hc-911 豁免，已通过） |
 | `tests/ci/test_tree_guard_routing.py[apps/desktop/src/lib/agent-transfer.ts]` | 上游的单文件 PR 表用了一个 APEX 基线没有的 Desktop 文件 | 进 Desktop 基线跳过清单（按路径，移植进来即恢复） |
@@ -124,11 +125,32 @@
 | pnpm deps hash、nix flake check | 锁文件换了，`nix/pnpm-deps-hash` 要跟着换；flake check 的失败都是这个哈希连带的 | 按 CI 算出的值更新（本机没有 nix，只能由 CI 算） |
 | Catalog tests | 同上文 `test_tree_guard_routing.py[apps/desktop/src/lib/agent-transfer.ts]` | 进 Desktop 基线跳过清单 |
 
+## 第二次 PR CI 抓到的（已修）
+
+第二轮（a2afa22f85）Python 测试 8 个分片全红，共 69 条。逐组处理：
+
+| 测试 | 原因 | 处理 |
+|---|---|---|
+| `test_web_model_mutations.py` 26 条（hc-903） | 上游 #77471 让 `hermes config set` 和 dashboard 的模型写入把明文 key 存进 `.env`、config.yaml 只留 `${VAR}`，并且同一个端点 URL 共用一个变量。fork 的 hc-903 要求同一 URL 下两个具名身份各用各的 key；共用变量后，轮换一个身份的 key 会连带改掉另一个 | 上游写入器保留接线，默认关：`hermes_cli/config_secret_refs.py` 的 `APEX_SECRET_REFS = False`（`refs_supported()` 先看它）。上游自己测这套行为的 4 个测试文件照上游默认跑（`tests/_fixtures/apex_upstream_defaults.py`，pyproject `addopts` 注册，上游测试文件不改一个字节）。新守卫 `tests/apex_overlay/test_upstream_defaults_gate.py`。是否打开见“待 Kael 决定”第 4 条 |
+| `test_skill_background_review_scan.py` 21 条 | 上游新加：后台复盘写技能时做内容扫描，发现注入就回滚。fork 的 hc-376 让后台复盘的技能写入一律先暂存、等批准（即使 `skills.write_approval` 关着），于是测试拿到的是“已暂存” | fork 默认不变。批准入口只有一个（`hermes_cli/write_approval_commands.py` 的 `_apply_one`），它把暂存记录里的 `origin` 传给 `apply_skill_pending`，回放时照样走上游的强制扫描。上游这个测试文件照上游默认跑（同一个插件，打开 `background_review_autowrite`）；新守卫钉住“全局开关关着也暂存”和“批准回放被扫描拦下” |
+| `test_approval_turn_grant.py` 3 条（hc-1223） | **真实回归**。上游把批准答复改成白名单（只认 once / session / always），fork 的「本任务都允许」（`task`）被当成无法识别的答复拒掉：Desktop 上点这个按钮，命令会被阻止 | `tools/approval_turn_grant.py` 加 `as_consent`：卡片确实提供了这个选项（`allow_task`）时，`task` 算作对本次操作的同意（`once`，不持久化；整个任务的授权照旧由 `answered` 记）。`tools/approval.py` 网关分支一行接缝。同类出口逐个查过：文件写保护、MCP elicitation、本地编辑器的网关卡片都不带 `allow_task`，不会显示这个按钮；API server 的 runs 接口不提供它；协程合并的跟随者用自己的卡片数据走同一个 `grant`。新增两条守卫：没提供这个选项的卡片收到 `task` 仍被拒 |
+| `test_hc903_side_config_mutations.py[messaging-update]` | 上游新加的平台目录刷新（`catalog_platform_listing.refresh_platform_plugins`）经 `plugins_cmd._config_value` 读一次配置。fork 测试夹具把“从 plugins_cmd 读配置”当作写入者的暂停点，于是请求在持有 profile 锁的只读阶段就停住，后面的写入只能等到超时 | 测试夹具：从平台目录刷新发起的读取不算写入者。反向验证：把 `plugins_cmd._write_config_value` 改回裸的读改写，`cli-plugin-field` 照样变红 |
+| `test_boundary_lint.py` | 上游新加的边界棘轮（v0.23.5 起覆盖 APEX 代码）：29 条都是 APEX 插件（apex-overlay、apexnodes-*）引用 overlay 和共享模块，正是 fork 的接缝设计 | `scripts/boundary_lint.py --update` 后只保留这 29 条新增；它想删的上游一条（searxng 的 `http_get_json`，fork 的 APEX 网关接缝没用到）留着，基线和上游只差 APEX 条目 |
+| `test_prompt_surface.py` 3 条 | 合并已经带进 fork 的 `clarify` 工具 schema（`tools/clarify.json`），但没重生成 `surfaces.json`（每个面 +56 token） | 用上游生成器重生成，只有 `surfaces.json` 的 token 计数变化。上游脚本在 macOS 上把 `sys.platform` 改成 linux 后导入 sysconfig 会失败，本机渲染时给子进程预加载了 sysconfig，字节以 CI 在 Linux 上的比对为准 |
+| `test_update_ci_routing.py::test_a_canary_e2e_run_reaches_every_e2e_suite` | v0.23.5 新测试，要求 canary 跑到 `e2e-desktop-update`；这个 job 在 fork 里是 `if: false`（hc-913，APEX 没有这套 Playwright 套件） | 按 hc-913 的做法进 Desktop 基线跳过清单，对其余 lane 的约束改由 `tests/apex_overlay/test_desktop_e2e_lanes.py` 新测试断言 |
+| `test_sidecar_gone_mid_open.py` 2 条（hc-1019） | 上游把 sidecar 的 chmod 改成 Linux 上经 `O_PATH` 描述符和 `/proc/self/fd` 执行，测试原来按路径拦截 `os.chmod`，在 Linux 上拦不到（macOS 走按路径分支，本机是绿的） | 注入点改到 `_holder._chmod_pinned_inode`：先删文件，再调用真实的 chmod 实现，并断言注入命中 1 次 |
+| `test_title_generator.py` 1 条 | 上游新加 `weakref.finalize(upgrade, hold.close)`：升级线程对象被回收时关掉它写入的存储。fork 这条测试用 `side_effect` 返回一个没人持有的临时 mock，GC 时机一到存储就关了，标题写不进去（单独跑 3/3 红，开 DEBUG 日志反而绿） | 测试持有 `maybe_auto_title` 返回的线程对象，和真实线程运行期间一直存活一致。同类写法全仓只有这一处 |
+| `test_session_skill_previews.py`（hc-999） | 同上文“全量 pytest 抓到的合并缺陷”一节 | 已在那一节修 |
+| 本机能复现、CI 上没红的 | `test_update_ci_routing.py` 本机 16 条：macOS 自带 bash 3.2 没有 `mapfile`（给本机加一个 `mapfile` 补丁后两文件 61 条全过） | 环境问题，不改 |
+| 只在 CI 上红、计时类 | `test_owner_loop_claim_read`（owner loop 落后 4.03 s）、`test_approval_windows` 的线性时间检查（3.0 s，上限 2 s） | 负载敏感；fork main 上 `test_approval_windows.py` 是绿的。看第三轮 CI |
+| 只在 Linux CI 上红 | `test_single_profile_host_serves_new_profile.py`：rescan 在 5 秒内没等到 reconcile 完成，回 `pending`，没有 `added`。这个文件在 fork main 的 CI 上 3.8 s 全过，这次 20 s；本机（强制在 macOS 上跑）3.9 s 全过；上游 v0.23.5 的 stable release 是绿的 | 原因没查到。看第三轮 CI，若再红就推诊断提交 |
+
 ## 待 Kael 决定
 
 1. **`gateway.debug.nous_refused`**：上游新文案提到 Nous，先按上游原文留着（与 hc-1203 的“Kael 定”那一组同类）。
 2. **Desktop 的 Apple Events 自动化**：上游 v0.23.5 给两份 entitlements 加了 `com.apple.security.automation.apple-events`，让 AppleScript 能操作其他 App（如备忘录），前提是 Info.plist 带 `NSAppleEventsUsageDescription`。APEX 两样都没有，这次不加（签名产物的权限面变化）。要开：在 `apps/desktop/package.json` 的 `build.mac.extendInfo` 加用途说明（中英文案），两份 plist 加 entitlement；`tests-js/desktop-mac-entitlements.test.ts` 会自动开始要求两份 plist 都授权。
 3. **「本任务都允许」的范围**（告知）：随上游，“仅限手动”和“扫描未完成”的批准卡片不再提供「本任务都允许」，只能单次允许。
+4. **上游的密钥引用写入（#77471）要不要打开**：现在默认关（`APEX_SECRET_REFS = False`），行为和 fork main 一样：`hermes config set` 和 dashboard 的模型写入保留 config.yaml 里的明文 key。打开后 key 进 `.env`、config.yaml 只留 `${VAR}`，但同一个端点 URL 共用一个变量，和 hc-903“同一 URL 下具名身份各自独立”冲突。要打开，得先让上游的变量命名按身份区分（改动面在 `hermes_cli/config_secret_refs.py` 的 `endpoint_api_key_env` 一族），再翻默认并改 hc-903 的测试。自定义端点的 CLI 流程和 dashboard 的端点路由在 fork main 上就已经把 key 存进 `.env`，不受这个开关影响。
 
 ## 验证
 
@@ -144,6 +166,15 @@
 | 删掉 `apps/desktop/.npmrc` | `npm-refused-in-workspaces.test.mjs` 的 apps/desktop 一条 |
 | `apps/desktop/package.json` 声明 `NSAppleEventsUsageDescription` | `desktop-mac-entitlements.test.ts` 的 Apple Events 断言（plist 未授权） |
 | `stage-updater-deps.cjs` 去掉 pnpm 槽前缀处理 | `stage-updater-deps.test.cjs` 的两条 pnpm 落位测试 |
+| `APEX_SECRET_REFS` 默认改成开 | `test_web_model_mutations.py` 的 hc-903 26 条 + `test_upstream_defaults_gate.py` 2 条 |
+| 去掉 hc-376 的后台暂存 | `test_upstream_defaults_gate.py` 的暂存、批准扫描 2 条 |
+| 批准回放不带 `origin`（`apply_skill_pending(payload)`） | `test_upstream_defaults_gate.py::test_approving_a_staged_background_write_runs_the_upstream_scan` |
+| 去掉 `approval.py` 里的 `as_consent` 接缝 | `test_approval_turn_grant.py` 原有 3 条（本任务、子代理、并行卡片） |
+| `as_consent` 不看 `allow_task` | `test_approval_turn_grant.py` 新增的 3 条（两档参数 + 没提供选项的卡片被拒） |
+| `plugins_cmd._write_config_value` 改回裸读改写 | `test_hc903_side_config_mutations.py[cli-plugin-field]`（夹具改动后仍能抓到） |
+| canary 调用把 `release` 改成 false | `test_desktop_e2e_lanes.py::test_a_canary_e2e_run_reaches_every_suite_but_the_deferred_ones` |
+| `_secure_state_db_files` 去掉 chmod 的 `FileNotFoundError` 容错 | `test_sidecar_gone_mid_open.py` 的两档（改注入点前这条反向验证在 pytest 里不红：文件系统守卫先 lstat 了一次，注入落在了循环之前） |
+| 标题测试不持有线程对象（改回前） | `TestRuntimeNoticesNeverNameASession` 单独跑 3/3 红 |
 
 没在本机验证的：Playwright e2e（`segment-summary.spec.ts`）；完整打包到 beforePack 就停下（要先暂存 bundled runtime，由 CI 的 desktop-macos 构建完成），留给 `desktop-release.yml` 候选构建；Windows 构建。
 
