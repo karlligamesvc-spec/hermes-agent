@@ -15,6 +15,9 @@ hc-1136: ``video_breakdown`` (the remake card) runs on this machine: ``breakdown
 this file cuts shots and writes the package, byte-identical with apex-nodes' hosted copy; only
 the labels request below is this plugin's own (``/tools/v1/video/shot-labels``, legacy
 ``/media/shot-labels``).
+hc-1315: the card also hears the source's sound (``breakdown_sound.py`` beside it, byte-identical
+too); the request is ``/tools/v1/audio/tags`` (legacy ``/media/audio-tags``), and a 404 there means
+the platform does not offer it: the card is the one from before.
 hc-1220: ``find_music`` (the built-in background-music library) lives in
 ``plugins/apexnodes_music_library.py`` and registers from here.
 """
@@ -491,6 +494,8 @@ def _handle_generate_video(args: dict, **_kwargs) -> str:
 
 # Labels for up to 20 shots: one vision call and OCR on the platform.
 _SHOT_LABELS_TIMEOUT = 240
+# hc-1315: the source's first 300 s of audio, heard on the platform (it waits up to 180 s).
+_SOUND_TAGS_TIMEOUT = 240
 # The whole card: local cuts, keyframes and motion, then up to two rounds of label requests
 # (a 300 s video with many shots); a 60 s video takes well under a minute.
 _BREAKDOWN_TIMEOUT = 600
@@ -541,6 +546,43 @@ def _shot_labels(payload: dict[str, Any]) -> dict[str, Any]:
     return body
 
 
+def _sound_tags(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """The platform's answer about the audio, or None when it does not offer it (404: switched
+    off, or a server from before hc-1315)."""
+    if _use_gateway():
+        try:
+            response = _gateway.request_json("POST", "/tools/v1/audio/tags", payload, timeout=_SOUND_TAGS_TIMEOUT)
+        except _gateway.GatewayError as exc:
+            if exc.status == 404:
+                return None
+            raise RuntimeError(str(exc)) from exc
+        return _gateway.unwrap(response)
+    api_key = _agent_api_key()
+    if not api_key:
+        raise RuntimeError(_missing_credential_message())
+    request = urllib.request.Request(
+        f"{_api_base()}/media/audio-tags",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=_SOUND_TAGS_TIMEOUT) as response:
+            body = json.loads(response.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        _code, message = _error_detail(exc.read().decode("utf-8", errors="replace"))
+        raise RuntimeError(message or f"平台听声音接口出错(HTTP {exc.code})") from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"连不上平台听声音接口: {exc.reason}") from exc
+    except ValueError as exc:
+        raise RuntimeError("平台听声音接口的回答读不出来") from exc
+    if not isinstance(body, dict):
+        raise RuntimeError("平台听声音接口的回答读不出来")
+    return body
+
+
 def _check_breakdown() -> bool:
     return _BREAKDOWN.available() and bool(_agent_api_key())
 
@@ -555,6 +597,7 @@ def _handle_video_breakdown(args: dict, **_kwargs) -> str:
         result = _BREAKDOWN.build(
             video_path,
             label_fn=_shot_labels,
+            sound_fn=_sound_tags,
             segments_path=str(args.get("segments_path") or "").strip() or None,
             title=str(args.get("title") or "").strip() or None,
             url=str(args.get("url") or "").strip() or None,

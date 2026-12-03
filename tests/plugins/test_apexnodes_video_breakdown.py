@@ -14,7 +14,11 @@ fork's own plugin path:
   those 「不确定」, and the summary opens by saying which (hc-1035/hc-1136, 2026-11-05);
 * footage_motion.py is found where APEX Desktop installs platform skills
   (``HERMES_HOME/skills/apexnodes/short-video-studio/scripts/``);
-* with a real ffmpeg (the bundled 9.x; skipped without one) a synthetic video's cuts come back.
+* with a real ffmpeg (the bundled 9.x; skipped without one) a synthetic video's cuts come back;
+* hc-1315: the source's sound goes to ``/tools/v1/audio/tags`` (legacy ``/media/audio-tags``); an
+  answer adds the card's 「声音」 column, a 404 (not offered) leaves the card as it was with nothing
+  said, any other refusal leaves the card and says why in the note. apex-nodes' tests pin how the
+  answer lands on the shots (``breakdown_sound.py`` is byte-identical there).
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ import shutil
 import subprocess
 import sys
 import types
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -110,18 +115,32 @@ def desktop(monkeypatch, tmp_path):
     monkeypatch.setattr(breakdown, "contact_sheet", sheet)
     monkeypatch.setattr(breakdown, "load_motion", lambda: None)
     monkeypatch.setattr(breakdown, "work_dir", lambda: work)
+
+    def extract_audio(ffmpeg, path, seconds, out):
+        out.write_bytes(b"m4a")
+        return True
+
+    monkeypatch.setattr(breakdown.load_sound(), "extract_audio", extract_audio)
     calls: list[dict] = []
+    sound_calls: list[dict] = []
 
     def request_json(method, path, payload=None, *, timeout=90, **_kwargs):
-        calls.append({"method": method, "path": path, "payload": payload, "timeout": timeout})
-        answer = calls_answer[0]
+        if path == "/tools/v1/audio/tags":
+            sound_calls.append({"method": method, "path": path, "payload": payload, "timeout": timeout})
+            answer = sound_answer[0]
+        else:
+            calls.append({"method": method, "path": path, "payload": payload, "timeout": timeout})
+            answer = calls_answer[0](payload) if callable(calls_answer[0]) else calls_answer[0]
         if isinstance(answer, BaseException):
             raise answer
-        return {"ok": True, "data": answer(payload)}
+        return {"ok": True, "data": answer}
 
     calls_answer: list = [_labels]
+    # hc-1315: by default the platform does not offer listening (the gateway's 404).
+    sound_answer: list = [gateway.GatewayError("not offered", status=404, code="audio_tags_disabled")]
     monkeypatch.setattr(gateway, "request_json", request_json)
-    return types.SimpleNamespace(video=video, work=work, calls=calls, answer=calls_answer, gateway=gateway)
+    return types.SimpleNamespace(video=video, work=work, calls=calls, answer=calls_answer, gateway=gateway,
+                                 sound_calls=sound_calls, sound=sound_answer)
 
 
 def test_registers_with_a_budget_the_runtime_accepts():
@@ -183,6 +202,66 @@ def test_one_failed_batch_leaves_only_its_shots_unsure(desktop, monkeypatch, how
     card = json.loads(Path(result["shots_path"]).read_text(encoding="utf-8"))
     sizes = {s["n"]: s["shot_size"] for s in card["shots"]}
     assert all(sizes[n] == ("不确定" if 21 <= n <= 40 else "近景") for n in sizes)
+
+
+# ── hc-1315: the sound column ────────────────────────────────────────────────
+
+HEARD = {
+    "effects": [{"start": 0.4, "end": 0.6, "what": "叮"}, {"start": 3.2, "end": 3.5, "what": "嗖"}],
+    "music": [{"start": 0.0, "end": 6.0, "what": "轻快钢琴"}],
+    "ambience": [],
+    "scene": "室内口播", "mood": "轻松", "heard_seconds": 6.0, "model": "qwen-audio-3.1-captioner",
+}
+
+
+def test_the_sound_goes_to_the_gateway_and_fills_the_column(desktop):
+    desktop.sound[0] = HEARD
+    result = json.loads(plugin._handle_video_breakdown({"video_path": str(desktop.video)}))
+    assert [(c["method"], c["path"], c["timeout"]) for c in desktop.sound_calls] == [
+        ("POST", "/tools/v1/audio/tags", plugin._SOUND_TAGS_TIMEOUT)
+    ]
+    sent = desktop.sound_calls[0]["payload"]
+    assert (sent["format"], sent["seconds"], base64.b64decode(sent["audio"])) == ("m4a", 6.0, b"m4a")
+    assert "| 口播 | 声音 |" in result["card"] and "音效：叮(0.4s)；配乐" in result["card"]
+    card = json.loads(Path(result["shots_path"]).read_text(encoding="utf-8"))
+    assert card["analysis"]["sound_from"] == "server" and card["shots"][1]["sound"]["effects"] == [{"at": 3.2, "what": "嗖"}]
+
+
+def test_a_platform_that_does_not_listen_leaves_the_card_as_before(desktop):
+    result = json.loads(plugin._handle_video_breakdown({"video_path": str(desktop.video)}))
+    assert len(desktop.sound_calls) == 1
+    assert "声音" not in result["card"] and "声音" not in result.get("note", "")
+    card = json.loads(Path(result["shots_path"]).read_text(encoding="utf-8"))
+    assert card["analysis"]["sound_from"] == "none" and card["sound"] is None
+
+
+def test_a_refused_listen_keeps_the_card_and_says_why(desktop):
+    desktop.sound[0] = desktop.gateway.GatewayError("本月额度已用完", status=402, code="quota_exceeded")
+    result = json.loads(plugin._handle_video_breakdown({"video_path": str(desktop.video)}))
+    assert result["labels_from"] == "server" and "| 声音 |" not in result["card"]
+    assert "听声音这一步没做：本月额度已用完" in result["note"]
+
+
+@pytest.mark.parametrize(("status", "outcome"), [(404, None), (402, "额度不够")])
+def test_the_legacy_leg_asks_the_scheduler(monkeypatch, status, outcome):
+    monkeypatch.setenv("TOOLS_GATEWAY_DISABLED", "1")
+    monkeypatch.setenv("HERMES_PLATFORM_API_BASE", "http://master.test/api/v1")
+    monkeypatch.setenv("API_SERVER_KEY", "legacy-key")
+    seen = {}
+
+    def urlopen(request, timeout):
+        seen.update(url=request.full_url, key=request.headers["Authorization"], timeout=timeout)
+        body = json.dumps({"detail": {"code": "x", "message": "额度不够"}}).encode()
+        raise urllib.error.HTTPError(request.full_url, status, "", {}, io.BytesIO(body))
+
+    monkeypatch.setattr(plugin.urllib.request, "urlopen", urlopen)
+    if outcome is None:
+        assert plugin._sound_tags({"audio": "AA==", "format": "m4a", "seconds": 1.0}) is None
+    else:
+        with pytest.raises(RuntimeError, match=outcome):
+            plugin._sound_tags({"audio": "AA==", "format": "m4a", "seconds": 1.0})
+    assert seen == {"url": "http://master.test/api/v1/media/audio-tags", "key": "Bearer legacy-key",
+                    "timeout": plugin._SOUND_TAGS_TIMEOUT}
 
 
 def test_a_missing_file_is_said_plainly(desktop, tmp_path):

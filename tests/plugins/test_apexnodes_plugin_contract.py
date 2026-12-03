@@ -69,8 +69,10 @@ CONTRACT_PATH = REPO_ROOT / "tests" / "contracts" / "plugin_tools_contract.json"
 # 原因和写作规则原样交给助手(not_written_passes_reason_and_rules)。
 # v20(hc-1220):apexnodes-video-tools 加 find_music(内置配乐曲库),两条腿都走 /tools/v1/music/{pick,check};
 # 新行为 music_verified_cache:按 SHA-256 存进 tool-cache/music,字节对不上就报错、不留文件，签名链接不进结果。
-EXPECTED_CONTRACT_SHA256 = "3478f968394df97b3b4b321c9f61872559588acbd926524bbf8342c2b0cbcccb"
-EXPECTED_CONTRACT_VERSION = 20
+# v21(hc-1315):video_breakdown 听原片前 300 秒的声音(音效、配乐、环境声),两条腿各加一个
+# 听声音端点(/media/audio-tags、/tools/v1/audio/tags);平台没开时 404,复刻卡照旧不带声音列。
+EXPECTED_CONTRACT_SHA256 = "edac49c0a6df630e3ba77154d50b3d0d2ea6eea0b6f0ace974e8bb1592ad17ed"
+EXPECTED_CONTRACT_VERSION = 21
 
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
 
@@ -120,13 +122,15 @@ _PROBE_JPEG = (
 )
 
 
-def _probe_build(video_path, *, label_fn, **_kwargs):
+def _probe_build(video_path, *, label_fn, sound_fn=None, **_kwargs):
     """video_breakdown's local steps (ffmpeg, files) stand still in the endpoint probes: only
-    the labels request is the plugin's call to the platform. tests/plugins/
+    the labels and sound requests are the plugin's calls to the platform. tests/plugins/
     test_apexnodes_video_breakdown.py runs the real steps."""
     shot = {"n": 1, "start": 0.0, "end": 1.0, "speech": "", "frames": [_PROBE_JPEG]}
     answer = label_fn({"video": {"duration": 1.0, "shot_count": 1}, "shots": [shot]})
-    return {"package_dir": "/probe/复刻包", "shot_count": 1, "labels_from": answer.get("labels_from") or "none"}
+    heard = sound_fn({"audio": "AAAA", "format": "m4a", "seconds": 1.0}) if sound_fn else None
+    return {"package_dir": "/probe/复刻包", "shot_count": 1, "labels_from": answer.get("labels_from") or "none",
+            "sound_from": "server" if heard else "none"}
 
 
 def stub_breakdown(monkeypatch, handler) -> None:
