@@ -24,8 +24,9 @@ import { DOMESTIC_PROVIDER_SLUGS, isPickerVisibleProvider, MANAGED_PROVIDER_SLUG
 
 /**
  * hc-1309: the six presets as the vendors documented them on 2026-11-29 (the
- * addresses re-read on each vendor's own docs site that day). Written out here,
- * not read from own-key-presets.json, so a typo in the table goes red.
+ * addresses re-read on each vendor's own docs site that day), and hc-1326's
+ * MiniMax M Plan as platform.minimax.cn documented it on 2026-12-04. Written out
+ * here, not read from own-key-presets.json, so a typo in the table goes red.
  * tests/apex_overlay/test_own_key_presets.py checks the same addresses through
  * the real engine.
  */
@@ -79,6 +80,16 @@ const VENDOR_TABLE = [
     plan: true
   },
   {
+    id: 'minimax-m-plan',
+    provider: 'minimax-cn',
+    keyEnv: 'MINIMAX_CN_API_KEY',
+    baseUrlEnv: 'MINIMAX_CN_BASE_URL',
+    // The Anthropic-shaped address MiniMax documents for M Plan keys; the engine's default is the older host.
+    baseUrl: 'https://api.minimax.cn/anthropic',
+    defaultModel: 'MiniMax-M4',
+    plan: true
+  },
+  {
     id: 'deepseek',
     provider: 'deepseek',
     keyEnv: 'DEEPSEEK_API_KEY',
@@ -89,7 +100,7 @@ const VENDOR_TABLE = [
   }
 ] as const
 
-describe('the six own-key presets', () => {
+describe('the own-key presets', () => {
   it('are exactly the vendors the user named, in order', () => {
     expect(OWN_KEY_PRESETS.map(preset => preset.id)).toEqual(VENDOR_TABLE.map(row => row.id))
   })
@@ -140,6 +151,8 @@ describe('the key a user pastes', () => {
     ['mimo-token-plan', 'tp-abc', true],
     ['mimo-token-plan', 'ttp-abc', true],
     ['mimo-token-plan', 'sk-abc', false],
+    ['minimax-m-plan', 'sk-cp-abc', true],
+    ['minimax-m-plan', 'sk-api-abc', false],
     // Vendors that document no prefix never get the hint.
     ['glm-coding-plan', 'abc.def', true],
     ['deepseek', 'sk-anything', true],
