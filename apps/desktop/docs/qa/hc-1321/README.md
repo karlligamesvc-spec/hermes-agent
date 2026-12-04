@@ -116,3 +116,12 @@ apex-nodes 的云端配置只列它自己的插件，这个插件不在里面，
 - `/blueprint <模板>` 不带值时，只验证了发给模型的那段话里有「continuity=true」，没验证模型照做。
 - 中文触发只在单元测试里验证，没有在真实输入框里打字试过。
 - 没在 Linux CI 上跑过（推送后才会跑）；Windows 上没跑过任何测试。
+
+## 截图
+
+截图来自渲染预览（真实组件 + 假数据），不是打包产物；打包验收等下一次 Desktop 候选包。
+
+- [1-cron-template-picker-product.jpg](screenshots/1-cron-template-picker-product.jpg)：产品模式，定时运行 › 新建定时任务，「选择模板」展开：只有「自定义」和 4 个 APEX 模板（每天 3 个选题、对标账号更新提醒、商品价格和库存监控、每周数据复盘）；假数据里另有 3 个上游模板，没有出现。
+- [2-cron-template-picker-developer.jpg](screenshots/2-cron-template-picker-developer.jpg)：同一份假数据，开发者模式：上游的「晨间简报」「每周回顾」「价格与库存监测」排在 4 个 APEX 模板前面。
+- [3-peer-account-updates-form.jpg](screenshots/3-peer-account-updates-form.jpg)：选「对标账号更新提醒」后的表单，多行的「对标账号主页链接」里填了两条抖音主页链接（一条短链、一条长链），下面是「每天几点检查」和「结果发到哪里」。
+- [4-composer-daily-topics-schedule-pill.jpg](screenshots/4-composer-daily-topics-schedule-pill.jpg)：产品模式的对话输入框里打了「每天早上 9 点给我 3 个选题」，输入框上方出现「定时执行」按钮。
