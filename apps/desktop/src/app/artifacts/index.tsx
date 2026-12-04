@@ -42,6 +42,7 @@ import { useRouteEnumParam } from '../hooks/use-route-enum-param'
 import { openSession } from '../open-session'
 import { PageSearchShell } from '../page-search-shell'
 import type { SetStatusbarItemGroup } from '../shell/statusbar-controls'
+import { useArtifactsWords } from '../single-thread/product-words'
 
 import { ARTIFACT_FILTERS, type ArtifactFilter, artifactImageSrc, type ArtifactRecord } from './artifact-utils'
 import { loadArtifactsForSessions } from './artifact-utils'
@@ -110,6 +111,8 @@ interface ArtifactsViewProps extends React.ComponentProps<'section'> {
 export function ArtifactsView({ setStatusbarItemGroup: _setStatusbarItemGroup, ...props }: ArtifactsViewProps) {
   const { t } = useI18n()
   const a = t.artifacts
+  // ApexNodes hc-1320: in product mode the header says 产物, as the row that opens it does.
+  const page = useArtifactsWords()
   const navigate = useNavigate()
   const [artifacts, setArtifacts] = useState<ArtifactRecord[] | null>(null)
   const [query, setQuery] = useState('')
@@ -316,7 +319,7 @@ export function ArtifactsView({ setStatusbarItemGroup: _setStatusbarItemGroup, .
       {...props}
       activeTab={kindFilter}
       businessPage
-      heading={<ApexPageHeader description={a.description} eyebrow={a.eyebrow} icon="package" title={a.title} />}
+      heading={<ApexPageHeader description={page.description} eyebrow={a.eyebrow} icon="package" title={page.title} />}
       onSearchChange={setQuery}
       onTabChange={id => setKindFilter(id as typeof kindFilter)}
       searchHidden={counts.all === 0}

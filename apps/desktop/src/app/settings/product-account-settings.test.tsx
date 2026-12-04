@@ -316,6 +316,27 @@ describe('Settings › 助手与记录', () => {
 
     expect(location()).toBe(path)
   })
+
+  // hc-1320: the one way to 产物 you can see; ⌘K and its shortcut were the only ones.
+  it.each([
+    ['zh', ['定时运行', '产物', '连接助手', '更早的对话'], '对话里做出来的图片、视频和文件。'],
+    ['zh-hant', ['定時執行', '成品', '連接助手', '更早的對話'], '對話裡做出來的圖片、影片和檔案。'],
+    [
+      'en',
+      ['Scheduled runs', 'Artifacts', 'Connect assistants', 'Earlier conversations'],
+      'Images, videos and files made in your conversations.'
+    ]
+  ] as const)('%s: 产物 sits next to 定时运行, says what it holds and opens its page', (locale, titles, line) => {
+    renderSettings('/settings?tab=activity', locale)
+    const rows = [...rowOf(titles[0]).closest('.p5-rows')!.querySelectorAll<HTMLElement>('.p5-row')]
+
+    expect(rows.map(row => row.querySelector('.p5-row-title')?.textContent)).toEqual(titles)
+    expect(rows[1]!.querySelector('.p5-row-desc')?.textContent).toBe(line)
+
+    fireEvent.click(within(rows[1]!).getByRole('button'))
+
+    expect(location()).toBe('/artifacts')
+  })
 })
 
 describe('the rail', () => {

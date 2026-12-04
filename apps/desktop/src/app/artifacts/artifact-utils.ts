@@ -1,3 +1,4 @@
+import { mediaLineValues } from '@/lib/chat-messages/parts'
 import { sessionTitle } from '@/lib/chat-runtime'
 import {
   downloadGatewayMediaFile,
@@ -60,8 +61,10 @@ const PATH_RE = /(^|[\s("'`])((?:\/|~[\\/]|\.\.?[\\/]|\\\\)[^\s"'`<>]+(?:\.[a-z0
 const WINDOWS_PATH_RE = /(^|[\s("'`])([A-Za-z]:[\\/][^\s"'`<>]+(?:\.[a-z0-9]{1,8})?)/gi
 const IMAGE_EXT_RE = /\.(?:png|jpe?g|gif|webp|svg|bmp)(?:\?.*)?$/i
 
+// ApexNodes hc-1320: Office files (docx/xlsx/pptx from the doc, sheet and deck writers, and
+// the older doc/xls/ppt) count as files; they open with the system's app like a pdf does.
 const FILE_EXT_RE =
-  /\.(?:png|jpe?g|gif|webp|svg|bmp|pdf|txt|json|md|csv|zip|tar|gz|avi|flac|m4a|mkv|mp3|ogg|opus|wav|webm|mp4|mov)(?:\?.*)?$/i
+  /\.(?:png|jpe?g|gif|webp|svg|bmp|pdf|docx?|xlsx?|pptx?|txt|json|md|csv|zip|tar|gz|avi|flac|m4a|mkv|mp3|ogg|opus|wav|webm|mp4|mov)(?:\?.*)?$/i
 
 const MAX_UNIX_SECONDS = 10_000_000_000
 
@@ -94,6 +97,13 @@ function unquoteMediaValue(value: string): string {
 }
 
 function collectMediaValues(text: string, pushValue: (value: string) => void): void {
+  // ApexNodes hc-1320: a standalone tag owns its line, as in the chat, so a file name with
+  // spaces (「口播稿 第二版.docx」) stays whole. The inline read below still runs: values
+  // that name no file are dropped later, and a repeat of the same value is kept once.
+  for (const value of mediaLineValues(text)) {
+    pushValue(unquoteMediaValue(value))
+  }
+
   for (const match of text.matchAll(MEDIA_RE)) {
     pushValue(unquoteMediaValue(match[1] || ''))
   }
