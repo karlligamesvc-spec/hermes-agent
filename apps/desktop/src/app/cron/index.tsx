@@ -54,6 +54,7 @@ import { $cronFocusJobId, $cronJobs, invalidateCronJobsRequests, setCronFocusJob
 import { useModelTierMode } from '@/store/model-tiers'
 import { notify, notifyError, readableError } from '@/store/notifications'
 import { $profileScope, ALL_PROFILES } from '@/store/profile'
+import { useSingleThreadMode } from '@/store/single-thread'
 
 import { useRefreshHotkey } from '../hooks/use-refresh-hotkey'
 import {
@@ -75,8 +76,9 @@ import {
 } from '../overlays/panel'
 import type { SetStatusbarItemGroup } from '../shell/statusbar-controls'
 
+import { ApexBlueprintSlotControl, blueprintsForMode } from './apex-blueprints'
 import { localizeBlueprint } from './blueprint-i18n'
-import { BlueprintSlotControl, blueprintSlotHelp, cleanBlueprintFieldError, initialBlueprintValues } from './blueprints'
+import { blueprintSlotHelp, cleanBlueprintFieldError, initialBlueprintValues } from './blueprints'
 import { mutateAndRefreshCronJobs, refreshCronJobs, triggerAndRefreshCronJobs } from './cron-actions'
 import {
   cronEditorUpdates,
@@ -413,12 +415,18 @@ export function CronView({ onOpenSession, setStatusbarItemGroup: _setStatusbarIt
     queryFn: async () => (await getAutomationBlueprints()).blueprints
   })
 
+  // ApexNodes hc-1321: product mode offers only APEX's templates (apex-blueprints.tsx).
+  const productMode = useSingleThreadMode()
+
   const visibleBlueprints = useMemo(() => {
-    const list = (blueprintsQuery.data ?? []).map(item => localizeBlueprint(item, c.blueprints))
+    const list = blueprintsForMode(blueprintsQuery.data ?? [], productMode).map(item =>
+      localizeBlueprint(item, c.blueprints)
+    )
+
     const needle = query.trim().toLowerCase()
 
     return needle ? list.filter(item => `${item.title} ${item.description}`.toLowerCase().includes(needle)) : list
-  }, [blueprintsQuery.data, c.blueprints, query])
+  }, [blueprintsQuery.data, c.blueprints, productMode, query])
 
   // Detail always reflects a concrete job: the explicitly selected one, else the
   // first visible row, so the right pane is never empty while jobs exist.
@@ -989,15 +997,21 @@ function CronEditorDialog({
     enabled: open && !isEdit
   })
 
+  // ApexNodes hc-1321: product mode offers only APEX's templates (apex-blueprints.tsx).
+  const productMode = useSingleThreadMode()
+
+  const offeredBlueprints = useMemo(
+    () => blueprintsForMode(blueprintsQuery.data ?? [], productMode),
+    [blueprintsQuery.data, productMode]
+  )
+
   const blueprintList = useMemo(
-    () => (blueprintsQuery.data ?? []).map(item => localizeBlueprint(item, c.blueprints)),
-    [blueprintsQuery.data, c.blueprints]
+    () => offeredBlueprints.map(item => localizeBlueprint(item, c.blueprints)),
+    [offeredBlueprints, c.blueprints]
   )
 
   const sourceBlueprint =
-    templateChoice === CUSTOM_TEMPLATE
-      ? null
-      : (blueprintsQuery.data?.find(item => item.key === templateChoice) ?? null)
+    templateChoice === CUSTOM_TEMPLATE ? null : (offeredBlueprints.find(item => item.key === templateChoice) ?? null)
 
   const blueprint =
     templateChoice === CUSTOM_TEMPLATE ? null : (blueprintList.find(item => item.key === templateChoice) ?? null)
@@ -1196,7 +1210,9 @@ function CronEditorDialog({
                       value={slotValues[field.name] ?? DEFAULT_DELIVER}
                     />
                   ) : (
-                    <BlueprintSlotControl
+                    // ApexNodes hc-1321: an APEX template's link field is a text area.
+                    <ApexBlueprintSlotControl
+                      blueprintKey={blueprint.key}
                       field={field}
                       id={fieldId}
                       onChange={next => setSlotValues(prev => ({ ...prev, [field.name]: next }))}
