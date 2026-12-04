@@ -367,8 +367,8 @@ export const ChatRoutesSurface = memo(function ChatRoutesSurface({
       <Routes location={pageLocation}>
         <Route element={null} index />
         <Route element={null} path=":sessionId" />
-        <Route element={page(<SkillsView setStatusbarItemGroup={setStatusbarItemGroup} />)} path="skills" />
-        <Route element={page(<MessagingView setStatusbarItemGroup={setStatusbarItemGroup} />)} path="messaging" />
+        <Route element={<ProductRouteGate>{page(<SkillsView setStatusbarItemGroup={setStatusbarItemGroup} />)}</ProductRouteGate>} path="skills" />
+        <Route element={<ProductRouteGate>{page(<MessagingView setStatusbarItemGroup={setStatusbarItemGroup} />)}</ProductRouteGate>} path="messaging" />
         <Route element={page(<ArtifactsView setStatusbarItemGroup={setStatusbarItemGroup} />)} path="artifacts" />
         <Route element={<ProductRouteGate>{page(<AccountWorkspace><DeliverablesView /></AccountWorkspace>)}</ProductRouteGate>} path={DELIVERABLES_ROUTE.slice(1)} />
         <Route
@@ -394,13 +394,15 @@ export const ChatRoutesSurface = memo(function ChatRoutesSurface({
         <Route element={<ProductRouteGate>{page(<AccountWorkspace><ProjectsView /></AccountWorkspace>)}</ProductRouteGate>} path="projects" />
         <Route element={<ProductRouteGate>{page(<AccountWorkspace><AnalysisRouteView actions={actions} /></AccountWorkspace>)}</ProductRouteGate>} path={ANALYSIS_ROUTE.slice(1)} />
         <Route element={<ProductRouteGate>{page(<AccountWorkspace><WorkflowsView /></AccountWorkspace>)}</ProductRouteGate>} path="workflows" />
-        <Route element={null} path="agents" />
+        {/* Overlays wiring.tsx draws over their route. hc-1324: the developer ones close in product mode. */}
+        <Route element={<ProductRouteGate>{null}</ProductRouteGate>} path="agents" />
         <Route element={null} path="profile" />
         <Route element={null} path="command-center" />
-        <Route element={null} path="profiles" />
+        <Route element={<ProductRouteGate>{null}</ProductRouteGate>} path="profiles" />
+        <Route element={<ProductRouteGate>{null}</ProductRouteGate>} path="session-import" />
         <Route element={null} path="settings" />
-        <Route element={null} path="starmap" />
-        <Route element={null} path="webhooks" />
+        <Route element={<ProductRouteGate>{null}</ProductRouteGate>} path="starmap" />
+        <Route element={<ProductRouteGate>{null}</ProductRouteGate>} path="webhooks" />
         {/* Registry-contributed pages (core features + plugins) render in the
             workspace pane like any built-in view — behind the same blast wall
             as every other contribution mount. */}

@@ -123,7 +123,7 @@ function LocationProbe() {
         Forward
       </button>
       <button onClick={() => navigate('/analysis')} type="button">Analysis</button>
-      {['/', '/chat-1', '/analysis', '/projects', '/cron', '/workflows', '/history', '/deliverables', '/tasks', '/skills', '/messaging', '/artifacts', '/im-entry', '/assistant', '/search', '/settings', '/projects/project-1', '/workflow-runs/run-1', '/deliverables/item-1'].map(path => <button key={path} onClick={() => navigate(path)} type="button">Go {path}</button>)}
+      {['/', '/chat-1', '/analysis', '/projects', '/cron', '/workflows', '/history', '/deliverables', '/tasks', '/skills', '/messaging', '/artifacts', '/im-entry', '/assistant', '/search', '/settings', '/projects/project-1', '/workflow-runs/run-1', '/deliverables/item-1', '/skills?tab=mcp&server=demo-server', '/starmap', '/profiles', '/agents', '/session-import', '/webhooks'].map(path => <button key={path} onClick={() => navigate(path)} type="button">Go {path}</button>)}
     </>
   )
 }
@@ -835,5 +835,79 @@ describe('hc-1123 single-thread product mode has no 项目 or 工作流', () => 
     expect(await screen.findByText('workflows-view')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(where()).toBe('/workflows'))
+  })
+})
+
+describe('hc-1324 single-thread product mode has no developer pages', () => {
+  // 能力 and 消息平台 are pages; 记忆图谱, 配置档案, 代理, 导入会话 and Webhooks are
+  // overlays wiring.tsx draws over their route (use-overlay-routing.test.tsx).
+  const PAGES: Record<string, string> = { '/skills': 'skills-view', '/messaging': 'messaging-view' }
+  const OVERLAYS = ['/starmap', '/profiles', '/agents', '/session-import', '/webhooks']
+  const developerPageOnScreen = () => Object.values(PAGES).some(view => screen.queryByText(view))
+  const where = () => screen.getByTestId('location').textContent
+
+  afterEach(() => {
+    setSingleThreadFlagForTest(false)
+    setToolViewMode('product')
+  })
+
+  it.each(['/skills', '/skills?tab=mcp&server=demo-server', '/SKILLS', '/messaging', ...OVERLAYS])(
+    'a cold start on %s (a remembered route, a hermes://open link at launch) lands on the conversation',
+    async path => {
+      setSingleThreadFlagForTest(true)
+      renderRoutes([path])
+
+      await waitFor(() => expect(where()).toBe('/'))
+      expect(developerPageOnScreen()).toBe(false)
+    }
+  )
+
+  it.each(['/skills', '/skills?tab=mcp&server=demo-server', '/messaging', ...OVERLAYS])(
+    'navigating to %s later (hermes://open, a notification, host.navigate, an install dialog) turns back too',
+    async path => {
+      setSingleThreadFlagForTest(true)
+      renderRoutes(['/chat-1'])
+
+      fireEvent.click(screen.getByRole('button', { name: `Go ${path}` }))
+
+      await waitFor(() => expect(where()).toBe('/'))
+      expect(developerPageOnScreen()).toBe(false)
+    }
+  )
+
+  it.each(Object.keys(PAGES))('closes %s when developer mode is switched off', async path => {
+    setSingleThreadFlagForTest(true)
+    setToolViewMode('technical')
+    renderRoutes([path])
+    expect(await screen.findByText(PAGES[path]!)).toBeTruthy()
+
+    act(() => setToolViewMode('product'))
+
+    await waitFor(() => expect(where()).toBe('/'))
+    expect(developerPageOnScreen()).toBe(false)
+  })
+
+  it.each([
+    ['the switch off', false, 'product'],
+    ['developer mode with the switch on', true, 'technical']
+  ] as const)('%s keeps every developer page and overlay route', async (_label, flag, toolView) => {
+    setSingleThreadFlagForTest(flag)
+    setToolViewMode(toolView)
+
+    for (const [path, view] of Object.entries(PAGES)) {
+      renderRoutes([path])
+      expect(await screen.findByText(view)).toBeTruthy()
+      expect(where()).toBe(path)
+      cleanup()
+    }
+
+    for (const path of OVERLAYS) {
+      renderRoutes([path])
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 0))
+      })
+      expect(where()).toBe(path)
+      cleanup()
+    }
   })
 })
