@@ -176,14 +176,14 @@ def as_background_review():
 
 
 def test_bg_autowrite_default_off(hermes_home):
-    from tools import write_approval as wa
+    from approval import write_approval as wa
     assert wa.background_review_skill_autowrite_enabled() is False
 
 
 def test_skill_gate_off_background_review_stages(hermes_home, as_background_review):
     # Gate off (default) + background review → STAGE (the hc-376 fix), not apply.
     from tools.skill_manager_tool import skill_manage
-    from tools import write_approval as wa
+    from approval import write_approval as wa
     r = json.loads(skill_manage("create", "bg-skill", content=_SKILL))
     assert r.get("staged") is True
     assert r.get("pending_id")
@@ -197,7 +197,7 @@ def test_skill_gate_off_background_review_patch_stages(hermes_home, as_backgroun
     # The real incident shape: a background review PATCHing an existing skill.
     # evaluate_gate is action-agnostic, so every mutating action stages alike.
     from tools.skill_manager_tool import skill_manage
-    from tools import write_approval as wa
+    from approval import write_approval as wa
     r = json.loads(skill_manage(
         "patch", "some-skill", old_string="old guess", new_string="hardened guess"))
     assert r.get("staged") is True
@@ -209,7 +209,7 @@ def test_skill_gate_off_background_review_autowrite_allows(hermes_home, as_backg
     import importlib
     import tools.skill_manager_tool as smt
     importlib.reload(smt)
-    from tools import write_approval as wa
+    from approval import write_approval as wa
     _set_bg_autowrite(True)
     r = json.loads(smt.skill_manage("create", "autowrite-skill", content=_SKILL))
     assert r.get("success") is True
@@ -223,7 +223,7 @@ def test_skill_gate_off_foreground_still_allows(hermes_home):
     import importlib
     import tools.skill_manager_tool as smt
     importlib.reload(smt)
-    from tools import write_approval as wa
+    from approval import write_approval as wa
     r = json.loads(smt.skill_manage("create", "fg-skill", content=_SKILL))
     assert r.get("success") is True
     assert wa.pending_count("skills") == 0
@@ -233,7 +233,7 @@ def test_memory_gate_off_background_review_still_allows(hermes_home, as_backgrou
     # Scope guard: hc-376 only gates SKILLS. Background-review MEMORY writes keep
     # the prior behaviour (allow when the memory gate is off).
     from tools.memory_tool import memory_tool, MemoryStore
-    from tools import write_approval as wa
+    from approval import write_approval as wa
     store = MemoryStore(); store.load_from_disk()
     r = json.loads(memory_tool("add", "user", "bg memory", store=store))
     assert r["success"] is True
@@ -244,7 +244,7 @@ def test_memory_gate_off_background_review_still_allows(hermes_home, as_backgrou
 def test_evaluate_gate_skills_background_default_stages(hermes_home, as_background_review):
     # Direct unit test of the decision: gate off + skills + background → stage,
     # while memory in the same background context still allows.
-    from tools import write_approval as wa
+    from approval import write_approval as wa
     decision = wa.evaluate_gate(wa.SKILLS)
     assert decision.stage is True
     assert decision.allow is False

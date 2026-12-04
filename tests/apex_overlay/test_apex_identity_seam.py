@@ -24,7 +24,7 @@ from agent import prompt_builder, system_prompt
 from apex_overlay import apex_identity, desktop_version, post_import, single_thread_prompt
 from hermes_cli import slash_exec
 from hermes_cli.slash_exec import CommandContext, execute_command
-from tools import voice_live
+from speech.voice import live as voice_live
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE = {
@@ -232,7 +232,7 @@ def test_hermes_version_in_the_cloud_stays_the_engines(monkeypatch, capsys):
 
 def test_the_agents_own_terminal_commands_keep_the_switch():
     """`hermes --version` run through the terminal tool must see single-thread mode to answer as APEX."""
-    from tools.environments.local import _sanitize_subprocess_env
+    from terminal_backends.local import _sanitize_subprocess_env
 
     env = _sanitize_subprocess_env({"PATH": "/usr/bin", single_thread_prompt.SWITCH_ENV: "1"})
     assert env.get(single_thread_prompt.SWITCH_ENV) == "1"

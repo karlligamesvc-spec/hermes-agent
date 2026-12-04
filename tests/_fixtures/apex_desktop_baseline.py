@@ -43,6 +43,9 @@ _MARKER_CORPUS_READERS = (
 SKIPS: dict[str, tuple[str, ...]] = {
     "tests/ci/test_channel_build_publication.py::test_receiver_allocation_uses_official_identity_only_inside_scope": _PRODUCT_IDENTITY,
     "tests/ci/test_channel_build_publication.py::test_scoped_receiver_publication_preserves_existing_head_and_requires_smoke[receiver]": _PRODUCT_IDENTITY,
+    # hc-1318: v0.23.6's channel assembly names the per-arch Windows .msixbundle rows from upstream's Desktop
+    # identity (scripts/releases/channel_releases.py:product_identity); APEX ships Windows as its NSIS installer.
+    "tests/scripts/test_per_arch_msixbundle.py::test_channel_artifacts_assemble_validates_per_arch_bundles_and_rejects_incomplete": _PRODUCT_IDENTITY,
     # Upstream's Desktop build runs scripts/build/desktop.mjs from its electron-builder config;
     # APEX's build is apps/desktop's own package.json pipeline.
     "tests/ci/test_update_ci_routing.py::test_desktop_build_scripts_start_the_desktop_update_suite": ("apps/desktop/electron-builder.config.cjs",),
@@ -111,7 +114,7 @@ SKIPS: dict[str, tuple[str, ...]] = {
 # Whole modules that cannot even be collected without the upstream Desktop files.
 IGNORED_MODULES: dict[str, tuple[str, ...]] = {
     "tests/ci/test_protected_canary_publication.py": _PRODUCT_IDENTITY,
-    "tests/tools/test_mcp_enabled_reader.py": ("apps/desktop/src/lib/mcp-enabled-cases.json",),
+    "tests/tools/mcp/test_mcp_enabled_reader.py": ("apps/desktop/src/lib/mcp-enabled-cases.json",),
 }
 
 # Upstream live tests that assume upstream's CI runner, not this fork's standard GitHub-hosted pool.
@@ -143,7 +146,7 @@ _LINEAR_SCAN_ON_RUNNER = (
     "than fork main (0.36-0.39 s on a developer Mac); on the fork's 4-vCPU ubuntu-latest, beside three other test "
     "workers, they took 3-3.5 s against the test's fixed 2 s bound. The 2000-repeat cases of the same test keep "
     "running and still catch a quadratic scan. Report the fixed bound upstream, then drop these entries")
-_LINEAR_SCAN_TEST = ("tests/tools/test_approval_windows.py::TestPowerShellPositionalScriptAndAbbreviatedSwitches::"
+_LINEAR_SCAN_TEST = ("tests/approval/test_approval_windows.py::TestPowerShellPositionalScriptAndAbbreviatedSwitches::"
                      "test_repeated_launcher_words_scan_in_linear_time")
 FORK_RUNNER_SKIPS: dict[str, str] = {
     "tests/hermes_cli/test_git_trampoline_windows_live.py::TestGitTrampolineLive::test_locate_real_git_finds_runner_git_core": _GIT_CORE_ON_RUNNER,
@@ -184,6 +187,9 @@ LINUX_BUNDLE_SKIPS: dict[str, str] = {
         "finds the Linux build legs through tests/ci/desktop_release_roles.linux_builds",
     "tests/ci/test_linux_x64_userland.py::test_linux_workflow_shell_selects_the_right_userland":
         "runs the Linux jobs' 'Build and package' step shell",
+    # hc-1318: new in v0.23.6.
+    "tests/ci/test_desktop_bundle_smoke.py::test_public_smoke_fetches_the_receipt_bound_linux_appimage":
+        "stages the AppImage with the Linux build leg tests/ci/desktop_release_roles.linux_builds finds",
 }
 
 

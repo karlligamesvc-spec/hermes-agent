@@ -85,7 +85,7 @@ def test_a_running_background_command_keeps_the_backend_busy(tmp_path):
     fence refuses, so the Desktop's reap or eviction keeps the engine instead of stopping it under
     the command. Once the command is gone the backend is idle again."""
     from hermes_cli.backend_retirement import RetirementFence
-    from tools.process_registry import process_registry
+    from terminal_backends.process_registry import process_registry
 
     assert idle_proof()["idle"] is True
 

@@ -39,7 +39,7 @@ from typing import Any
 
 from agent.memory_provider import spawn_context_thread
 from hermes_constants import get_hermes_home
-from tools.environments.local import served_profile_child_env
+from terminal_backends.local import served_profile_child_env
 from tools.registry import tool_error, tool_result
 
 try:  # gateway client shared by the fork's platform plugins

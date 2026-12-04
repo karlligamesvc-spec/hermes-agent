@@ -42,7 +42,7 @@ _COMMANDCODE_CATALOG_ENTRY = {
 ])
 def test_commandcode_provider_def_keeps_plugin_env_vars(monkeypatch, catalog):
     monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda *a, **k: catalog)
-    import model_tools  # registers the plugin profiles, as the profile tests do
+    import tools.schemas  # registers the plugin profiles, as the profile tests do
     import providers
     from hermes_cli.providers import get_label, get_provider, resolve_provider_full
 
@@ -63,7 +63,7 @@ def test_commandcode_provider_def_keeps_plugin_env_vars(monkeypatch, catalog):
 
 
 def test_plugin_api_key_survives_a_models_dev_decoy_listing(monkeypatch):
-    import model_tools
+    import tools.schemas  # registers the plugin profiles
     import providers
     import agent.models_dev as md
     from hermes_cli.providers import normalize_provider

@@ -13,8 +13,8 @@ import os
 
 import pytest
 
-from tools.environments import local as local_mod
-from tools.environments.local import _make_run_env, _sanitize_subprocess_env
+from terminal_backends import local as local_mod
+from terminal_backends.local import _make_run_env, _sanitize_subprocess_env
 
 pytestmark = pytest.mark.platforms("posix")
 

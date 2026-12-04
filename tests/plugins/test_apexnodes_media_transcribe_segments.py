@@ -40,8 +40,8 @@ from tests.plugins.test_apexnodes_gateway_tools import (
     _gateway_module,
     _load_plugin,
 )
-from tools.budget_config import DEFAULT_BUDGET
-from tools.tool_result_storage import maybe_persist_tool_result
+from tools.results import DEFAULT_BUDGET
+from tools.results import maybe_persist_tool_result
 
 ASR_PATH = "/tools/v1/asr/transcribe"
 TEXT = "大家好。今天做菜。"

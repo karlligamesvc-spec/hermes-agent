@@ -227,7 +227,7 @@ class TestWebToolPolicy:
             "_get_firecrawl_client",
             lambda: pytest.fail("firecrawl should not run for blocked URL"),
         )
-        monkeypatch.setattr("tools.interrupt.is_interrupted", lambda: False)
+        monkeypatch.setattr("tools.context.is_interrupted", lambda: False)
         # Force the firecrawl plugin to be the active extract provider.
         monkeypatch.setenv("FIRECRAWL_API_KEY", "fake-key")
 
@@ -276,7 +276,7 @@ class TestWebToolPolicy:
         # live in the plugin. Patch both at the plugin location.
         monkeypatch.setattr(firecrawl_provider, "check_website_access", fake_check)
         monkeypatch.setattr(firecrawl_provider, "_get_firecrawl_client", lambda *_a, **_k: FakeFirecrawlClient())
-        monkeypatch.setattr("tools.interrupt.is_interrupted", lambda: False)
+        monkeypatch.setattr("tools.context.is_interrupted", lambda: False)
         monkeypatch.setenv("FIRECRAWL_API_KEY", "fake-key")
 
         result = json.loads(await web_tools.web_extract_tool(["https://allowed.test"]))
@@ -415,7 +415,7 @@ def _install_stub_search_provider(monkeypatch, urls):
     # Force the active-provider walk to resolve to our stub regardless of config.
     monkeypatch.setattr(web_tools, "_get_search_backend", lambda: "")
     monkeypatch.setattr(registry, "get_active_search_provider", lambda: _StubSearchProvider(urls))
-    monkeypatch.setattr("tools.interrupt.is_interrupted", lambda: False)
+    monkeypatch.setattr("tools.context.is_interrupted", lambda: False)
 
 
 def test_web_search_tool_drops_blocklisted_results(monkeypatch):
@@ -496,7 +496,7 @@ class TestWebExtractCentralPolicyGate:
                 }
 
         monkeypatch.setattr(firecrawl_provider, "_get_firecrawl_client", lambda *_a, **_k: FakeFirecrawlClient())
-        monkeypatch.setattr("tools.interrupt.is_interrupted", lambda: False)
+        monkeypatch.setattr("tools.context.is_interrupted", lambda: False)
         monkeypatch.setenv("FIRECRAWL_API_KEY", "fake-key")
 
         result = json.loads(
@@ -530,7 +530,7 @@ class TestWebExtractCentralPolicyGate:
             "_get_extract_backend",
             lambda: pytest.fail("backend must not be selected when every URL is blocked"),
         )
-        monkeypatch.setattr("tools.interrupt.is_interrupted", lambda: False)
+        monkeypatch.setattr("tools.context.is_interrupted", lambda: False)
 
         result = json.loads(
             await web_tools.web_extract_tool(["https://blocked.test/a", "https://blocked.test/b"])

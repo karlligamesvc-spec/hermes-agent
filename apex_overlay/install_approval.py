@@ -2,7 +2,7 @@
 
 What this changes
 =================
-The upstream approval engine (``tools/approval_detection.py``) is a denylist. It asks before
+The upstream approval engine (``approval/detection/patterns.py``) is a denylist. It asks before
 ``hermes gateway stop|restart`` and ``hermes update``, but has no rule for the commands that put
 third-party code on the machine and switch it on:
 
@@ -28,7 +28,7 @@ which commands need consent; each surface's own policy still decides what consen
 - APEX Desktop (``manual``): the approval card it already draws for ``approval.request``;
 - ``approvals.mode: off`` (cloud native agents): nothing changes, the gate is off;
 - unattended runs (cron and the like): their configured deny/approve mode
-  (``tools.approval._unattended_deny``).
+  (``approval.gate._unattended_deny``).
 
 The user's own installs never pass through the assistant's approval gate: the Plugins page in
 Desktop's developer mode, and a terminal the user types in.
@@ -48,7 +48,7 @@ The settings one does not, so its card keeps the plain sentence.
 Upstream's own approval-policy rule
 ===================================
 Since v0.23.5 upstream asks too before ``hermes config set|unset`` on ``approvals…`` or
-``command_allowlist`` (``tools/approval_config_set.py``, "hermes config set approval settings"). That
+``command_allowlist`` (``approval/detection/config_set.py`` since v0.23.6, "hermes config set approval settings"). That
 rule sits earlier in the list, so an appended settings rule would never be the one that answers and
 the card would show upstream's words. The settings rule therefore goes in just ahead of the first rule
 that answers for a change to the approval policy (``_APPROVAL_POLICY_PROBES``); the other three are
@@ -64,7 +64,7 @@ import re
 
 logger = logging.getLogger(__name__)
 
-_TARGET_MODULE = "tools.approval_detection"
+_TARGET_MODULE = "approval.detection.patterns"
 _TARGET_LIST = "DANGEROUS_PATTERNS_COMPILED"
 
 # `hermes`, `hermes.exe` or `python -m hermes_cli[.main]`, then at most four global-option tokens

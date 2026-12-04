@@ -2,12 +2,12 @@
 
 Pins the two v0.23.0 accessors the Desktop browser window rides on, so an upstream rename turns a
 silently-disarmed seam into a loud CI failure:
-  * tools.browser_session_cloud.user_data_dir — where the persistent profile is answered
-  * tools.browser_session_cloud.chromium_args — where the hide-automation flag joins
+  * browser.session_cloud.user_data_dir — where the persistent profile is answered
+  * browser.session_cloud.chromium_args — where the hide-automation flag joins
 
 Behavior proven, through the real v0.23.0 session layer and launcher where it matters:
   * a headed Mac/Windows Desktop with no pin gets <HERMES_HOME>/apex-browser-profile, and
-    tools.browser_session._launch_target runs every session on that one Chromium;
+    browser.session._launch_target runs every session on that one Chromium;
   * a pinned profile (absolute or HERMES_HOME-relative) is never overridden; headless and Linux get none;
   * apex.browser_hide_automation off → launch args untouched (the default);
   * on → the flag joins browser.chromium_args once and reaches build_chromium_argv.
@@ -31,7 +31,7 @@ def cloud(monkeypatch, tmp_path):
     """Upstream's accessors unwrapped, ``browser:`` read from a dict, the raw config's ``apex:`` from another;
     monkeypatch restores every upstream function afterwards."""
     import hermes_cli.config as cfg
-    from tools import browser_session_cloud as mod
+    from browser import session_cloud as mod
 
     monkeypatch.setattr(mod, "user_data_dir", _upstream(mod.user_data_dir))
     monkeypatch.setattr(mod, "chromium_args", _upstream(mod.chromium_args))
@@ -54,7 +54,7 @@ def cloud(monkeypatch, tmp_path):
 
 def test_the_v023_accessors_exist():
     """Fails when upstream moves them: the seam would bind nothing and the window would lose its sign-ins."""
-    from tools import browser_session_cloud as mod
+    from browser import session_cloud as mod
 
     assert callable(_upstream(mod.user_data_dir))
     assert callable(_upstream(mod.chromium_args))
@@ -90,7 +90,7 @@ def test_a_headed_desktop_without_a_pin_gets_the_persistent_profile(cloud):
 
 def test_every_session_runs_on_that_one_chromium(cloud, monkeypatch):
     """The real v0.23.0 session layer keys a persistent profile by its directory: one window, not one per task."""
-    from tools import browser_session
+    from browser import session as browser_session
 
     _mod, section, _raw, home = cloud
     monkeypatch.setattr(browser_session, "_bot_desktop_target", lambda: None)
@@ -150,7 +150,7 @@ def test_hide_automation_off_leaves_the_args_untouched(cloud):
 
 
 def test_hide_automation_on_adds_the_flag_once_and_it_reaches_the_launch(cloud):
-    from tools import browser_launcher
+    from browser import launcher as browser_launcher
 
     mod, section, raw, _home = cloud
     section["chromium_args"] = ["--lang=zh-CN"]

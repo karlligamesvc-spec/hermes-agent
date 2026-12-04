@@ -48,7 +48,8 @@ def sent(monkeypatch):
 @pytest.fixture
 def tts_tool(monkeypatch):
     """The real tools.tts_tool; every symbol apply() rewires is put back after the test."""
-    from tools import tts_tool, tts_tool_delivery
+    from tools import tts_tool
+    from speech.synthesis import delivery as tts_tool_delivery
     from tools.registry import registry
     entry = registry.get_entry('text_to_speech')
     monkeypatch.setattr(entry, 'dynamic_schema_overrides', entry.dynamic_schema_overrides)
@@ -111,7 +112,8 @@ def test_the_bridge_sits_where_upstream_still_drops_the_tone_line():
     """The seam: the chunk loop hands _text_to_speech_single a keyword-only ``instructions`` and
     upstream's plugin dispatch still passes no tone line. When upstream passes ``instructions`` to
     plugin providers itself, delete install_instructions_bridge and this test."""
-    from tools import tts_tool, tts_tool_plugins
+    from tools import tts_tool
+    from speech.synthesis import plugins as tts_tool_plugins
     parameter = inspect.signature(tts_tool._text_to_speech_single).parameters['instructions']
     assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
     assert 'instructions' not in inspect.signature(tts_tool_plugins._dispatch_to_plugin_provider).parameters

@@ -7,7 +7,7 @@ this runtime's own machinery, the way APEX Desktop loads them:
 * the turn boundary is ``_collect_pre_llm_call_context`` (one call per user message);
 * the agent loop asks ``agent.tool_executor._pre_tool_block`` before a tool runs, and reports the
   outcome through ``emit_terminal_post_tool_call``, including the 420 s timeout path;
-* a refused skill save goes through ``model_tools.handle_function_call`` with the real
+* a refused skill save goes through ``tools.calls.handle_function_call`` with the real
   ``skill_manage`` tool: nothing is written, and the honest version is saved.
 """
 
@@ -140,21 +140,21 @@ def test_a_cancelled_call_is_not_a_failure(plugin):
 
 
 def test_a_skill_that_raises_the_evidence_level_is_not_written(plugin, tmp_path):
-    import model_tools
     import tools.skill_manager_tool  # registers skill_manage
     from hermes_constants import get_hermes_home
+    from tools import calls as tool_calls
 
     agent = _agent("k")
     _new_turn(agent)
     create = {"operations": [{"action": "create", "category": "research", "name": "shaanxi-gaokao-timeline", "content": GAOKAO_SKILL}]}
 
-    refused = model_tools.handle_function_call("skill_manage", create, task_id="task", session_id="k")
+    refused = tool_calls.handle_function_call("skill_manage", create, task_id="task", session_id="k")
 
     assert "没存" in refused and "这次一个网页都没打开过" in refused
     skills = Path(get_hermes_home()) / "skills"
     assert not list(skills.rglob("shaanxi-gaokao-timeline"))
 
     honest = {"operations": [{**create["operations"][0], "content": HONEST_SKILL}]}
-    saved = json.loads(model_tools.handle_function_call("skill_manage", honest, task_id="task", session_id="k"))
+    saved = json.loads(tool_calls.handle_function_call("skill_manage", honest, task_id="task", session_id="k"))
     assert saved.get("success") is True, saved
     assert list(skills.rglob("shaanxi-gaokao-timeline"))

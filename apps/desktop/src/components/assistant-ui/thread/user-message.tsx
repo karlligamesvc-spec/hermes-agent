@@ -122,7 +122,7 @@ export {
 // messages (the agent must react to them, and message-role alternation forbids
 // a synthetic system row mid-loop). They are NOT something the human typed, so
 // render them as a compact system-style notice instead of a user bubble.
-// Shape: see tools/process_registry.py format_process_notification().
+// Shape: see agent/completion_notices/rendering.py format_process_notification().
 const PROCESS_NOTIFICATION_RE = /^\[IMPORTANT: Background process [\s\S]*\]$/
 
 // Agent-to-agent deliveries ("Message from 🤖 <sender>: …", the Bot Mode /

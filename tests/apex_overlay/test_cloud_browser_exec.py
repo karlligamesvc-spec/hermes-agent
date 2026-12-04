@@ -1,10 +1,10 @@
 """hc-1203: an APEX cloud container keeps browser_exec without ``terminal`` (apex_overlay/cloud_browser_exec.py).
 
-Upstream drops browser_exec from any tool array without ``terminal`` (``model_tools._rewrite_browser_exec``), and
+Upstream drops browser_exec from any tool array without ``terminal`` (``tools.schemas._rewrite_browser_exec``), and
 APEX's cloud assistants disable ``terminal``. The hook in that function keeps the tool where
 ``HERMES_MANAGED_RUNTIME`` is set and nowhere else. Both callers of the gate run for real here: a fresh tool build
-(``model_tools.get_tool_definitions``) and a pinned tools[] carried over by
-``tools.mcp_tool_agent.restore_agent_tool_prefix``. Every case asserts first what the hook was asked (how many times,
+(``tools.schemas.get_tool_definitions``) and a pinned tools[] carried over by
+``agent.tool_snapshot.restore_agent_tool_prefix``. Every case asserts first what the hook was asked (how many times,
 and its verdict), so none can pass on a path that never reached it.
 """
 from __future__ import annotations
@@ -14,11 +14,11 @@ import types
 
 import pytest
 
-import model_tools
 from apex_overlay import cloud_browser_exec
-from tools import mcp_tool_agent
+from agent import tool_snapshot as mcp_tool_agent
+from tools import schemas
 from tools.registry import registry
-from toolsets import resolve_toolset
+from tools.toolsets import resolve_toolset
 
 # apex-nodes HOSTED_DISABLED_TOOLSETS: the IM composites carry terminal, disabled_toolsets strips it.
 HOSTED_DISABLED = ["terminal", "delegation", "messaging", "homeassistant", "computer_use", "kanban", "a2a"]
@@ -67,20 +67,22 @@ def hook_calls(monkeypatch) -> list[bool]:
 def test_a_fresh_tool_build_keeps_browser_exec_only_in_a_cloud_container(monkeypatch, hook_calls, value, kept):
     _set_managed(monkeypatch, value)
 
-    names = _names(model_tools.get_tool_definitions(enabled_toolsets=["browser"], quiet_mode=False))
+    names = _names(schemas.get_tool_definitions(enabled_toolsets=["browser"], quiet_mode=False))
 
     assert hook_calls == [kept]
     assert ("browser_exec" in names) is kept
     assert "terminal" not in names
 
 
+# hc-1318: hermes-weixin is the IM composite that needs no plugin: since v0.23.6 it resolves to core's tools, and
+# hermes-feishu adds the Feishu ones to it once discovery registered them (test_bundled_im_plugins).
 @pytest.mark.parametrize(
-    "enabled", [["hermes-feishu"], ["web", "browser", "file", "code_execution"]], ids=["im-composite", "api-server"],
+    "enabled", [["hermes-weixin"], ["web", "browser", "file", "code_execution"]], ids=["im-composite", "api-server"],
 )
 def test_the_hosted_toolset_shape_keeps_browser_exec_and_still_strips_terminal(monkeypatch, hook_calls, enabled):
     _set_managed(monkeypatch, "1")
 
-    names = _names(model_tools.get_tool_definitions(
+    names = _names(schemas.get_tool_definitions(
         enabled_toolsets=enabled, disabled_toolsets=HOSTED_DISABLED, quiet_mode=False))
 
     assert hook_calls == [True]
@@ -92,7 +94,7 @@ def test_the_hosted_toolset_shape_keeps_browser_exec_and_still_strips_terminal(m
 def test_a_session_with_terminal_never_asks_the_hook(monkeypatch, hook_calls, value):
     _set_managed(monkeypatch, value)
 
-    names = _names(model_tools.get_tool_definitions(enabled_toolsets=["browser", "terminal"], quiet_mode=False))
+    names = _names(schemas.get_tool_definitions(enabled_toolsets=["browser", "terminal"], quiet_mode=False))
 
     assert hook_calls == []
     assert {"browser_exec", "terminal"} <= names
@@ -132,18 +134,18 @@ def test_only_the_terminal_gate_is_skipped(monkeypatch, hook_calls, with_vault):
     _set_managed(monkeypatch, "1")
     defs = [_tool("browser_exec")] + ([_tool("browser_vault")] if with_vault else [])
 
-    out = {d["function"]["name"]: d for d in model_tools._apply_dynamic_schemas(defs)}
+    out = {d["function"]["name"]: d for d in schemas._apply_dynamic_schemas(defs)}
 
     assert hook_calls == [True]
     assert set(out) == {"browser_exec"} | ({"browser_vault"} if with_vault else set())
-    assert (model_tools._VAULT_NO_PASSWORD_NOTE in out["browser_exec"]["function"]["description"]) is with_vault
+    assert (schemas._VAULT_NO_PASSWORD_NOTE in out["browser_exec"]["function"]["description"]) is with_vault
 
 
 def test_a_tree_without_the_overlay_keeps_upstreams_gate(monkeypatch):
     _set_managed(monkeypatch, "1")
 
     def build() -> set[str]:
-        return _names(model_tools.get_tool_definitions(enabled_toolsets=["browser"], quiet_mode=False))
+        return _names(schemas.get_tool_definitions(enabled_toolsets=["browser"], quiet_mode=False))
 
     assert "browser_exec" in build()
     monkeypatch.setitem(sys.modules, "apex_overlay.cloud_browser_exec", None)

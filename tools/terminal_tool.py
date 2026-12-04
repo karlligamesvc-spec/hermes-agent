@@ -181,7 +181,7 @@ def _prepared_guard_cwd(args: dict[str, Any], task_id: Optional[str], config: di
     prepared approval that no person gave is never reused (``consume_prepared_guard``)."""
     if config.get("env_type") != "local":
         return None
-    from tools.approval import get_current_session_key
+    from approval.gate import get_current_session_key
     session_key = get_current_session_key(default="") or (task_id or "")
     return args.get("workdir") or get_session_cwd(session_key) or config.get("cwd")
 

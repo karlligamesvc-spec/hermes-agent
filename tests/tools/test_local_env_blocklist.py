@@ -982,7 +982,7 @@ class TestNativeEnvironmentContracts:
         try:
             with patch("tools.code_execution_tool._load_config",
                        return_value={"mode": "strict"}), \
-                 patch("tools.approval_context.get_current_session_key", return_value=owner), \
+                 patch("approval.context.get_current_session_key", return_value=owner), \
                  patch("tools.code_execution_env._uses_hermes_python_environment",
                        return_value=same_env), \
                  patch("subprocess.Popen", side_effect=_capture_popen), \

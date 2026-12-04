@@ -3158,7 +3158,7 @@ function findSystemPython() {
 
 // findGitBash — locate bash.exe on Windows. Hermes' terminal tool requires
 // bash (POSIX shell), and on Windows that's almost always Git for Windows'
-// bundled Git Bash. We check the same set of locations tools/environments/
+// bundled Git Bash. We check the same set of locations terminal_backends/
 // local.py:_find_bash() checks at runtime, so a positive result here means
 // the agent will be able to start a terminal too.
 //
@@ -5876,7 +5876,7 @@ async function runEnsureRuntime(backend) {
   }
 
   // On Windows, preflight Git Bash. Hermes' terminal tool calls bash.exe
-  // directly (tools/environments/local.py); without it the agent can't run
+  // directly (terminal_backends/local.py); without it the agent can't run
   // terminal commands. install.ps1's Stage-Git puts PortableGit at
   // %LOCALAPPDATA%\hermes\git\, which findGitBash() picks up, so for any
   // user who completed the bootstrap this is a no-op. For users who got

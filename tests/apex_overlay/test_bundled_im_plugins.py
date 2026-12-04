@@ -139,10 +139,15 @@ def clean_registry():
             sys.modules.pop(name, None)
 
 
-def test_discovery_defers_the_adapters_and_registers_the_feishu_tools(clean_registry, caplog):
+def test_discovery_defers_the_adapters_and_registers_the_feishu_tools(clean_registry, caplog, monkeypatch):
+    import sys
+
     from hermes_cli.plugins import PluginManager
     from tools.toolsets import resolve_toolset
 
+    # A fresh load of each bundled package, so the module check below sees what this discovery imports.
+    for name in [name for name in sys.modules if name.startswith("hermes_plugins.platforms__")]:
+        monkeypatch.delitem(sys.modules, name)
     with caplog.at_level(logging.WARNING):
         manager = PluginManager()
         manager.discover_and_load()
@@ -154,10 +159,20 @@ def test_discovery_defers_the_adapters_and_registers_the_feishu_tools(clean_regi
     # feishu/tools.py: the client tools exist without the adapter, as core's tools did before v0.23.6 ...
     assert FEISHU_CLIENT_TOOLS <= set(manager._plugins["platforms/feishu"].tools_registered)
     assert not [r for r in caplog.records if "provides_tools" in r.getMessage()]
+    # ... and loading the package for them leaves its adapter unimported (tests/gateway/test_cold_platform_activation.py).
+    assert "hermes_plugins.platforms__feishu.feishu_doc_tool" in sys.modules
+    assert [name for name in sys.modules if name.startswith("hermes_plugins.platforms__") and name.endswith(".adapter")] == []
     # ... so the cloud's saved ``hermes-feishu`` still resolves to core's tools plus the Feishu ones.
     hermes_feishu = set(resolve_toolset("hermes-feishu"))
     assert {"feishu_doc_read", "feishu_drive_reply_comment"} <= hermes_feishu
     assert set(resolve_toolset("hermes-weixin")) <= hermes_feishu
+
+
+def test_the_feishu_tools_name_the_adapters_platform():
+    # lark_client.py holds the name as a literal so that importing the tools does not import the adapter.
+    from plugins.platforms.feishu import adapter, lark_client
+
+    assert lark_client.PLATFORM_NAME == adapter.PLATFORM_NAME
 
 
 # ── the Feishu toolsets keep core's Feishu-only default ─────────────────────────────────────────────────
@@ -209,3 +224,30 @@ def test_a_writer_that_names_no_platform_no_longer_turns_feishu_doc_on_everywher
     assert _on("feishu", ["hermes-feishu"]) is True
     # The cloud profile names feishu_doc for its API server (app/services/hermes_profile.py): that still holds.
     assert _on("api_server", ["web", "file", "feishu_doc"]) is True
+    # A saved hermes-feishu off Feishu does not: the composite names no plugin toolset, as upstream once its
+    # plugin loads (its tests/hermes_cli/test_left_core_feishu.py case runs without it and is skipped here).
+    assert _on("slack", ["web", "hermes-feishu"]) is False
+
+
+# ── a webhook route to a bundled platform: core's own, never "moved out of core" ──────────────────────────
+
+
+@pytest.mark.parametrize("platform", BUNDLED)
+def test_a_webhook_route_to_a_bundled_platform_uses_its_home_channel_and_names_no_install(platform, tmp_path, monkeypatch):
+    """Upstream refuses a home-channel route to a moved platform with ``run `hermes plugins install …``` (its
+    tests/gateway/test_webhook_profile_egress.py cases are skipped here). The platform resolves in this tree."""
+    from gateway.config import GatewayConfig, HomeChannel, Platform, PlatformConfig
+    from gateway.platforms.webhook_delivery import snapshot_destination
+    from persistence.core.errors import AuthorityRefusal
+    from tests.gateway.test_webhook_profile_egress import _Runner, _webhook
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    config = GatewayConfig()
+    adapter = _webhook(_Runner({}, {}, config))
+    with pytest.raises(AuthorityRefusal) as refused:
+        snapshot_destination(adapter, {"deliver": platform, "deliver_extra": {}})
+    assert refused.value.detail is None, refused.value.detail
+
+    member = Platform(platform)
+    config.platforms[member] = PlatformConfig(enabled=True, home_channel=HomeChannel(platform=member, chat_id="HOME-1", name="Home"))
+    assert snapshot_destination(adapter, {"deliver": platform, "deliver_extra": {}})["deliver_extra"]["chat_id"] == "HOME-1"

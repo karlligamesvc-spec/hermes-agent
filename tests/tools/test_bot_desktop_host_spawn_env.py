@@ -7,7 +7,7 @@ so code in the backend could set ``LD_PRELOAD`` (Linux), ``DYLD_INSERT_LIBRARIES
 harness's CDP variables and run code here as the agent's user. The APEX Desktop sets ``browser.headed: true``, so
 under such a backend the first browser call starts that screen by itself.
 
-The backported upstream file ``tests/tools/test_bot_desktop_published_env.py`` pins the reader and
+The backported upstream file ``tests/bots/desktop/test_bot_desktop_published_env.py`` pins the reader and
 ``desktop_env`` / ``build_browser_env`` / ``cua_driver_child_env(base)`` / ``_make_run_env``. This file adds:
 
 - the spawn sites that test does not call: the ``browser_exec`` harness (the advisory's own reproduction), the
@@ -25,8 +25,8 @@ from pathlib import Path
 
 import pytest
 
-from tools.bot_desktop import placement, runtime, sandbox_host
-from tools.environments import streams
+from bots.desktop import placement, runtime, sandbox_host
+from terminal_backends import streams
 
 _REPO = Path(__file__).resolve().parents[2]
 _TAG = "sbx-7f3a"  # in every value the fake backend publishes: any occurrence in a host env is a leak
@@ -101,7 +101,7 @@ def _harness_env():
 
 
 def _lightpanda_env():
-    from tools.browser_lightpanda import _browser_env
+    from browser.lightpanda import _browser_env
     return _browser_env()
 
 
@@ -150,28 +150,31 @@ def test_a_host_spawn_takes_nothing_from_the_backend_screen(backend_screen, buil
 # ---- census: every caller of the raw published env -------------------------------------------------------------
 
 _RAW_READERS = {"published_env", "_sandbox_published_env", "parse_published"}
-_SCANNED = ("agent", "apex_overlay", "gateway", "hermes_cli", "plugins", "pm", "tools", "tui_gateway")
+# v0.23.6 moved modules into new top-level packages (approval, bots, browser, speech, terminal_backends);
+# the old paths are generated shims (hermes_agent/compat/moves.py) with no calls of their own.
+_SCANNED = ("agent", "apex_overlay", "approval", "bots", "browser", "gateway", "hermes_cli", "plugins", "pm",
+            "speech", "terminal_backends", "tools", "tui_gateway")
 # (file, enclosing function, callee) -> why the backend's values cannot reach a process started on this machine.
 _REVIEWED_CALLERS = {
     ("agent/prompt_builder.py", "_bot_screen_hint", "_bd_runtime.published_env"):
         "DISPLAY into the prompt's screen note; parse_published admits only ':N' / ':N.M'",
-    ("tools/bot_desktop/runtime.py", "host_published_env", "published_env"):
+    ("bots/desktop/runtime.py", "host_published_env", "published_env"):
         "the host gate: {} while the host-side marker routes the screen to the backend",
-    ("tools/bot_desktop/runtime.py", "published_env", "_sandbox_published_env"): "the reader itself",
-    ("tools/bot_desktop/runtime.py", "_sandbox_published_env", "sandbox_host.published_env"): "the reader itself",
-    ("tools/bot_desktop/sandbox_host.py", "_published", "parse_published"): "the reader itself",
-    ("tools/bot_desktop/runtime.py", "ensure_started_for_tool", "published_env"): "is a screen up (truth value)",
-    ("tools/bot_desktop/runtime.py", "tool_placement", "published_env"): "is a screen up (truth value)",
-    ("tools/bot_desktop/runtime.py", "is_running", "published_env"): "is a screen up (truth value)",
-    ("tools/bot_desktop/runtime.py", "start", "published_env"): "is a screen up (truth value)",
-    ("tools/bot_desktop/runtime.py", "status", "published_env"):
+    ("bots/desktop/runtime.py", "published_env", "_sandbox_published_env"): "the reader itself",
+    ("bots/desktop/runtime.py", "_sandbox_published_env", "sandbox_host.published_env"): "the reader itself",
+    ("bots/desktop/sandbox_host.py", "_published", "parse_published"): "the reader itself",
+    ("bots/desktop/runtime.py", "ensure_started_for_tool", "published_env"): "is a screen up (truth value)",
+    ("bots/desktop/runtime.py", "tool_placement", "published_env"): "is a screen up (truth value)",
+    ("bots/desktop/runtime.py", "is_running", "published_env"): "is a screen up (truth value)",
+    ("bots/desktop/runtime.py", "start", "published_env"): "is a screen up (truth value)",
+    ("bots/desktop/runtime.py", "status", "published_env"):
         "status of a gateway-hosted screen (a backend-hosted one returns _sandbox_status first)",
-    ("tools/bot_desktop/runtime.py", "_sandbox_status", "sandbox_host.published_env"): "status fields only",
-    ("tools/bot_desktop/thumbnail.py", "thumbnail_data_url", "runtime.published_env"):
+    ("bots/desktop/runtime.py", "_sandbox_status", "sandbox_host.published_env"): "status fields only",
+    ("bots/desktop/thumbnail.py", "thumbnail_data_url", "runtime.published_env"):
         "a backend-hosted screen is grabbed inside the backend; the local grab needs a local launcher",
-    ("tools/browser_session.py", "shares_bot_desktop_browser", "_bd_runtime.published_env"): "truth value",
-    ("tools/browser_session.py", "_bot_desktop_target", "_bd_runtime.published_env"): "truth value",
-    ("tools/browser_session_sandbox.py", "_sandbox", "_bd_runtime.published_env"):
+    ("browser/session.py", "shares_bot_desktop_browser", "_bd_runtime.published_env"): "truth value",
+    ("browser/session.py", "_bot_desktop_target", "_bd_runtime.published_env"): "truth value",
+    ("browser/session_sandbox.py", "_sandbox", "_bd_runtime.published_env"):
         "handed to the browser that runs inside the backend",
     ("tools/computer_use/cua_backend.py", "desktop_identity", "_bd_runtime.published_env"):
         "DISPLAY compared as the cached driver's identity, never exported",

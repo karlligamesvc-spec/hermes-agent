@@ -283,7 +283,7 @@ def test_the_contract_rejects_unknown_params(desk, tree):
 
 
 def test_the_launch_key_never_reaches_agent_subprocesses(monkeypatch):
-    from tools.environments.local import _sanitize_subprocess_env, hermes_subprocess_env
+    from terminal_backends.local import _sanitize_subprocess_env, hermes_subprocess_env
 
     monkeypatch.setenv(folder_grants.GRANT_KEY_ENV, KEY.hex())
     assert folder_grants.GRANT_KEY_ENV not in hermes_subprocess_env()

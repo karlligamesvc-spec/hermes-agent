@@ -17,7 +17,7 @@ import os
 
 import pytest
 
-from tools.environments import local as L
+from terminal_backends import local as L
 
 
 def _fs(existing: set[str], node_versions: dict[str, list[str]] | None = None):

@@ -35,6 +35,8 @@ Layout
 - ``gateway_bootstrap`` — hc-384/385 non-blocking platform startup.
 - ``feishu_supervisor`` — hc-384 WS self-reconnect + hc-385 heartbeat
   (v0.18: attaches via the platform registry; Feishu is a bundled plugin now).
+- ``bundled_im_plugins`` — hc-1318: Feishu, Weixin and QQ Bot stay bundled in the
+  fork after v0.23.6 moved them out of core (``plugins/platforms/<name>``).
 - ``im_passthrough``    — hc-539 IM ↔ local coding-agent direct passthrough
   (``/cc`` / ``/codex``; wraps ``GatewayRunner._handle_message``).
 

@@ -50,9 +50,9 @@ def _tool_checks_from_scratch():
 
 def _cronjob_tool_offered() -> bool:
     """What the agent of a test without our engine gets. The tool may sit in tool_search's deferred catalog."""
-    import model_tools
+    from tools import schemas as tool_schemas
 
-    return "cronjob_manage" in json.dumps(model_tools.get_tool_definitions(enabled_toolsets=["cronjob"], quiet_mode=True))
+    return "cronjob_manage" in json.dumps(tool_schemas.get_tool_definitions(enabled_toolsets=["cronjob"], quiet_mode=True))
 
 
 def _chunk(delta: dict, finish_reason=None) -> bytes:
@@ -220,7 +220,8 @@ def test_a_job_made_in_a_desktop_chat_brings_its_result_back_into_that_chat(engi
     monkeypatch.setattr("hermes_cli.runtime_provider.resolve_runtime_provider", lambda requested=None, **_k: {
         "provider": "custom", "api_mode": "chat_completions", "base_url": model.base_url, "api_key": "test-key"})
     monkeypatch.setattr("hermes_cli.runtime_provider.format_runtime_provider_error", lambda exc: str(exc))
-    monkeypatch.setattr("model_tools.get_tool_definitions", lambda **_k: [])
+    tool_lists: list[dict] = []
+    monkeypatch.setattr("tools.schemas.get_tool_definitions", lambda **kwargs: tool_lists.append(kwargs) or [])
     # v0.23.0: an agent fire runs inside the gateway's cron execution; outside one, run_job hands the job to
     # the gateway over RPC. Bind the owner execution the gateway's executor binds (hc-1203).
     from gateway import session_cron
@@ -235,6 +236,7 @@ def test_a_job_made_in_a_desktop_chat_brings_its_result_back_into_that_chat(engi
         session_cron._execution.reset(token)
         owner.close()
     assert (success, error) == (True, None) and final_response == RESULT
+    assert tool_lists, "the cron agent built its tool list from the stand-in (tools.schemas since v0.23.6)"
     assert scheduler._deliver_result({**job, "execution_id": "exec-e2e"}, final_response) is None
 
     rows = [m for m in db.get_messages(CHAT) if m.get("display_kind") == seam.DISPLAY_KIND]

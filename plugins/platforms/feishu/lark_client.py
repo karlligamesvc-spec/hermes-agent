@@ -7,7 +7,21 @@ Holds the client handle of the comment being answered, the cheap availability pr
 import contextvars
 import json
 
-from .adapter import PLATFORM_NAME, _lark_sdk_installed, app_credentials
+# ApexNodes hc-1318: no adapter import here. The fork bundles this package and discovery registers these tools
+# in every process (tools.py), so importing them must not load the adapter (aiohttp, websockets); the two
+# adapter helpers below import it when the check runs.
+PLATFORM_NAME = "feishu"  # adapter.PLATFORM_NAME (tests/apex_overlay/test_bundled_im_plugins.py)
+
+
+def _lark_sdk_installed() -> bool:
+    from .adapter import _lark_sdk_installed as installed
+    return installed()
+
+
+def app_credentials(extra: dict) -> tuple[str, str]:
+    from .adapter import app_credentials as credentials
+    return credentials(extra)
+
 
 # The lark client of the comment being answered: feishu_comment sets it around the agent run.
 # A context variable, because each tool call runs on a worker thread that gets a copy of the

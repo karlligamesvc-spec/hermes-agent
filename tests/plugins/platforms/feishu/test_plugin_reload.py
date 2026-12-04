@@ -67,7 +67,8 @@ def plugin_copy(tmp_path):
 
 
 def _adapter(package: str):
-    adapter = object.__new__(sys.modules[f"{package}.adapter"].FeishuAdapter)
+    # hc-1318: the bundled copy imports its adapter when the platform materializes, not when the package loads.
+    adapter = object.__new__(importlib.import_module(f"{package}.adapter").FeishuAdapter)
     adapter._chat_info_cache = {}
     return adapter
 
@@ -124,8 +125,8 @@ def test_reload_runs_the_edited_card_helpers_on_every_lane(plugin_copy):
 
     edit()
     package = load()
-    calls = sys.modules[f"{package}.cards.authz"].RELOADED_CALLS
     assert _chat_type_for_p2p(package) == "edited"
+    calls = sys.modules[f"{package}.cards.authz"].RELOADED_CALLS  # hc-1318: after the adapter imports it
     _click_clarify(package)
     assert _dispatch_synthetic(package) == "edited"
     assert calls == ["clarify", "synthetic"]

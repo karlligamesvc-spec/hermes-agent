@@ -1137,7 +1137,7 @@ def _ask_human(spec: _GateSpec, *, command: str, description: str,
                 "pattern_keys": pattern_keys, "description": display_description,
                 "allow_permanent": not one_shot,
                 "allow_session": not one_shot,
-                # hc-1223: 「本任务都允许」, answered in tools.approval_gateway_wait (tools.approval_turn_grant).
+                # hc-1223: 「本任务都允许」, answered in approval.gateway_wait (tools.approval_turn_grant).
                 # A one-shot card (smart DENY, manual-only, unfinished scan) covers this one operation only.
                 **approval_turn_grant.offer(smart_denied=one_shot),
             }

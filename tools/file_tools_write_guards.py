@@ -360,7 +360,7 @@ def _check_protected_instruction_write(paths: list[str], task_id: str = "default
     # hc-1034: this gate waits on its own, so it reads and feeds the approval hold here: no new card
     # after an unanswered approval this turn; a refusal or silence holds equivalent operations.
     from tools import approval_hold
-    from tools.approval_context import get_current_session_key
+    from approval.context import get_current_session_key
     session_key = get_current_session_key()
     hold = approval_hold.active(session_key)
     if hold is not None and hold.unanswered:

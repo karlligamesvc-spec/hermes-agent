@@ -33,10 +33,12 @@ def home(tmp_path, monkeypatch):
 @pytest.fixture
 def overlay(monkeypatch):
     """The overlay's TTS seams applied for real, put back after the test."""
-    from tools import tts_tool, tts_tool_delivery
+    from tools import tts_tool
+    from speech.synthesis import delivery as tts_tool_delivery
     from tools.registry import registry
     entry = registry.get_entry("text_to_speech")
     monkeypatch.setattr(entry, "dynamic_schema_overrides", entry.dynamic_schema_overrides)
+    monkeypatch.setattr(entry, "handler", entry.handler)  # apply() wraps it to carry the call's voice (hc-1296)
     for name in ("_load_tts_config", "_select_builtin_engine", "_dispatch_to_plugin_provider", "_text_to_speech_single",
                  "DEFAULT_PROVIDER"):
         monkeypatch.setattr(tts_tool, name, getattr(tts_tool, name))

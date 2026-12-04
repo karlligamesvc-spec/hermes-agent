@@ -33,26 +33,26 @@ GROUP = "oc_team_group"
 class FeishuAdapter(RestartTestAdapter):
     def __init__(self):
         super().__init__()
-        self.platform = Platform.FEISHU
+        self.platform = Platform("feishu")
 
 
 def _feishu_config(home: str | None = OWNER) -> PlatformConfig:
     return PlatformConfig(
         enabled=True,
-        home_channel=HomeChannel(platform=Platform.FEISHU, chat_id=home, name="Home") if home else None,
+        home_channel=HomeChannel(platform=Platform("feishu"), chat_id=home, name="Home") if home else None,
     )
 
 
 def _runner(home: str | None = OWNER):
     runner, _ = make_restart_runner()
     adapter = FeishuAdapter()
-    runner.config = GatewayConfig(platforms={Platform.FEISHU: _feishu_config(home)})
-    runner.adapters = {Platform.FEISHU: adapter}
+    runner.config = GatewayConfig(platforms={Platform("feishu"): _feishu_config(home)})
+    runner.adapters = {Platform("feishu"): adapter}
     return runner, adapter
 
 
 def _running_chat(runner, chat_id: str, *, chat_type: str = "dm", message_id: str | None = None) -> SessionSource:
-    source = SessionSource(platform=Platform.FEISHU, chat_id=chat_id, chat_type=chat_type, user_id="u1",
+    source = SessionSource(platform=Platform("feishu"), chat_id=chat_id, chat_type=chat_type, user_id="u1",
                            message_id=message_id)
     key = build_session_key(source)
     runner._running_agents[key] = MagicMock()
@@ -153,10 +153,10 @@ async def test_every_served_profiles_home_channel_stays_quiet(desktop):
     runner, launch = _runner()
     second, third = FeishuAdapter(), FeishuAdapter()
     runner._profile_configs = {
-        "writer": GatewayConfig(platforms={Platform.FEISHU: _feishu_config("ou_writer_owner")}),
-        "editor": GatewayConfig(platforms={Platform.FEISHU: _feishu_config("ou_editor_owner")}),
+        "writer": GatewayConfig(platforms={Platform("feishu"): _feishu_config("ou_writer_owner")}),
+        "editor": GatewayConfig(platforms={Platform("feishu"): _feishu_config("ou_editor_owner")}),
     }
-    runner._profile_adapters = {"writer": {Platform.FEISHU: second}, "editor": {Platform.FEISHU: third}}
+    runner._profile_adapters = {"writer": {Platform("feishu"): second}, "editor": {Platform("feishu"): third}}
     runner._served_profile_homes = {}
     runner._running_agents["agent:writer:feishu:group:oc_writer_group"] = MagicMock()
     assert _seam_landed()
@@ -175,10 +175,10 @@ async def test_the_same_served_profiles_all_hear_it_without_the_mark(cloud):
     runner, launch = _runner()
     second, third = FeishuAdapter(), FeishuAdapter()
     runner._profile_configs = {
-        "writer": GatewayConfig(platforms={Platform.FEISHU: _feishu_config("ou_writer_owner")}),
-        "editor": GatewayConfig(platforms={Platform.FEISHU: _feishu_config("ou_editor_owner")}),
+        "writer": GatewayConfig(platforms={Platform("feishu"): _feishu_config("ou_writer_owner")}),
+        "editor": GatewayConfig(platforms={Platform("feishu"): _feishu_config("ou_editor_owner")}),
     }
-    runner._profile_adapters = {"writer": {Platform.FEISHU: second}, "editor": {Platform.FEISHU: third}}
+    runner._profile_adapters = {"writer": {Platform("feishu"): second}, "editor": {Platform("feishu"): third}}
     runner._served_profile_homes = {}
 
     await runner._notify_active_sessions_of_shutdown()

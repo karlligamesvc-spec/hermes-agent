@@ -170,8 +170,8 @@ def agent():
         for n in ("text_to_speech", VIDEO)
     ]
     with (
-        patch("model_tools.get_tool_definitions", return_value=defs),
-        patch("model_tools.check_toolset_requirements", return_value={}),
+        patch("tools.schemas.get_tool_definitions", return_value=defs) as tool_defs,
+        patch("tools.schemas.check_toolset_requirements", return_value={}),
         patch("agent.process_bootstrap.OpenAI"),
     ):
         a = AIAgent(
@@ -181,8 +181,9 @@ def agent():
             skip_context_files=True,
             skip_memory=True,
         )
-        a.client = MagicMock()
-        return a
+    tool_defs.assert_called()  # the agent built its tool list from the stand-in (tools.schemas since v0.23.6)
+    a.client = MagicMock()
+    return a
 
 
 @pytest.fixture
@@ -222,7 +223,7 @@ def test_two_clips_render_at_the_same_time_past_the_shared_deadline(agent, short
         return json.dumps({"ok": name, "video_url": f"https://cdn.example/{call_id}.mp4"})
 
     messages: list = []
-    with patch("model_tools.handle_function_call", side_effect=fake_handle):
+    with patch("tools.calls.handle_function_call", side_effect=fake_handle):
         agent._execute_tool_calls(SimpleNamespace(content="", tool_calls=calls), messages, "task-hc1068")
 
     assert [m["tool_call_id"] for m in messages] == ["tts", "v1", "v2"]
@@ -242,7 +243,7 @@ def test_a_clip_past_its_own_deadline_is_still_cut(agent, short_deadlines):
     messages: list = []
     started = time.monotonic()
     try:
-        with patch("model_tools.handle_function_call", side_effect=fake_handle):
+        with patch("tools.calls.handle_function_call", side_effect=fake_handle):
             agent._execute_tool_calls(SimpleNamespace(content="", tool_calls=calls), messages, "task-hc1068")
     finally:
         release.set()

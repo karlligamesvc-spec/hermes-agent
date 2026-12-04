@@ -100,8 +100,8 @@ def _reply(content: str) -> SimpleNamespace:
 
 def scripted_agent(platform: str, session_id: str) -> AIAgent:
     with (
-        patch("model_tools.get_tool_definitions", return_value=[]),
-        patch("model_tools.check_toolset_requirements", return_value={}),
+        patch("tools.schemas.get_tool_definitions", return_value=[]) as tool_defs,
+        patch("tools.schemas.check_toolset_requirements", return_value={}),
         patch("agent.process_bootstrap.OpenAI"),
     ):
         agent = AIAgent(
@@ -114,6 +114,7 @@ def scripted_agent(platform: str, session_id: str) -> AIAgent:
             skip_memory=True,
             session_id=session_id,
         )
+    tool_defs.assert_called()  # the agent built its tool list from the stand-in (tools.schemas since v0.23.6)
     agent.client = MagicMock()
     agent.client.chat.completions.create.side_effect = [_reply(f"好的（第 {n} 轮）") for n in range(1, 9)]
     agent._use_prompt_caching = False
@@ -189,10 +190,10 @@ def setup_case(root: Path, monkeypatch, case: str) -> tuple[str, int]:
 
 @pytest.fixture
 def seams(monkeypatch):
-    import model_tools
+    from tools import schemas as tool_schemas
 
     def install(*modules):
-        model_tools._clear_tool_defs_cache()
+        tool_schemas._clear_tool_defs_cache()
         manager = overlay_manager(*modules)
         monkeypatch.setattr(plugins, "_plugin_manager", manager)
         monkeypatch.setattr(plugins, "_plugin_managers_by_home", {})
@@ -203,12 +204,12 @@ def seams(monkeypatch):
     finally:
         for name in (memory_ledger.TOOL_NAME, assistant_name.TOOL_NAME):
             registry.deregister(name)
-        model_tools._clear_tool_defs_cache()
+        tool_schemas._clear_tool_defs_cache()
 
 
 def capture(root, monkeypatch, seams, modules) -> dict:
     """Every case's conversation with ``modules`` registered, plus the overlay's apex tool schemas."""
-    import model_tools
+    from tools import schemas as tool_schemas
 
     cases = {}
     for case in CASES:
@@ -217,7 +218,7 @@ def capture(root, monkeypatch, seams, modules) -> dict:
             scoped.setattr(assistant_name, "_told", {})
             seams(*modules)
             cases[case] = snapshot(run_turns(scripted_agent(platform, f"20261028_090700_{case}"), turns))
-        model_tools._clear_tool_defs_cache()
+        tool_schemas._clear_tool_defs_cache()
     apex = sorted(name for name in registry.get_all_tool_names() if name.startswith("apex_"))
     return {"cases": cases, "apex_tool_schemas": {name: registry.get_entry(name).schema for name in apex}}
 

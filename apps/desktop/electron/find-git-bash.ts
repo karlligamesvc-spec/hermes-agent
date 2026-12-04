@@ -23,7 +23,7 @@ export function findGitBash(opts: GitBashOptions): string | null {
     return findOnPath ? findOnPath('bash') : null
   }
 
-  // Respect HERMES_GIT_BASH_PATH if set (mirrors tools/environments/local.py:_find_bash).
+  // Respect HERMES_GIT_BASH_PATH if set (mirrors terminal_backends/local.py:_find_bash).
   const gitBashPath = env.HERMES_GIT_BASH_PATH
 
   if (gitBashPath && fileExists(gitBashPath)) {

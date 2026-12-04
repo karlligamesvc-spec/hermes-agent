@@ -1042,12 +1042,12 @@ def _completion_event(session_id="proc_dde2daa55079"):
 
 
 def _process_notice(evt):
-    from tools.process_registry_notifications import format_process_notification
+    from agent.completion_notices.rendering import format_process_notification
     return format_process_notification(evt)
 
 
 def _cli_tui_batch():
-    from tools.process_registry_notifications import ProcessNotificationBatch
+    from agent.completion_notices.rendering import ProcessNotificationBatch
 
     class _Registry:
         @staticmethod

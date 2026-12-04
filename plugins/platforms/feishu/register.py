@@ -8,17 +8,10 @@ from typing import Any
 
 # Relative imports: the loader runs this package as ``hermes_plugins.<slug>``, so ``.adapter`` is the one
 # module (and the one ``FeishuAdapter`` class object) the registry, the comment handler and the tools share.
+# ApexNodes hc-1318: the adapter is imported in platform_kwargs(), when the platform materializes. The fork
+# bundles this package, and discovery loads it for the tools it declares (tools.py), in every process: a
+# profile that never uses Feishu must not import the adapter (aiohttp, websockets) at config load.
 from . import gateway_env
-from .adapter import (
-    PLATFORM_NAME,
-    FeishuAdapter,
-    _apply_yaml_config,
-    _is_connected,
-    _standalone_send,
-    check_feishu_requirements,
-    feishu_deps_present,
-    interactive_setup,
-)
 from .adapter_hint import PLATFORM_HINT
 from .dashboard_card import DASHBOARD_CARD
 from .feishu_doc_tool import register_tools as register_doc_tools
@@ -58,6 +51,16 @@ def _supported_entry_fields() -> set:
 
 
 def platform_kwargs() -> dict[str, Any]:
+    from .adapter import (  # ApexNodes hc-1318: here, not at module level (see the imports above)
+        PLATFORM_NAME,
+        FeishuAdapter,
+        _apply_yaml_config,
+        _is_connected,
+        _standalone_send,
+        check_feishu_requirements,
+        feishu_deps_present,
+        interactive_setup,
+    )
     kwargs: dict[str, Any] = dict(
         name=PLATFORM_NAME, label="Feishu / Lark", adapter_factory=FeishuAdapter,
         check_fn=feishu_deps_present, ensure_deps_fn=check_feishu_requirements,

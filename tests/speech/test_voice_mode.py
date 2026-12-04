@@ -683,7 +683,7 @@ class TestPlayBeep:
         mock_stream.active = False
         mock_sd.get_stream.return_value = mock_stream
 
-        with patch("tools.voice_mode._sounddevice_output_allowed", return_value=True):
+        with patch("speech.voice.mode._sounddevice_output_allowed", return_value=True):
             play_beep(frequency=880, duration=0.1, count=1)
 
         mock_sd.play.assert_called_once()

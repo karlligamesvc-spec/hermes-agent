@@ -13,12 +13,12 @@ from types import SimpleNamespace
 
 from gateway.session_context import clear_session_vars
 from tests.agent.test_terminal_approval_batch import _agent, _call
-from tools import approval
+from approval import gate as approval
 
 
 def test_desktop_batch_runs_in_folder_deletes_without_a_card(tmp_path, monkeypatch):
-    from tools.terminal_scope import reset_terminal_scope, set_terminal_scope
-    from tools.terminal_tool_lifecycle import cleanup_vm
+    from terminal_backends.terminal_scope import reset_terminal_scope, set_terminal_scope
+    from terminal_backends.lifecycle import cleanup_vm
     from tui_gateway import server
 
     task = tmp_path / "home" / "apex" / "EP07"
@@ -29,7 +29,7 @@ def test_desktop_batch_runs_in_folder_deletes_without_a_card(tmp_path, monkeypat
     monkeypatch.setenv("HERMES_EXEC_ASK", "1")
     monkeypatch.setenv("TERMINAL_ENV", "local")
     monkeypatch.setenv("TERMINAL_CWD", str(task))
-    monkeypatch.setattr("tools.approval_context._get_approval_mode", lambda: "manual")
+    monkeypatch.setattr("approval.context._get_approval_mode", lambda: "manual")
     monkeypatch.setattr("agent.title_generator.maybe_auto_title", lambda *a, **kw: None)
     key = "desktop-task-folder-batch"
     agent = _agent()
