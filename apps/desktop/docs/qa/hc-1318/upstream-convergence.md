@@ -91,6 +91,14 @@ fork 侧另有守卫钉住：`tests/apex_overlay/test_upstream_defaults_gate.py`
 
 处理后本机全量 39 个文件：206 过、7 跳、6 失败。这 6 条本机失败（`electron-runtime` 的 `/private/var` 路径、`generate-icons` 本机没有 `python` 命令、`windows-bundled-helpers` 里同一个子测试、`update-ui` 的暂存 Git 探测、`product-builders` 两条）在 fork main 的树上一模一样，fork main 的 CI 是绿的，属于本机环境。typecheck 通过；lint 0 错误、3 条提示，都在本 PR 没改的文件里。
 
+## CI 切片（Python 测试）
+
+- fork 的 Python 测试是自己切片跑的（`.github/workflows/tests.yml`：标准 `ubuntu-latest`，每片 30 分钟上限）。上游不切片，在 32 核机器上整体跑。
+- 带上 v0.23.6 的测试后，8 片各要 22–30 分钟（run 47343614466）。第 1 片两次都是测试全部通过（1137 个文件、14106 条、0 失败，1736 秒）之后撞上 30 分钟上限被取消。
+- 只要有一片超时，`save-durations` 就不跑，用时缓存学不到新测试文件的用时，下一次切片照样不均，所以重跑解决不了。
+- 改成 10 片（`slice_count` 的默认值）。按这次 8 片合计约 210 分钟算，每片平均约 21 分钟。
+- 本机跑读工作流的测试（`tests/ci/` 里 7 个、`test_ci_workflow_venv_activation.py`、`test_run_tests_parallel.py`）：改前改后都是 274 过、71 跳、15 败，15 条失败完全相同，都在 `test_update_ci_routing.py`（本机重放工作流步骤的环境问题）。
+
 ## code health
 
 `python -m scripts.code_health --base 64340c04d0 --upstream-base a6d60eda2a`（fork main 对上游 v0.23.6）：0 阻断，2 条提示。两条提示（`pm/client.py`、`pm/worker.py` 的 HX012 裸线程）在与上游逐字节相同的文件里，不改。

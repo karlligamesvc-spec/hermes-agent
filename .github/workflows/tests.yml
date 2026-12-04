@@ -8,7 +8,11 @@ on:
       slice_count:
         description: Number of parallel test slices
         type: number
-        default: 8
+        # ApexNodes hc-1318: 10, was 8. With v0.23.6's tests the 8 slices took 22-30 min each on
+        # ubuntu-latest (run 47343614466), and slice 1 hit the job's 30-min limit twice right as it
+        # finished green. A slice that times out also skips save-durations, so the duration cache
+        # would never learn the new files and the imbalance would repeat.
+        default: 10
       commit:
         description: Commit to test and build. Empty keeps the triggering commit.
         type: string
