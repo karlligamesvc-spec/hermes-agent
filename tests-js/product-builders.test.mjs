@@ -10,7 +10,9 @@ import { buildWeb } from '../scripts/build/web.mjs'
 import { productOutput, publishDirectory, withProduct } from '../scripts/build/frontend-common.mjs'
 
 // ApexNodes hc-1203: apps/desktop stays on the APEX baseline, which has no upstream Webapp builder
-// (apps/desktop/scripts/build-webapp.mjs). Its three tests run again as soon as that file is ported.
+// (apps/desktop/scripts/build-webapp.mjs; since v0.23.6 the Webapp fixture also copies its
+// apps/desktop/scripts/preload-main-bundle.mjs). Its six tests (hc-1318 added v0.23.6's three) run
+// again as soon as the builder is ported.
 const APEX_HAS_WEBAPP_BUILDER = existsSync(fileURLToPath(new URL('../apps/desktop/scripts/build-webapp.mjs', import.meta.url)))
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -533,7 +535,7 @@ test.skipIf(!APEX_HAS_WEBAPP_BUILDER)('Webapp builds install privately and never
   expect(existsSync(path.join(source, 'apps/desktop/dist-webapp/hermes-build.json'))).toBe(true)
 }, 60_000)
 
-test('a desktop bundle build compiles the Webapp in its prepared checkout, beside its other products', async () => {
+test.skipIf(!APEX_HAS_WEBAPP_BUILDER)('a desktop bundle build compiles the Webapp in its prepared checkout, beside its other products', async () => {
   const { productCurrent } = await import('../scripts/build/freshness.mjs')
   const source = path.join(fixture(), 'source')
   webappSource(source)
@@ -547,7 +549,7 @@ test('a desktop bundle build compiles the Webapp in its prepared checkout, besid
   expect(existsSync(path.join(source, 'apps/desktop/dist-webapp'))).toBe(false)
 }, 60_000)
 
-test('Webapp builds preload the dynamic main bundle and its static CSS without preloading lazy chunks or altering Electron', async () => {
+test.skipIf(!APEX_HAS_WEBAPP_BUILDER)('Webapp builds preload the dynamic main bundle and its static CSS without preloading lazy chunks or altering Electron', async () => {
   const { buildWebapp } = await import('../scripts/build/webapp.mjs')
   const { mirrorWebappInputs } = await import('../apps/desktop/scripts/build-webapp.mjs')
   const base = fixture()
@@ -578,7 +580,7 @@ test('Webapp builds preload the dynamic main bundle and its static CSS without p
   expect(html).not.toContain(lazyChunk.file)
 }, 60_000)
 
-test('a Webapp checkout without its preload plugin fails the build, whatever its Vite config is named', async () => {
+test.skipIf(!APEX_HAS_WEBAPP_BUILDER)('a Webapp checkout without its preload plugin fails the build, whatever its Vite config is named', async () => {
   const { buildWebapp } = await import('../scripts/build/webapp.mjs')
   const { mirrorWebappInputs } = await import('../apps/desktop/scripts/build-webapp.mjs')
   const base = fixture()

@@ -61,6 +61,7 @@ fork 侧另有守卫钉住：`tests/apex_overlay/test_upstream_defaults_gate.py`
 
 - `uv.lock`：相对 hc-1317 的包增删与上游 v0.23.5 → v0.23.6 逐包一致（dingtalk、google-meet extra 带的 17 个包去掉，pywinpty 3.1.0 → 3.1.2）；`uv lock --check` 通过。
 - `pnpm-lock.yaml`：合并取的是上游的整份（Electron 44、pele，缺 fork 的 `extract-zip>yauzl` override），frozen install 报 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`。从 hc-1317 的锁重新生成：`apps/desktop` 的解析不变，其余工作区与上游只差 `@noble/hashes` 的 peer 后缀（2.2.0 对 2.4.0，来自 APEX Desktop）。frozen install 通过。
+- `nix/pnpm-deps-hash`：合并取了上游的值，和重锁后的 `pnpm-lock.yaml` 对不上（PR 第一轮 CI 的 `pnpm deps hash` 红）。改成 CI 按本分支的锁算出的值（本机没有 nix）。
 
 ## 全量 pytest triage
 
@@ -75,6 +76,20 @@ fork 侧另有守卫钉住：`tests/apex_overlay/test_upstream_defaults_gate.py`
 其余失败两棵树一致（本机缺依赖或 macOS 差异）。`tests/ci/test_fork_runner_compatibility.py`、`test_desktop_bundle_smoke.py`：19 过、2 跳（hc-1317 的 Linux 打包跳过）。
 
 合进 fork main（#650、#651）后：受影响的 8 个测试文件 303 过、2 跳；Desktop vitest（步骤表、斜杠命令、relay 预算、身份层）全过。
+
+## tests-js（根目录的 JS 测试）
+
+本机 `pnpm run check`（typecheck、vitest、lint）。v0.23.6 新增的测试里有 5 条读上游 Desktop 的文件（APEX 基线没有），照 hc-911 / hc-1203 的规则处理：
+
+| 测试 | 读的上游 Desktop 文件 | 处理 |
+|---|---|---|
+| `linux-publish-config.test.mjs`（新文件） | `apps/desktop/update-feed.cjs`、`electron-builder.config.cjs` | 进 `vitest.config.ts` 的 `APEX_DESKTOP_BASELINE`（APEX 不出 Linux 版） |
+| `stage-msixbundle.test.mjs`（新文件） | `apps/desktop/scripts/windows-bundle-tools.mjs` | 同上（APEX 的 Windows 是 NSIS 安装包） |
+| `product-builders.test.mjs` 新增的 3 条 Webapp 测试 | `apps/desktop/scripts/build-webapp.mjs`、`preload-main-bundle.mjs` | 照 hc-1203 加 `skipIf(!APEX_HAS_WEBAPP_BUILDER)`，移植 Webapp 构建后自动恢复 |
+
+`apex-desktop-baseline.test.mjs` 校验表项（测试文件存在、引用的路径仍不存在）。撤掉这两条表项和 3 个 `skipIf` 就是第一次运行的状态：两个文件加载失败、3 条测试红。
+
+处理后本机全量 39 个文件：206 过、7 跳、6 失败。这 6 条本机失败（`electron-runtime` 的 `/private/var` 路径、`generate-icons` 本机没有 `python` 命令、`windows-bundled-helpers` 里同一个子测试、`update-ui` 的暂存 Git 探测、`product-builders` 两条）在 fork main 的树上一模一样，fork main 的 CI 是绿的，属于本机环境。typecheck 通过；lint 0 错误、3 条提示，都在本 PR 没改的文件里。
 
 ## code health
 
