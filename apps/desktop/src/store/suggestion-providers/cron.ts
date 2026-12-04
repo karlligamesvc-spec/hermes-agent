@@ -2,6 +2,8 @@ import { requestComposerFocus, requestComposerInsert } from '@/app/chat/composer
 import { translateNow } from '@/i18n'
 import { registerDraftProvider } from '@/store/composer-suggestions'
 
+import { matchChineseRecurrence } from './cron-zh'
+
 /**
  * Recurrence draft provider: the draft reads like a recurring task
  * ("remind me every morning…", "check this daily"), so offer to schedule it
@@ -44,7 +46,8 @@ export function matchRecurrence(text: string): string | null {
     return phrase
   }
 
-  return null
+  // ApexNodes hc-1321: Chinese recurrence phrases (每天早上, 每周一, 每隔两小时…), see cron-zh.ts.
+  return matchChineseRecurrence(text)
 }
 
 registerDraftProvider('cron', async ({ text }) => {
