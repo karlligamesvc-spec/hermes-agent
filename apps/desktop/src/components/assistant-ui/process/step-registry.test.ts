@@ -40,16 +40,22 @@ function platformTools(): string[] {
   return [...names, ...Object.values(contract.plugins).flat()]
 }
 
-/** The core toolset every platform bundle carries, and the Feishu document
- *  tools, read from the source of truth rather than copied here. */
+/** The core toolset every platform bundle carries, and the tools of the IM
+ *  plugins the fork bundles (apex_overlay/bundled_im_plugins.py), read from the
+ *  source of truth rather than copied here. hc-1318: v0.23.6 moved the toolsets
+ *  to tools/toolsets.py and Feishu's document tools into its plugin manifest. */
 function coreTools(): string[] {
-  const toolsets = readFileSync(join(REPO_ROOT, 'toolsets.py'), 'utf8')
+  const toolsets = readFileSync(join(REPO_ROOT, 'tools', 'toolsets.py'), 'utf8')
+  const core = /^_HERMES_CORE_TOOLS = \[([\s\S]*?)\n\]/m.exec(toolsets)?.[1] ?? ''
 
-  return ['_HERMES_CORE_TOOLS', '_FEISHU_TOOLS'].flatMap(list => {
-    const body = new RegExp(`^${list} = \\[([\\s\\S]*?)\\n\\]`, 'm').exec(toolsets)?.[1] ?? ''
+  const bundled = ['feishu', 'weixin', 'qqbot'].flatMap(platform => {
+    const manifest = readFileSync(join(REPO_ROOT, 'plugins', 'platforms', platform, 'plugin.yaml'), 'utf8')
+    const block = /^provides_tools:\n((?:\s+- \S+\n?)+)/m.exec(manifest)?.[1] ?? ''
 
-    return [...body.matchAll(/"([a-z0-9_]+)"/g)].map(match => match[1])
+    return [...block.matchAll(/- (\S+)/g)].map(match => match[1])
   })
+
+  return [...[...core.matchAll(/"([a-z0-9_]+)"/g)].map(match => match[1]), ...bundled]
 }
 
 /** Every tool some locale already has a display name for (hc-953's tables). */

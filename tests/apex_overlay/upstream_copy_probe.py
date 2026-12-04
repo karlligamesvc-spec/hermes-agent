@@ -8,7 +8,9 @@ plugin discovery does, then prints every exit as one JSON object:
 * both first-contact notes (the one-shot note on the first message to a new assistant, in Desktop and IM);
 * the Desktop platform hint and the mid-turn steering note, as the system prompt reads them;
 * every catalog line in zh and en that names Hermes, a ``hermes`` command, Nous, /help, /model or /login
-  (``gateway``, ``explainer``, ``approval``, ``slash`` and ``platform`` keys of the bundled catalogs);
+  (``gateway``, ``explainer``, ``approval``, ``slash`` and ``platform`` keys of the bundled catalogs; a bundled
+  platform plugin's own catalog, ``plugins/platforms/<name>/_i18n.py``, is read by ``plugin_upstream_keys``
+  and its exit is the plugin's cards, pinned in test_upstream_copy_seam.py);
 * the no-home-channel notice as apex_overlay/cn_im_messages.py rewrites it for WeChat from English.
 """
 
@@ -50,6 +52,25 @@ def upstream_keys() -> list[str]:
     keys = {key for catalog in bundled for key, text in catalog.items()
             if key.startswith(CATALOG_PREFIXES) and UPSTREAM_WORDS.search(text)}
     return sorted(keys)
+
+
+def plugin_catalogs() -> dict[str, dict[str, dict[str, str]]]:
+    """Each bundled platform plugin's own catalog (``plugins/platforms/<name>/_i18n.py``, out of the reach of
+    core's language packs), by platform: its ``_MESSAGES`` as the file has it."""
+    catalogs = {}
+    for path in sorted((ROOT / "plugins" / "platforms").glob("*/_i18n.py")):
+        spec = importlib.util.spec_from_file_location(f"hc1116_catalog_{path.parent.name}", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        catalogs[path.parent.name] = module._MESSAGES
+    return catalogs
+
+
+def plugin_upstream_keys() -> dict[str, list[str]]:
+    """Per bundled platform plugin catalog, the keys whose zh or en line has upstream wording."""
+    return {platform: sorted({key for lang in CATALOG_LANGUAGES for key, text in messages.get(lang, {}).items()
+                              if UPSTREAM_WORDS.search(text)})
+            for platform, messages in plugin_catalogs().items()}
 
 
 def _first_contact(home: Path, mode: str) -> str:
