@@ -1,0 +1,11 @@
+name: apexnodes-automation-blueprints
+version: "0.1.0"
+description: >-
+  APEX automation templates (hc-1321) for 定时运行 › 选择模板: 每天 3 个选题 (daily 09:00),
+  对标账号更新提醒 (daily 20:00), 商品价格和库存监控 (every 6 hours) and 每周数据复盘 (Mondays 10:00),
+  with English twins. Registered through ctx.register_automation_blueprint, keyed
+  apexnodes-automation-blueprints:<key>; APEX Desktop's product mode offers only these. Titles, fields
+  and prompts follow the user's language (HERMES_LANGUAGE, then display.language; Chinese unless
+  English), read when plugins load. The prompts name only tools APEX Desktop has and say plainly what
+  could not be read. Each run sees its previous report through apex-overlay's apex_blueprint_fill seam
+  (the continuity tag). Desktop only: the cloud image does not enable it. No tools, no hooks.

@@ -1,0 +1,41 @@
+{
+  "_about": [
+    "hc-1321: APEX's automation templates, as the engine plugin and Desktop must agree on them.",
+    "plugin: the engine plugin (plugins/apexnodes-automation-blueprints) whose name prefixes every template key (<plugin>:<key>). Desktop's 定时运行 › 选择模板 offers only keys with that prefix in product mode (apps/desktop/src/app/cron/apex-blueprints.tsx).",
+    "links_field_suffix: a text field named like this takes one link per line; Desktop draws it as a text area.",
+    "templates: in the order the engine lists them (sorted by key). fields: [name, type] as registered; link_fields: the fields Desktop draws as a text area.",
+    "Read by tests/plugins/test_apexnodes_automation_blueprints.py (the plugin side) and apps/desktop/src/app/cron/apex-blueprints.test.tsx (the Desktop side)."
+  ],
+  "plugin": "apexnodes-automation-blueprints",
+  "links_field_suffix": "_links",
+  "templates": [
+    {
+      "key": "daily-topic-ideas",
+      "zh": "每天 3 个选题",
+      "en": "Three topic ideas every day",
+      "fields": [["niche", "text"], ["positioning", "text"], ["time", "time"], ["deliver", "enum"]],
+      "link_fields": []
+    },
+    {
+      "key": "peer-account-updates",
+      "zh": "对标账号更新提醒",
+      "en": "Competitor account updates",
+      "fields": [["account_links", "text"], ["time", "time"], ["deliver", "enum"]],
+      "link_fields": ["account_links"]
+    },
+    {
+      "key": "price-stock-watch",
+      "zh": "商品价格和库存监控",
+      "en": "Price and stock watch",
+      "fields": [["product_links", "text"], ["alert", "enum"], ["deliver", "enum"]],
+      "link_fields": ["product_links"]
+    },
+    {
+      "key": "weekly-data-review",
+      "zh": "每周数据复盘",
+      "en": "Weekly review",
+      "fields": [["account_link", "text"], ["time", "time"], ["deliver", "enum"]],
+      "link_fields": []
+    }
+  ]
+}

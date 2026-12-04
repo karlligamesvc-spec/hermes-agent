@@ -330,7 +330,11 @@ const MANAGED_PLUGIN_NAMES = [
   // ApexNodes write_draft (hc-1248): scripts, voiceovers, storyboard tables and platform copy written by
   // the platform's writing model through the tools gateway (/tools/v1/writing/draft); the
   // writing rules stay on the server. Byte-identical to the apex-nodes cloud copy.
-  'apexnodes-writing-tools'
+  'apexnodes-writing-tools',
+  // ApexNodes automation templates (hc-1321): 每天 3 个选题, 对标账号更新提醒, 商品价格和库存监控
+  // and 每周数据复盘 in 定时运行 › 选择模板 (product mode offers only these). Templates only: no
+  // tools, no hooks. Desktop only; the cloud does not enable it.
+  'apexnodes-automation-blueprints'
 ]
 
 // Skills physically present in ~/.hermes/skills/ but kept INACTIVE by default
