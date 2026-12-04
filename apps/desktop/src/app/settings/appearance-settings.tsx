@@ -67,6 +67,7 @@ import { MODE_OPTIONS } from './constants'
 import { setNested } from './helpers'
 import { PetSettings } from './pet-settings'
 import { ListRow, SectionHeading, SettingsContent, ToggleRow } from './primitives'
+import { ProductQuickEntrySection } from './product-quick-entry'
 import { APPEARANCE_SETTING_IDS } from './settings-search'
 import { TerminalFontSetting } from './terminal-font-setting'
 import { useDeepLinkHighlight } from './use-deep-link-highlight'
@@ -397,6 +398,7 @@ function GlassRow({ children, label }: GlassRowProps) {
   )
 }
 
+// ApexNodes hc-1319: in product mode this page also shows 高级's 快速输入 rows (product-quick-entry.tsx).
 export function AppearanceSettings() {
   const { t, isSavingLocale } = useI18n()
   const { themeName, mode, resolvedMode, availableThemes, setTheme, setMode } = useTheme()
@@ -506,7 +508,6 @@ export function AppearanceSettings() {
   ] as const satisfies readonly { id: EmbedMode; label: string }[]
 
   const uiScaleOptions = UI_SCALE_PRESETS.map(preset => ({ id: preset, label: `${preset}%` }))
-
   const matchedScalePreset = matchUiScalePreset(zoomPercent)
 
   return (
@@ -993,6 +994,7 @@ export function AppearanceSettings() {
         </div>
       </div>
 
+      <ProductQuickEntrySection />
       <div className="mt-6">
         <PetSettings />
       </div>
