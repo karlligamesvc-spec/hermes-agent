@@ -317,7 +317,7 @@ jobs:
     name: Linux install and chat
     needs: validate
     if: inputs.platform == 'linux'
-    runs-on: ${{ inputs.arch == 'arm64' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'blacksmith-4vcpu-ubuntu-2404' }}
+    runs-on: ${{ inputs.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}  # ApexNodes: GitHub-hosted (no Blacksmith on the fork)
     timeout-minutes: 30
     cache-mode: read
     continue-on-error: ${{ inputs.diagnostic == true }}
