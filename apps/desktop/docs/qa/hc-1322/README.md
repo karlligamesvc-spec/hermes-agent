@@ -86,6 +86,7 @@
 | `src/app/single-thread/composer-middleware.test.ts`（+6） | 新的一天、闲 6 小时后，`/learn`、`/learn 把剪辑那套也记下来`、` /LEARN ` 直接发出，不压缩；落地对照：同样的历史，`早` 和 `/learning` 照样开一段 |
 | `src/app/settings/product-settings.test.tsx`（+2，另加 1 个断言） | 记忆页在账号底账或登录提示下面有「学会的做法」（tier、own-key）；开发者模式没有 |
 | `tests/apex_overlay/test_learn_entry_contract.py`（6） | 见上 |
+| `src/i18n/learned-methods.test.ts`（7） | 每种语言的文案都不出现引擎词（hermes、skill、slash、profile、gateway、blueprint、cron、/learn、/refine）；zh、zh-hant 没有英文 |
 
 反向验证：每条都是改坏一处，看对应的测试变红，然后还原。
 
@@ -111,13 +112,15 @@
 | TS 里 `LEARN_PROMPT_HEAD` 改成 `[learn] ` | 契约测试 4 条 |
 | TS 里 `LEARN_THIS_CONVERSATION` 改成 `/learn what we did` | 契约测试 2 条（读常量、slash.exec） |
 | 引擎 `_SLASH_BUILTINS` 去掉 `learn` | 契约测试「slash_exec turns the entry command into a send」 |
+| 英文标题改成 `Learned skills` | 文案测试 3 条（en，以及用 en 的 ar、ja） |
+| 繁体标题改成英文 | 文案测试「zh-hant has no English」 |
 
 整套跑的结果：
 
 - 类型检查：`tsc -p . --noEmit`、`tsc -p tsconfig.electron.json --noEmit`、`tsc -p tsconfig.release-smoke.json` 都通过。
 - eslint：改动文件 0 个错误。product-settings.test.tsx 有 12 条 `document` 警告，都是原有的行。
 - 新 Python 文件过了 ruff。
-- 和本票相关的目录一起跑：272 个文件、3424 条通过、6 条跳过。
+- 和本票相关的目录一起跑：272 个文件、3424 条通过、6 条跳过（不含后加的 `src/i18n/learned-methods.test.ts`，它单独跑 7/7）。
   - 目录：`src/app/single-thread`、`src/app/settings`、`src/app/chat/composer`、`src/components/assistant-ui/thread`；
   - 还有 `src/zh-cards-copy.test.tsx`，以及全部 `src/*identity*.test.tsx`、`src/*exits*.test.tsx`。
 - Desktop 全量 vitest：18201 通过、3 失败、31 跳过。3 个失败都是环境问题，和本改动无关：
