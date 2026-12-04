@@ -30,8 +30,40 @@ const MEDIA_BY_EXT: Record<string, MediaInfo> = {
   webp: { kind: 'image', mime: 'image/webp' }
 }
 
+// ApexNodes hc-1325: upstream 5691c9fa47 (v0.23.6), which the Desktop baseline had kept out.
+// Exported so `local-preview.ts` reads a path's extension by the same rule.
+// A native path may contain a literal `#` or `?` (`C:\Music\track #07.mp3`).
+// Cutting the path there drops the extension, so a playable file is typed as
+// a plain file. A real URL still loses its query and fragment first.
+export function pathExtension(path: string, known: (ext: string) => boolean): string | undefined {
+  const extOf = (value: string): string | undefined => {
+    const base = value.split(/[\\/]/).pop() ?? ''
+    const dot = base.lastIndexOf('.')
+
+    if (dot <= 0 || dot === base.length - 1) {
+      return undefined
+    }
+
+    return base.slice(dot + 1).toLowerCase()
+  }
+
+  const isUrl = /^[a-z][a-z0-9+.-]*:/i.test(path) && !/^[a-z]:[\\/]/i.test(path)
+
+  if (isUrl) {
+    return extOf(path.split(/[?#]/, 1)[0] ?? '')
+  }
+
+  const literal = extOf(path)
+
+  if (literal && known(literal)) {
+    return literal
+  }
+
+  return extOf(path.split(/[?#]/, 1)[0] ?? '')
+}
+
 function mediaInfo(path: string): MediaInfo | undefined {
-  const ext = path.split(/[?#]/, 1)[0]?.split('.').pop()?.toLowerCase()
+  const ext = pathExtension(path, value => Object.prototype.hasOwnProperty.call(MEDIA_BY_EXT, value))
 
   return ext ? MEDIA_BY_EXT[ext] : undefined
 }
@@ -46,7 +78,7 @@ export function mediaKind(path: string): MediaKind {
 const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown', 'mdown', 'mkd'])
 
 export function isMarkdownDocumentPath(path: string): boolean {
-  const ext = path.split(/[?#]/, 1)[0]?.split('.').pop()?.toLowerCase()
+  const ext = pathExtension(path, value => MARKDOWN_EXTENSIONS.has(value))
 
   return ext ? MARKDOWN_EXTENSIONS.has(ext) : false
 }
@@ -55,18 +87,24 @@ export function mediaMime(path: string): string {
   return mediaInfo(path)?.mime ?? 'application/octet-stream'
 }
 
+// ApexNodes hc-1325: upstream 6fac69ced3. As a URL, `C:\Users\me\封面 #2.png` also lost
+// everything from its `#` or `?` on, extension included.
 export function mediaName(path: string): string {
-  try {
-    const url = new URL(path)
-
-    return url.pathname.split('/').filter(Boolean).pop() || path
-  } catch {
-    return path.split(/[\\/]/).filter(Boolean).pop() || path
+  // `C:\Users\…` parses as a URL with scheme `c:`; a drive letter is a path, not a scheme.
+  if (!/^[A-Za-z]:[\\/]/.test(path)) {
+    try {
+      return new URL(path).pathname.split('/').filter(Boolean).pop() || path
+    } catch {
+      // not a URL — fall through to the path split
+    }
   }
+
+  return path.split(/[\\/]/).filter(Boolean).pop() || path
 }
 
 function decodedMediaName(path: string): string {
-  // `new URL` reads `C:\\Users\\a.mp4` as a URL, so a Windows path still has its folders here.
+  // Before hc-1325 `mediaName` read `C:\\Users\\a.mp4` as a URL and kept its folders; the
+  // split stays as a guard.
   const name = mediaName(path).split('\\').pop() || path
 
   return name.replace(/(?:%[0-9a-f]{2})+/gi, encoded => {
