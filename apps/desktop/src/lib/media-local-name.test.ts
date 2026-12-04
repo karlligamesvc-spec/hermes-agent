@@ -73,7 +73,7 @@ describe('isMarkdownDocumentPath reads a file name whole', () => {
   })
 })
 
-describe("a Windows file's name, label and save name keep the whole name", () => {
+describe('the name, label and save name keep the whole name, on Windows too', () => {
   it.each([
     ['C:\\Users\\xiaoman\\Pictures\\封面 #2.png', '封面 #2.png', 'Image: 封面 #2.png', '封面 #2.png'],
     ['D:\\素材\\为什么?.mp4', '为什么?.mp4', 'Video: 为什么?.mp4', '为什么.mp4'],
