@@ -447,15 +447,15 @@ def _install_cos_browser(user_pinned) -> bool:
 def install_browser_seam() -> bool:
     """hc-1203 (v0.23.0): browser_exec's Chromium comes from APEX COS.
 
-    v0.23.0 dropped agent-browser and its installer module; ``tools.browser_launcher.chromium_ready`` resolves
+    v0.23.0 dropped agent-browser and its installer module; ``browser.launcher.chromium_ready`` resolves
     the browser through ``hermes_cli.browser_runtime.chromium_executable`` (``browser.executable_path``, then pm's
-    Chromium) and otherwise calls ``tools.browser_launcher._maybe_autoinstall_chromium`` (pm's download). Both are
+    Chromium) and otherwise calls ``browser.launcher._maybe_autoinstall_chromium`` (pm's download). Both are
     wrapped, once: the installer becomes the COS one, and the resolver answers the COS browser after everything
     upstream would pick (a user's pin or a pm build still wins)."""
     import functools
 
     from hermes_cli import browser_runtime
-    from tools import browser_launcher
+    from browser import launcher as browser_launcher
 
     resolve = browser_runtime.chromium_executable
     if not getattr(resolve, _BROWSER_MARK, False):

@@ -16,7 +16,7 @@ from apex_overlay import approval_rules_prompt
 from hermes_cli import plugins
 from hermes_cli.plugins import PluginContext, PluginManager, PluginManifest
 from run_agent import AIAgent
-from tools import approval_context
+from approval import context as approval_context
 from tools.approval_probe import is_readonly_probe
 
 

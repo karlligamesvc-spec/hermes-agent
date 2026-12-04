@@ -36,6 +36,12 @@ export const APEX_DESKTOP_BASELINE: Record<string, string[]> = {
   'desktop-build-cache-inputs.test.mjs': [
     'apps/desktop/scripts/prepare-packaging-tools.mjs', 'apps/desktop/scripts/probe-prepared-native.mjs',
   ],
+  // hc-1318 (v0.23.6): upstream's Linux publish config, checked against upstream's update-feed contract;
+  // APEX Desktop publishes through desktop-release.yml (Mac, Windows NSIS) and ships no Linux build.
+  'linux-publish-config.test.mjs': ['apps/desktop/update-feed.cjs', 'apps/desktop/electron-builder.config.cjs'],
+  // hc-1318 (v0.23.6): stages upstream's per-arch Windows .msixbundle with upstream's Windows bundle tools;
+  // APEX ships Windows as its NSIS installer.
+  'stage-msixbundle.test.mjs': ['apps/desktop/scripts/windows-bundle-tools.mjs'],
 }
 
 const baselineExcludes = Object.entries(APEX_DESKTOP_BASELINE)

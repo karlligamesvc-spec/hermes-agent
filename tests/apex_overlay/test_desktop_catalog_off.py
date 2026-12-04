@@ -15,9 +15,9 @@ from pathlib import Path
 
 from gateway import session_policy
 import hermes_yaml as yaml
-import model_tools
 import tui_gateway.agent_factory as factory
 from hermes_cli.config import load_config
+from tools import schemas as tool_schemas
 
 _EXAMPLE = Path(__file__).resolve().parents[2] / "cli-config.yaml.example"
 _SURFACE = ["memory", "web"]
@@ -33,8 +33,8 @@ def _write_config(disabled: list[str]) -> None:
 
 
 def _tool_names(enabled, disabled) -> set[str]:
-    tools = model_tools.get_tool_definitions(enabled_toolsets=enabled, disabled_toolsets=disabled,
-                                             quiet_mode=True, skip_tool_search_assembly=True)
+    tools = tool_schemas.get_tool_definitions(enabled_toolsets=enabled, disabled_toolsets=disabled,
+                                              quiet_mode=True, skip_tool_search_assembly=True)
     return {tool["function"]["name"] for tool in tools}
 
 

@@ -84,7 +84,8 @@ _MARK = "_apex_overlay_cn_im_banners"
 # Platforms whose replies never carry the runtime's session banners. In-container Feishu is
 # included (Kael, 2026-10-19): it sends directly, and scheduler-routed Feishu already strips the same
 # banners (hc-451). hc-401's "leave Feishu alone" was about cn_im_messages' text localization.
-FILTERED_PLATFORMS = frozenset({"weixin", "wecom", "wecom_callback", "dingtalk", "qqbot", "feishu"})
+# WeCom and DingTalk left core in v0.23.6 and are retired here (hc-1300, hc-1318).
+FILTERED_PLATFORMS = frozenset({"weixin", "qqbot", "feishu"})
 
 # hc-457: the hardcoded English of pre-i18n runtimes. The notice was a fixed three-line template:
 # a ◐ headline and two glyph-less continuation lines. A single-line pattern would leave those two

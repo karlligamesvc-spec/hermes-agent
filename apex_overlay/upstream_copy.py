@@ -18,7 +18,11 @@ failed-turn row and the error card, apps/desktop/src/i18n/single-thread-upstream
   and open it again; cloud: contact APEX). Keys left upstream's, and why, are listed in
   tests/apex_overlay/test_upstream_copy_seam.py (``LEFT_UPSTREAM``);
 * the zh line that apex_overlay/cn_im_messages.py writes for the no-home-channel notice, and the APEX
-  English it now has to recognise.
+  English it now has to recognise;
+* a bundled platform plugin's own catalog (``<plugin>/_i18n.py``, out of the language pack's reach): since
+  v0.23.6 the Feishu plugin carries the card lines core used to hold (the approval card's header, the
+  clarify card's title). When the gateway creates the adapter, every line APEX says its own way is put into
+  that catalog for zh and en (hc-1318).
 
 Surfaces are hc-1103's (apex_identity.surface): Desktop's single-thread mode (``APEX_SINGLE_THREAD_ACTIVE=1``,
 inherited by its IM gateway) and a cloud container (``HERMES_MANAGED_RUNTIME=1``). Anywhere else nothing is
@@ -27,7 +31,9 @@ patched or registered and every exit reads byte for byte as upstream's (tests/ap
 
 from __future__ import annotations
 
+import functools
 import logging
+import sys
 from typing import Any, Callable, Optional
 
 from apex_overlay import post_import
@@ -40,6 +46,7 @@ logger = logging.getLogger(__name__)
 _ONBOARDING_MODULE = "agent.onboarding"
 _PROMPT_MODULE = "agent.system_prompt"
 _CN_IM_MODULE = "apex_overlay.cn_im_messages"
+_REGISTRY_MODULE = "gateway.platform_registry"
 _MARK = "_apex_upstream_copy"
 
 # The /help clause in each first-contact note; each must occur exactly once.
@@ -117,10 +124,6 @@ MESSAGES: dict[str, dict[str, str]] = {
         "gateway.errors.unreachable": "⚠️ 现在连不上模型服务。稍等一下再发送 /retry；一直这样的话，<restart>。",
         "gateway.errors.usage_limit_resets": "⏱️ 模型服务的用量到上限了，{window} 后恢复。到时发送 /retry 再试。",
         "gateway.exec_approval.header": "APEX 想运行一条需要你确认的命令",
-        "gateway.heartbeat.set": (
-            "♥ 心跳已设置（每 {interval}）：{prompt}\n这个对话空闲、并且到了间隔时间，就会当作普通的一轮触发。"
-            "只在这次运行期间有效；想长期定时，直接跟我说要在什么时候做什么。"
-        ),
         "gateway.help.header": "📖 **APEX 命令**\n",
         "gateway.notify.no_home_channel": (
             "📬 {platform} 尚未设置主频道。主频道是 APEX 投递定时任务结果和跨平台消息的地方。\n\n"
@@ -128,7 +131,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         ),
         "gateway.pause.already_paused": "⏸️ APEX 已经暂停了{suffix}。用 `/pause off` 恢复。",
         "gateway.pause.not_paused": "APEX 没有暂停。",
-        "gateway.platform.paused": "✓ {name} 已暂停。用 `/platform resume {name}` 恢复。",
+        "gateway.platform.paused": "✓ {name} 已暂停。用 `/platforms resume {name}` 恢复。",
         "gateway.progress.task_card_title": "APEX 正在处理",
         "gateway.restart.restarting": "♻ 正在重启。60 秒内没收到上线消息的话，<restart>。",
         "gateway.shared.history_unreadable": "⚠️ 现在读不到这段对话的历史（之前的消息还在，只是加载不出来）。<restart>，或用 /new 开始新对话。",
@@ -145,11 +148,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "gateway.startup.handoff_thread_title": "APEX——{title}",
         "gateway.startup.online": "♻️ APEX 已重新上线。",
         "gateway.status.header": "📊 **APEX 状态**",
+        "gateway.unknown_command": "没有 `/{command}` 这个命令。想把它当普通消息发，去掉开头的斜杠再发一次就行。",
         "platform.feishu.clarify.title": "APEX 需要你的输入",
         "slash.busy.description": "设置 APEX 忙的时候新消息怎么处理",
         "slash.discard.description": "丢弃 APEX 重启时丢失的回合，让此聊天的队列继续运行",
         "slash.goal.description": "设一个长期目标，APEX 会跨多轮一直推进到完成",
-        "slash.snapshot.description": "创建或恢复 APEX 配置和状态的快照",
         "slash.version.description": "显示 APEX 版本",
     },
     "en": {
@@ -239,11 +242,6 @@ MESSAGES: dict[str, dict[str, str]] = {
             "⏱️ The model service's usage limit is reached; it resets in {window}. Send /retry after that."
         ),
         "gateway.exec_approval.header": "APEX wants to run a command that needs your OK",
-        "gateway.heartbeat.set": (
-            "♥ Heartbeat set (every {interval}): {prompt}\nFires as a normal turn whenever this chat is idle and "
-            "the interval has passed. It lasts only while APEX keeps running — for a lasting schedule, just tell "
-            "me what to do and when."
-        ),
         "gateway.help.header": "📖 **APEX commands**\n",
         # Upstream's sentence with the name changed and nothing else, so cn_im_messages can still match it.
         "gateway.notify.no_home_channel": (
@@ -252,7 +250,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         ),
         "gateway.pause.already_paused": "⏸️ APEX is already paused{suffix}. Use `/pause off` to resume.",
         "gateway.pause.not_paused": "APEX wasn't paused.",
-        "gateway.platform.paused": "✓ {name} paused. Resume with `/platform resume {name}`.",
+        "gateway.platform.paused": "✓ {name} paused. Resume with `/platforms resume {name}`.",
         "gateway.progress.task_card_title": "APEX is working",
         "gateway.restart.restarting": "♻ Restarting. If you don't hear back within 60 seconds, <restart>.",
         "gateway.shared.history_unreadable": (
@@ -287,11 +285,13 @@ MESSAGES: dict[str, dict[str, str]] = {
         "gateway.startup.handoff_thread_title": "APEX — {title}",
         "gateway.startup.online": "♻️ APEX is back online and ready.",
         "gateway.status.header": "📊 **APEX status**",
+        "gateway.unknown_command": (
+            "There is no `/{command}` command. To send it as a regular message, resend it without the leading slash."
+        ),
         "platform.feishu.clarify.title": "APEX needs your input",
         "slash.busy.description": "Control how messages behave while APEX is working",
         "slash.discard.description": "Drop a turn lost when APEX restarted so this chat's queue runs again",
         "slash.goal.description": "Set a standing goal APEX works on across turns until it is done",
-        "slash.snapshot.description": "Create or restore snapshots of APEX's config and state",
         "slash.version.description": "Show the APEX version",
     },
 }
@@ -380,6 +380,56 @@ def _install_cn_im(module: Any) -> bool:
     return True
 
 
+def resay_plugin_catalog(catalog: Any, where: str) -> list[str]:
+    """Put the APEX line into a platform plugin's own catalog (``_MESSAGES[lang][key]``, which its ``t()`` reads
+    at call time) for every key APEX says its own way, in the languages it says them in. Returns what changed."""
+    messages = getattr(catalog, "_MESSAGES", None)
+    changed: list[str] = []
+    if not isinstance(messages, dict):
+        return changed
+    for lang in MESSAGES:
+        lines = messages.get(lang)
+        if not isinstance(lines, dict):
+            continue
+        apex = messages_for(where, lang)
+        for key in sorted(apex.keys() & lines.keys()):
+            if lines[key] != apex[key]:
+                lines[key] = apex[key]
+                changed.append(f"{lang}:{key}")
+    return changed
+
+
+def _install_plugin_catalogs(module: Any) -> bool:
+    """Every adapter the gateway runs comes from ``PlatformRegistry.create_adapter``; a plugin adapter's own
+    catalog is its package's ``_i18n`` module, under whatever name the plugin loader gave the package."""
+    where = surface()
+    if where is None:
+        return True
+    registry_cls = getattr(module, "PlatformRegistry", None)
+    original = getattr(registry_cls, "create_adapter", None)
+    if not callable(original):
+        logger.error("apex-overlay: %s.PlatformRegistry.create_adapter is gone; Feishu cards keep Hermes", _REGISTRY_MODULE)
+        return False
+    if getattr(original, _MARK, False):
+        return True
+
+    @functools.wraps(original)
+    def create_adapter(self, *args, **kwargs):
+        adapter = original(self, *args, **kwargs)
+        package = type(adapter).__module__.rpartition(".")[0] if adapter is not None else ""
+        catalog = sys.modules.get(f"{package}._i18n") if package else None
+        if catalog is not None:
+            try:
+                resay_plugin_catalog(catalog, where)
+            except Exception:
+                logger.warning("apex-overlay: %s's own lines keep upstream's wording", package, exc_info=True)
+        return adapter
+
+    setattr(create_adapter, _MARK, True)
+    registry_cls.create_adapter = create_adapter
+    return True
+
+
 def _register_packs(where: str) -> bool:
     from agent import i18n_layers
 
@@ -408,6 +458,7 @@ def apply() -> bool:
     ok = post_import.when_imported(_ONBOARDING_MODULE, _install_first_contact) and ok
     ok = post_import.when_imported(_PROMPT_MODULE, _install_steer_note) and ok
     ok = post_import.when_imported(_CN_IM_MODULE, _install_cn_im) and ok
+    ok = post_import.when_imported(_REGISTRY_MODULE, _install_plugin_catalogs) and ok
     if where == DESKTOP:
         ok = post_import.when_imported(_PROMPT_MODULE, _install_desktop_hint) and ok
     return ok

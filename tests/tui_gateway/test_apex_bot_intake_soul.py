@@ -74,7 +74,7 @@ def test_soul_written_through_configure_reaches_the_next_prompt_build(profile_di
 
 
 def test_intake_record_round_trips_and_does_not_make_the_profile_bot_managed(profile_dir):
-    from tools.bot_mode_probe import is_bot_mode_managed
+    from bots.roster_probe import is_bot_mode_managed
 
     record = {"answers": {"role": "editing", "style": "brief", "platform": "same"}, "status": "noted", "v": 1}
     applied = _call("profiles.configure", {"name": "bot", "ui_meta": {"apex-intake": record}})["applied"]

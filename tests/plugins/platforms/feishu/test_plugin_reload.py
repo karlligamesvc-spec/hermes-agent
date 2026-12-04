@@ -1,12 +1,13 @@
 """A Feishu plugin load must run the card helpers from the plugin directory it loads.
 
 The directory loader imports a plugin as ``hermes_plugins.<slug>`` and evicts that namespace on
-reload; a module imported by absolute path lands under ``plugins.platforms.feishu.*`` instead, so
+reload; a module imported by absolute path lands under another package name instead, so
 neither a reload nor a plugin copy elsewhere ever reaches its code. Every lane that calls the
 ``cards`` helpers (the adapter itself, clarify/choice cards, synthetic events) is checked.
 """
 
 import asyncio
+import importlib
 import shutil
 import sys
 from pathlib import Path
@@ -18,7 +19,8 @@ from hermes_cli.plugins import PluginManager
 from hermes_cli.plugins_loader import _evict_modules
 from hermes_cli.plugins_manifest import PluginManifest
 
-_FEISHU_DIR = Path(__file__).resolve().parents[4] / "plugins" / "platforms" / "feishu"
+# hc-1318: the bundled copy (feishu_plugin is an alias of plugins.platforms.feishu).
+_FEISHU_DIR = Path(importlib.import_module("feishu_plugin").__file__).resolve().parent
 # Appended to the copy's cards/authz.py: later definitions win, so the reloaded helpers answer
 # "edited" and record which lane reached them.
 _OVERRIDES = '''
@@ -44,9 +46,9 @@ def validate_card_action(adapter, *, event, state, label, ident):
 @pytest.fixture
 def plugin_copy(tmp_path):
     plugin_dir = tmp_path / "feishu"
-    shutil.copytree(_FEISHU_DIR, plugin_dir, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(_FEISHU_DIR, plugin_dir, ignore=shutil.ignore_patterns("__pycache__", "tests", ".pytest_cache"))
     manager = PluginManager(scope_key=str(tmp_path / "hermes"))
-    manifest = PluginManifest(name="feishu-platform", key="feishu-platform", kind="platform",
+    manifest = PluginManifest(name="feishu", key="feishu", kind="platform",
                               source="bundled", path=str(plugin_dir))
     loaded: set[str] = set()
 
@@ -65,7 +67,8 @@ def plugin_copy(tmp_path):
 
 
 def _adapter(package: str):
-    adapter = object.__new__(sys.modules[f"{package}.adapter"].FeishuAdapter)
+    # hc-1318: the bundled copy imports its adapter when the platform materializes, not when the package loads.
+    adapter = object.__new__(importlib.import_module(f"{package}.adapter").FeishuAdapter)
     adapter._chat_info_cache = {}
     return adapter
 
@@ -122,8 +125,8 @@ def test_reload_runs_the_edited_card_helpers_on_every_lane(plugin_copy):
 
     edit()
     package = load()
-    calls = sys.modules[f"{package}.cards.authz"].RELOADED_CALLS
     assert _chat_type_for_p2p(package) == "edited"
+    calls = sys.modules[f"{package}.cards.authz"].RELOADED_CALLS  # hc-1318: after the adapter imports it
     _click_clarify(package)
     assert _dispatch_synthetic(package) == "edited"
     assert calls == ["clarify", "synthetic"]

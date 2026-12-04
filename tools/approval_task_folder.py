@@ -95,7 +95,7 @@ def residual_command(command: str, *, start_dir: str | None, env_type: str) -> s
     """*command* with each delete inside the task folder replaced by ``true``; None when none qualifies."""
     if env_type != "local" or not command or len(command) > _MAX_COMMAND_CHARS:
         return None
-    from tools.approval_detection import detect_content_rule_keys
+    from approval.detection.patterns import detect_content_rule_keys
 
     segments = _segments(command)
     folder = task_folder() if segments else None

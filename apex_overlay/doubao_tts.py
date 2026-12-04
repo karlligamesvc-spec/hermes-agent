@@ -213,7 +213,7 @@ def install_missing_engine_message(tts_tool) -> None:
 
 
 # hc-1283: upstream hands a plugin provider voice, model, speed and format only
-# (tools/tts_tool_plugins.py::_dispatch_to_plugin_provider), so the tone line the model gave
+# (speech/synthesis/plugins.py::_dispatch_to_plugin_provider), so the tone line the model gave
 # text_to_speech never reached Scheduler. The chunk loop passes it to _text_to_speech_single as the
 # keyword-only `instructions`, and that call reaches the provider on the same thread; the wrapper
 # holds it there for that one call. A runtime that passes `instructions` itself wins (synthesize's
@@ -263,7 +263,7 @@ def spoken_instructions(extra: dict) -> str | None:
 
 
 # hc-1296: the runtime takes a plugin provider's voice from `tts.voice` in the config
-# (tools/tts_tool_plugins.py::_plugin_voice_kwargs) and the registered text_to_speech handler drops
+# (speech/synthesis/plugins.py::_plugin_voice_kwargs) and the registered text_to_speech handler drops
 # every argument it does not know, so the model could not name one of the platform's system voices
 # for a call. The handler wrapper holds the call's `voice`; text_to_speech_tool loads the config once,
 # on the handler's thread, and the `_load_tts_config` wrapper puts the voice into a copy of it, which
@@ -545,7 +545,8 @@ def _apply_voice_bridge(tts_tool) -> None:
 
 
 def apply(ctx) -> None:
-    from tools import tts_tool, tts_tool_delivery
+    from tools import tts_tool
+    from speech.synthesis import delivery as tts_tool_delivery
 
     tts_tool.DEFAULT_PROVIDER = 'doubao'
     tts_tool_delivery.PROVIDER_MAX_TEXT_LENGTH['doubao'] = 2000

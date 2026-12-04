@@ -222,10 +222,10 @@ def test_the_tool_refuses_without_the_mirror_and_sends_nothing(gateway, root):
 
 
 def test_a_flip_of_the_mirror_refreshes_the_memoized_tool_list(root, monkeypatch):
-    import model_tools
+    from tools import schemas as tool_schemas
 
     cleared = []
-    monkeypatch.setattr(model_tools, "_clear_tool_defs_cache", lambda: cleared.append(True))
+    monkeypatch.setattr(tool_schemas, "_clear_tool_defs_cache", lambda: cleared.append(True))
     monkeypatch.setattr(memory_ledger, "_last_seen", None)
     memory_ledger.render_section({})  # first look: nothing to compare with
     memory_ledger.render_section({})  # unchanged
@@ -239,10 +239,16 @@ def test_a_flip_of_the_mirror_refreshes_the_memoized_tool_list(root, monkeypatch
 
 
 def test_the_runtime_still_has_the_memo_this_seam_clears():
+    """The list every caller builds is the memoized one, and the function the seam calls empties that memo."""
     import model_tools
+    from tools import schemas as tool_schemas
 
-    assert callable(getattr(model_tools, "_clear_tool_defs_cache", None))
-    assert hasattr(model_tools, "_tool_defs_cache")
+    assert model_tools.get_tool_definitions is tool_schemas.get_tool_definitions  # the compat name, until v0.27.0
+    tool_schemas._clear_tool_defs_cache()
+    tool_schemas.get_tool_definitions(enabled_toolsets=["memory"], quiet_mode=True)
+    assert tool_schemas._tool_defs_cache, "a quiet build is memoized"
+    tool_schemas._clear_tool_defs_cache()
+    assert tool_schemas._tool_defs_cache == {}
 
 
 def test_registering_twice_or_without_a_host_reports_false():

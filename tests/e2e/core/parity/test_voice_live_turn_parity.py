@@ -18,7 +18,7 @@ from tests.e2e.core.parity import _drive_rpc
 from tests.e2e.core.parity._helpers import (
     MCP_TOOL_NAME, TURN_TIMEOUT, _text, build_parity_home, offered_tool_names, terminate)
 from tests.fakes.fake_llm_provider import FakeLLMServer, Text
-from tools.voice_live import VOICE_LIVE_TURN_NOTE
+from speech.voice.live import VOICE_LIVE_TURN_NOTE
 
 WORDS = "帮我查一下抖音上最近三天美妆类目的热门视频"
 VOICE_CONTEXT = f"User: {WORDS}"

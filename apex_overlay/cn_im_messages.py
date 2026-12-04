@@ -118,9 +118,8 @@ _MARK = "_apex_overlay_cn_im_localize"
 # emits, or a fragment leaks in English.
 # ===========================================================================
 
-_HC228_ZH_PLATFORMS = frozenset(
-    {"wecom", "weixin", "dingtalk", "wecom_callback", "qqbot"}
-)
+# WeCom and DingTalk left core in v0.23.6 and are retired here (hc-1300, hc-1318).
+_HC228_ZH_PLATFORMS = frozenset({"weixin", "qqbot"})
 
 # The first-time busy-input tips (agent/onboarding.py) render from these catalog
 # keys in the active language, so under display.language zh they already arrive
@@ -261,8 +260,8 @@ def _platform_config_key(platform) -> str:
     """Resolve a Platform enum (or raw string) to its config.yaml key.
 
     Self-contained (does not depend on gateway.run._platform_config_key being in
-    scope). For the five CN-IM platforms the enum ``.value`` IS the config key
-    (``Platform.WECOM.value == "wecom"``), so this matches upstream for every
+    scope). For the CN-IM platforms the enum ``.value`` IS the config key
+    (``Platform("weixin").value == "weixin"``), so this matches upstream for every
     platform this seam cares about. ``LOCAL`` never reaches these send paths.
     """
     try:

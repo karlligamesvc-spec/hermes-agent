@@ -10,7 +10,7 @@ loud CI failure:
 * ``gateway.platforms.base.BasePlatformAdapter._send_with_retry(self, chat_id, content, ...)``
 
 Behavior proven (the localizer is the load-bearing data):
-* ``_hc228_localize("dingtalk", <english busy-ack fragment>)`` → Chinese;
+* ``_hc228_localize("weixin", <english busy-ack fragment>)`` → Chinese;
 * ``_hc228_localize("feishu", <same>)`` → unchanged;
 * a real answer (no control fragment) passes through byte-for-byte even on a
   CN-IM platform (the safety property that makes the _send_with_retry wrap ok);
@@ -132,8 +132,8 @@ def test_apply_wraps_all_four_and_is_idempotent():
 # Behavior — the localizer (load-bearing data)
 # ---------------------------------------------------------------------------
 
-def test_localize_busy_ack_for_dingtalk():
-    out = cn_im_messages._hc228_localize("dingtalk", _BUSY_ACK_EN)
+def test_localize_busy_ack_for_weixin():
+    out = cn_im_messages._hc228_localize("weixin", _BUSY_ACK_EN)
     assert _BUSY_ACK_ZH_FRAGMENT in out, f"expected Chinese busy-ack, got {out!r}"
     assert "Interrupting current task" not in out
 
@@ -151,7 +151,7 @@ def test_localize_leaves_international_unchanged():
 
 def test_localize_status_detail_regex():
     en = "⏳ Queued for the next turn (iteration 6/90, 3 min elapsed, running: terminal). I'll respond once the current task finishes."
-    out = cn_im_messages._hc228_localize("wecom", en)
+    out = cn_im_messages._hc228_localize("qqbot", en)
     assert "第 6/90 轮" in out
     assert "已运行 3 分钟" in out
     assert "正在执行: terminal" in out
@@ -162,7 +162,7 @@ def test_localize_mid_run_rejections_including_moa():
     # the /moa rejection was NOT in the original build-time literal list; the
     # method-return wrap covers it via _HC228_ZH_LITERALS_EXTRA.
     moa = "Agent is running — wait or /stop first, then run /moa."
-    out = cn_im_messages._hc228_localize("dingtalk", moa)
+    out = cn_im_messages._hc228_localize("weixin", moa)
     assert "AI 助手正在运行" in out
     assert "/moa" in out  # command token stays literal
     assert "Agent is running" not in out
@@ -176,13 +176,13 @@ def test_localize_no_op_on_real_answer_even_on_cn_platform():
     """
     # note: deliberately avoid any exact control fragment
     plain = "Here is your analysis of Q4 revenue. Everything looks good."
-    assert cn_im_messages._hc228_localize("dingtalk", plain) == plain
+    assert cn_im_messages._hc228_localize("weixin", plain) == plain
 
 
 def test_localize_is_fail_safe():
     # None / empty pass through; an exploding platform object returns original.
-    assert cn_im_messages._hc228_localize("dingtalk", None) is None
-    assert cn_im_messages._hc228_localize("dingtalk", "") == ""
+    assert cn_im_messages._hc228_localize("weixin", None) is None
+    assert cn_im_messages._hc228_localize("weixin", "") == ""
 
     class _Boom:
         @property
@@ -207,12 +207,12 @@ def test_prepare_status_wrapper_localizes():
         return message  # pretend it passed the raw text through
 
     wrapped = cn_im_messages._wrap_prepare_status(_orig)
-    out = wrapped(_Plat("dingtalk"), "busy", _BUSY_ACK_EN)
+    out = wrapped(_Plat("weixin"), "busy", _BUSY_ACK_EN)
     assert _BUSY_ACK_ZH_FRAGMENT in out
     # feishu unchanged
     assert wrapped(_Plat("feishu"), "busy", _BUSY_ACK_EN) == _BUSY_ACK_EN
     # None return passes through
-    assert wrapped(_Plat("dingtalk"), "busy", None) is None
+    assert wrapped(_Plat("weixin"), "busy", None) is None
 
 
 def test_deliver_notice_wrapper_localizes_content():
@@ -222,8 +222,8 @@ def test_deliver_notice_wrapper_localizes_content():
         captured["content"] = content
 
     wrapped = cn_im_messages._wrap_deliver_notice(_orig)
-    notice_en = "📬 No home channel is set for WeCom. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
-    src = type("S", (), {"platform": _Plat("wecom")})()
+    notice_en = "📬 No home channel is set for Weixin. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+    src = type("S", (), {"platform": _Plat("weixin")})()
 
     asyncio.new_event_loop().run_until_complete(wrapped(object(), src, notice_en))
     assert "尚未设置主频道" in captured["content"]
@@ -235,7 +235,7 @@ def test_handle_message_wrapper_localizes_str_return():
         return "Agent is running — wait or /stop first, then switch models."
 
     wrapped = cn_im_messages._wrap_handle_message(_orig)
-    ev = type("E", (), {"source": type("S", (), {"platform": _Plat("dingtalk")})()})()
+    ev = type("E", (), {"source": type("S", (), {"platform": _Plat("qqbot")})()})()
     out = asyncio.new_event_loop().run_until_complete(wrapped(object(), ev))
     assert "AI 助手正在运行" in out
 
@@ -257,7 +257,7 @@ def test_send_with_retry_wrapper_localizes_for_cn_only():
     wrapped = cn_im_messages._wrap_send_with_retry(_orig)
 
     # CN-IM adapter → localized
-    cn_self = type("A", (), {"platform": _Plat("dingtalk")})()
+    cn_self = type("A", (), {"platform": _Plat("weixin")})()
     asyncio.new_event_loop().run_until_complete(wrapped(cn_self, "c1", _BUSY_ACK_EN))
     assert _BUSY_ACK_ZH_FRAGMENT in captured["content"]
 

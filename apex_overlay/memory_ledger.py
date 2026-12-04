@@ -112,18 +112,21 @@ def ledger_on() -> bool:
 def _note_switch(present: bool) -> None:
     """Drop the runtime's memoized tool list when the mirror appeared or went away.
 
-    ``model_tools.get_tool_definitions`` memoizes per toolset selection and does
-    not re-run check_fns on a hit, so without this the apex_memory tool would
+    ``tools.schemas.get_tool_definitions`` memoizes per toolset selection and does
+    not re-run check_fns on a hit (an entry lasts until the earliest check_fn
+    verdict it was built on expires), so without this the apex_memory tool would
     keep the availability it had when the list was first built in this process.
+    v0.23.6 moved the memo there from ``model_tools``, which only re-exports it
+    until v0.27.0.
     The prompt section is built once per new session, so the next session's
     tool list follows the file.
     """
     global _last_seen
     if _last_seen is not None and _last_seen != present:
         try:
-            import model_tools
+            from tools import schemas as tool_schemas
 
-            model_tools._clear_tool_defs_cache()
+            tool_schemas._clear_tool_defs_cache()
         except (ImportError, AttributeError):
             logger.warning(
                 "apex-overlay: could not refresh the tool list after the memory ledger switch changed", exc_info=True

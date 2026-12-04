@@ -62,7 +62,7 @@ STATES = {"multi-on": ("1", "1"), "multi-off": ("", "1"), "single-off": ("1", ""
 
 def _snapshot(root: Path, monkeypatch, seams: tuple[str, ...], profile: str, platform: str) -> dict:
     """What a new session of ``profile`` on ``platform`` gets from the overlay's prompt seams."""
-    import model_tools
+    from tools import schemas as tool_schemas
 
     (root / "apex").mkdir(exist_ok=True)
     (root / "apex" / "memory-ledger-prompt.md").write_text(LEDGER, encoding="utf-8")
@@ -83,7 +83,7 @@ def _snapshot(root: Path, monkeypatch, seams: tuple[str, ...], profile: str, pla
     for name in seams:
         assert importlib.import_module(f"apex_overlay.{name}").apply(ctx) is True
     monkeypatch.setattr(plugins, "_plugin_manager", manager)
-    model_tools._clear_tool_defs_cache()
+    tool_schemas._clear_tool_defs_cache()
     try:
         agent = AIAgent(
             api_key="test-key",
@@ -117,7 +117,7 @@ def _snapshot(root: Path, monkeypatch, seams: tuple[str, ...], profile: str, pla
     finally:
         for name in ("apex_memory", "apex_rename"):
             registry.deregister(name)
-        model_tools._clear_tool_defs_cache()
+        tool_schemas._clear_tool_defs_cache()
 
 
 @pytest.fixture(autouse=True)
@@ -611,8 +611,8 @@ def _response(content: str) -> SimpleNamespace:
 
 def _agent(session_id: str) -> AIAgent:
     with (
-        patch("model_tools.get_tool_definitions", return_value=[]),
-        patch("model_tools.check_toolset_requirements", return_value={}),
+        patch("tools.schemas.get_tool_definitions", return_value=[]) as tool_defs,
+        patch("tools.schemas.check_toolset_requirements", return_value={}),
         patch("agent.process_bootstrap.OpenAI"),
     ):
         agent = AIAgent(
@@ -625,6 +625,7 @@ def _agent(session_id: str) -> AIAgent:
             skip_memory=True,
             session_id=session_id,
         )
+    tool_defs.assert_called()  # the agent built its tool list from the stand-in (tools.schemas since v0.23.6)
     agent.client = MagicMock()
     agent._use_prompt_caching = False
     agent.compression_enabled = False

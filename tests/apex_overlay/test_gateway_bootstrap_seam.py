@@ -23,11 +23,9 @@ def test_seam_target_and_dependencies_exist():
     expected = {
         "_connect_adapter_with_timeout": ["self", "adapter", "platform"],
         "_safe_adapter_disconnect": ["self", "adapter", "platform"],
-        "_sync_voice_mode_state_to_adapter": ["self", "adapter"],
-        "_wire_teams_pipeline_runtime": ["self"],
-        "_make_adapter_auth_check": ["self", "platform"],
-        "_adapter_credential_claim": ["platform", "adapter"],
-        "_adapter_listener_claim": ["platform", "adapter"],
+        "_wire_adapter_handlers": ["self", "adapter"],
+        "_publish_primary_adapter": ["self", "platform", "adapter"],
+        "_startup_retry_entry": ["self", "platform", "adapter", "platform_config"],
     }
     for name, prefix in expected.items():
         fn = getattr(GatewayRunner, name, None)
@@ -37,6 +35,18 @@ def test_seam_target_and_dependencies_exist():
     status = inspect.signature(GatewayRunner._update_platform_runtime_status).parameters
     assert {"platform_state", "error_code", "error_message"}.issubset(status)
     assert "platform" in inspect.signature(GatewayRunner._schedule_resume_pending_sessions).parameters
+    from gateway.platforms.base import BasePlatformAdapter
+    assert isinstance(BasePlatformAdapter.send_path_degraded, property)
+    assert BasePlatformAdapter.DEGRADED_STATUS_MESSAGE
+
+
+def test_boot_wires_and_publishes_with_the_helpers_the_seam_calls():
+    """The background task stands in for boot's create → wire → connect → publish, with boot's own helpers."""
+    from gateway.run import GatewayRunner as runner
+
+    assert "_wire_adapter_handlers" in _calls(runner._prepare_primary_adapter)
+    assert "_publish_primary_adapter" in _calls(runner._start_aggregate_connect_results)
+    assert "_startup_retry_entry" in _calls(runner._startup_queue_transient_failure)
 
 
 def test_apply_wraps_create_adapter_and_binds_helpers_idempotently():
@@ -66,43 +76,44 @@ class _Platform:
 
 
 class _Adapter:
-    def __init__(self, platform):
+    DEGRADED_STATUS_MESSAGE = "connected but not yet confirmed active"
+
+    def __init__(self, platform, *, degraded: bool = False):
         self.platform = platform
         self.connected = False
         self.has_fatal_error = False
+        self.send_path_degraded = degraded
         self._platform_lock_takeover_allowed = False
-
-    def set_message_handler(self, *_a): pass
-    def set_fatal_error_handler(self, *_a): pass
-    def set_session_store(self, *_a): pass
-    def set_busy_session_handler(self, *_a): pass
-    def set_reaction_handler(self, *_a): pass
-    def set_topic_recovery_fn(self, *_a): pass
-    def set_authorization_check(self, *_a): pass
 
 
 def _stub_runner():
+    """A runner with boot's helpers recorded (``calls``, ``statuses``) and upstream's own retry-entry builders."""
+    from gateway.run import GatewayRunner
+
     stub = types.SimpleNamespace()
     stub.adapters = {}
     stub._failed_platforms = {}
     stub._background_tasks = set()
     stub._platform_lock_takeover_on_start = True
-    stub._busy_text_mode = False
-    stub.session_store = object()
     stub.delivery_router = types.SimpleNamespace(adapters={})
-    stub._primary_message_handler = lambda: (lambda *_a: None)
-    stub._handle_adapter_fatal_error = lambda *_a: None
-    stub._handle_active_session_busy_message = lambda *_a: None
-    stub._handle_reaction_event = lambda *_a: None
-    stub._recover_telegram_topic_thread_id = lambda *_a: None
-    stub._make_adapter_auth_check = lambda *_a: (lambda *_a: True)
-    stub._handle_voice_channel_input = lambda *_a: None
-    stub._sync_voice_mode_state_to_adapter = lambda *_a: None
-    stub._wire_teams_pipeline_runtime = lambda: None
-    stub._update_platform_runtime_status = lambda *_a, **_k: None
+    stub.calls = []
+    stub.statuses = []
+
+    def wire(adapter):
+        stub.calls.append(("wire", adapter.platform.value, adapter.connected))
+
+    def publish(platform, adapter):
+        stub.calls.append(("publish", platform.value, adapter.connected))
+        stub.adapters[platform] = adapter
+
+    stub._wire_adapter_handlers = wire
+    stub._publish_primary_adapter = publish
+    stub._update_platform_runtime_status = lambda platform, **fields: stub.statuses.append((platform, fields))
     stub._adapter_credential_claim = lambda *_a: "credential"
     stub._adapter_listener_claim = lambda *_a: "listener"
     stub._schedule_resume_pending_sessions = lambda **_k: None
+    for name in ("_startup_retry_entry", "_reconnect_queue_entry"):
+        setattr(stub, name, types.MethodType(getattr(GatewayRunner, name), stub))
 
     async def connect(adapter, _platform):
         await asyncio.sleep(0)
@@ -151,9 +162,24 @@ async def test_feishu_creation_is_deferred_but_other_platforms_stay_inline():
 
     await asyncio.gather(*list(stub._background_tasks))
     assert created == ["telegram", "feishu"]
-    assert feishu in stub.adapters
+    # boot's order: wired before connect, published once connected
+    assert stub.calls == [("wire", "feishu", False), ("publish", "feishu", True)]
     assert stub.adapters[feishu].connected is True
+    assert stub.delivery_router.adapters is stub.adapters
     assert stub.adapters[feishu]._platform_lock_takeover_allowed is False
+    assert [fields["platform_state"] for _, fields in stub.statuses] == ["connecting", "connected"]
+
+
+@pytest.mark.parametrize("degraded, state", [(False, "connected"), (True, "retrying")])
+def test_a_connected_adapter_is_stamped_as_boot_stamps_it(degraded, state):
+    stub = _stub_runner()
+    feishu = _Platform("feishu")
+    stub._apex_register_background_adapter(feishu, _Adapter(feishu, degraded=degraded))
+
+    assert stub.statuses == [("feishu", {
+        "platform_state": state, "error_code": None,
+        "error_message": _Adapter.DEGRADED_STATUS_MESSAGE if degraded else None,
+    })]
 
 
 @pytest.mark.asyncio
@@ -177,6 +203,10 @@ async def test_failed_background_connect_keeps_v020_retry_claims():
     assert retry["credential_claim"] == "credential"
     assert retry["listener_claim"] == "listener"
     assert retry["attempts"] == 1
+    # upstream's own entry: the watcher's attention clock and the adapter it replaces come with it
+    assert retry["predecessor"] is adapter and "queued_at" in retry
+    assert stub.statuses[-1] == ("feishu", {
+        "platform_state": "retrying", "error_code": None, "error_message": "failed to connect"})
 
 
 def test_plugin_register_applies_gateway_bootstrap_seam():

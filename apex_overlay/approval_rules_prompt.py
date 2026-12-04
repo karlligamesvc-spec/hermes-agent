@@ -31,7 +31,7 @@ APPROVAL_RULES_PROMPT = """【需要批准的操作 · 平台规则】
 def render_section(_session_info: Mapping[str, Any] | None = None) -> str:
     """The rules unless approvals are off, else "" (the runtime then adds no section)."""
     try:
-        from tools.approval_context import _get_approval_mode
+        from approval.context import _get_approval_mode
 
         mode = _get_approval_mode()
     except Exception:

@@ -34,7 +34,7 @@ from gateway.platforms.base import BasePlatformAdapter, SendResult
 from hermes_cli import plugins
 from hermes_cli.plugins import PluginContext, PluginManager, PluginManifest
 from run_agent import AIAgent
-from tools import clarify_gateway
+from approval import clarify_gateway
 from tools.clarify_tool import CLARIFY_SCHEMA
 from tui_gateway import server, server_requests
 
@@ -101,8 +101,8 @@ def _response(content: str, tool_calls=None) -> SimpleNamespace:
 
 def _agent(platform: str, session_id: str) -> AIAgent:
     with (
-        patch("model_tools.get_tool_definitions", return_value=[{"type": "function", "function": CLARIFY_SCHEMA}]),
-        patch("model_tools.check_toolset_requirements", return_value={}),
+        patch("tools.schemas.get_tool_definitions", return_value=[{"type": "function", "function": CLARIFY_SCHEMA}]) as tool_defs,
+        patch("tools.schemas.check_toolset_requirements", return_value={}),
         patch("agent.process_bootstrap.OpenAI"),
     ):
         agent = AIAgent(
@@ -115,6 +115,7 @@ def _agent(platform: str, session_id: str) -> AIAgent:
             skip_memory=True,
             session_id=session_id,
         )
+    tool_defs.assert_called()  # the agent built its tool list from the stand-in (tools.schemas since v0.23.6)
     agent.client = MagicMock()
     agent._use_prompt_caching = False
     agent.compression_enabled = False
@@ -184,7 +185,7 @@ def test_desktop_card_then_the_offer_buttons(monkeypatch, next_steps, switch):
 
 class _ImAdapter(BasePlatformAdapter):
     def __init__(self):
-        super().__init__(PlatformConfig(enabled=True, token="***"), Platform.WEIXIN)
+        super().__init__(PlatformConfig(enabled=True, token="***"), Platform("weixin"))
         self.sent: list[str] = []
 
     async def connect(self, *, is_reconnect: bool = False) -> bool:

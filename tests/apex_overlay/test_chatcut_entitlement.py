@@ -112,7 +112,8 @@ class Clock:
 
 @pytest.fixture
 def scheduler(tmp_path, monkeypatch):
-    from tools import mcp_tool_config, mcp_tool_registration
+    from tools.mcp import registration as mcp_tool_registration
+    from tools.mcp import config as mcp_tool_config
 
     home = tmp_path / "apexnodes"
     home.mkdir()
@@ -366,7 +367,7 @@ def test_only_a_change_is_followed(scheduler, changes, clock, inline):
 
 
 def test_a_change_rechecks_the_tool_lists_and_reconciles_the_mcp_servers(scheduler, monkeypatch):
-    import tools.mcp_tool_discovery as discovery
+    from tools.mcp import discovery
     from tools import registry
 
     seen: list[str] = []
@@ -381,9 +382,9 @@ def test_a_change_rechecks_the_tool_lists_and_reconciles_the_mcp_servers(schedul
 def test_the_real_engine_connects_only_while_the_account_is_open(scheduler, changes, clock):
     """No connection attempt (which the proxy would refuse and the engine would park) while closed; opened, the
     next reconcile connects and the tools appear; closed again, they go quiet and the connection is dropped."""
-    from tools import mcp_tool_lifecycle
+    from tools.mcp import lifecycle as mcp_tool_lifecycle
     from tools.connectors.mcp import _registered_tool_names
-    from tools.mcp_tool_discovery import discover_mcp_tools, reconcile_mcp_servers_with_config
+    from tools.mcp.discovery import discover_mcp_tools, reconcile_mcp_servers_with_config
     from tools.registry import registry
 
     try:

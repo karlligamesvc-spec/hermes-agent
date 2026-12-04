@@ -17,8 +17,9 @@ from contextlib import contextmanager
 import pytest
 
 from agent.delegation_context import delegated_child_context
-from tools import approval as A
-from tools import approval_context, approval_hold, approval_turn_grant
+from approval import gate as A
+from tools import approval_hold, approval_turn_grant
+from approval import context as approval_context
 from tools.approval_turn_grant import CHOICE
 from tests.waiting import wait_until
 
@@ -48,7 +49,7 @@ class _Cards:
 
 @contextmanager
 def _turn(turn_id: str):
-    """One turn's tool dispatch, as model_tools binds it."""
+    """One turn's tool dispatch, as tools.calls binds it."""
     tokens = approval_context.set_current_observability_context(turn_id=turn_id)
     try:
         yield
@@ -110,7 +111,7 @@ def test_the_card_offers_the_choice_only_inside_a_task(cards, monkeypatch):
     _terminal()  # no turn bound: no task to scope a grant to
     assert cards.cards[0]["allow_task"] is True and "allow_task" not in cards.cards[1]
 
-    from tools import approval_smart
+    from approval import smart as approval_smart
     monkeypatch.setattr(approval_context, "_get_approval_mode", lambda: "smart")
     monkeypatch.setattr(approval_smart, "_smart_approve", lambda command, description: "deny")
     with _turn("turn-2"):

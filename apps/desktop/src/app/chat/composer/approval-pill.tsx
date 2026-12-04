@@ -20,7 +20,7 @@ import { $activeSessionId, $yoloActive, setYoloActive } from '@/store/session'
 
 // Three-tier approval selector in the composer (hc-514):
 //   manual → GLOBAL approvals.mode="manual": gate ONLY commands the runtime
-//            flags as dangerous (tools/approval.py detect_dangerous_command).
+//            flags as dangerous (approval/detection/patterns.py detect_dangerous_command).
 //            Honest copy — this is NOT a Codex-style "ask on every external
 //            file write / internet use"; that gate doesn't exist yet (hc-514 b).
 //   smart  → GLOBAL approvals.mode="smart": an assistant LLM weighs risk, asks.

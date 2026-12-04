@@ -91,7 +91,8 @@ def test_the_bridge_sits_where_upstream_still_takes_the_voice_from_the_config_on
     """The seam: the registered handler passes on a fixed list of arguments without ``voice``, and
     the plugin dispatch reads the voice from the config the call loaded. When upstream gives plugin
     providers a per-call voice itself, delete install_voice_bridge and this test."""
-    from tools import tts_tool, tts_tool_plugins
+    from tools import tts_tool
+    from speech.synthesis import plugins as tts_tool_plugins
     from tools.registry import registry
     handler = registry.get_entry('text_to_speech').handler
     while getattr(handler, '__wrapped__', None) is not None:  # under any bridge another test left
@@ -105,7 +106,8 @@ def test_the_bridge_sits_where_upstream_still_takes_the_voice_from_the_config_on
 @pytest.fixture
 def tts_tool(monkeypatch):
     """The real tools.tts_tool; every symbol apply() rewires is put back after the test."""
-    from tools import tts_tool, tts_tool_delivery
+    from tools import tts_tool
+    from speech.synthesis import delivery as tts_tool_delivery
     from tools.registry import registry
     entry = registry.get_entry('text_to_speech')
     monkeypatch.setattr(entry, 'dynamic_schema_overrides', entry.dynamic_schema_overrides)

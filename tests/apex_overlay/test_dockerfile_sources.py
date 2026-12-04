@@ -7,7 +7,9 @@ Dockerfile can name files only upstream's tree carries: v0.23.0's Webapp stage c
 first image build after the merge would have failed at that step while every check stayed green.
 
 This reads the Dockerfile the way the build does: each COPY/ADD source taken from the build context
-(not ``--from`` another stage) and each repo script a RUN step starts must exist in the checkout.
+(not ``--from`` another stage) and each repo script a RUN step starts must exist in the checkout. It also
+reads the runtime venv's extras: the Feishu plugin the fork bundles installs nothing (hc-1318), so the
+image's selection is the only way its SDK reaches a cloud container.
 """
 from __future__ import annotations
 
@@ -95,3 +97,37 @@ def test_the_image_ships_no_webapp_stage():
     assert not (REPO / "apps/desktop/scripts/build-webapp.mjs").exists()
     assert not re.search(r"(?m)^\s*FROM\s+\S+\s+AS\s+webapp_build\b", text)
     assert "--from=webapp_build" not in text
+
+
+def _runtime_venv_extras() -> set[str]:
+    """The extras the image's runtime venv (/opt/hermes/.venv) is built with, plus those they pull in."""
+    import tomllib
+
+    runs = [args for _, keyword, args in _instructions(DOCKERFILE.read_text(encoding="utf-8"))
+            if keyword == "RUN" and "pm.build_env" in args and "--out /opt/hermes/.venv" in args]
+    assert len(runs) == 1, runs
+    project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    defined, seen = project["optional-dependencies"], set()
+    todo = re.findall(r"--extra\s+([a-z0-9-]+)", runs[0])
+    while todo:
+        extra = todo.pop()
+        if extra in seen:
+            continue
+        seen.add(extra)
+        for requirement in defined.get(extra, []):
+            ref = re.match(re.escape(project["name"]) + r"\[([^\]]+)\]", requirement.replace(" ", ""))
+            if ref:
+                todo.extend(part.strip() for part in ref.group(1).split(","))
+    return seen
+
+
+def test_the_image_installs_the_sdk_the_bundled_feishu_plugin_imports():
+    """hc-1318: the fork's Feishu copy (hermes-official-plugins 2.0.0) expects lark-oapi from
+    ``hermes plugins install`` and never installs it itself; a cloud container without it leaves Feishu
+    down ("requirements not met") while every other check stays green."""
+    from pm.extras import ANCHORS
+
+    lark = {extra for extra, anchor in ANCHORS.items()
+            if "lark_oapi" in ((anchor,) if isinstance(anchor, str) else tuple(anchor))}
+    assert lark == {"feishu"}
+    assert lark <= _runtime_venv_extras()

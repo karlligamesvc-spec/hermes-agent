@@ -65,7 +65,7 @@ def test_actual_provider_configuration_and_model_are_profile_local(homes):
         key, base, settings = voice.resolve_connection()
         assert key == 'configured-worker-key' and base == voice.RELAY_BASE
         assert settings['model'] == 'qwen-audio-3.0-realtime-plus'
-        from tools.voice_live import voice_chat_mode
+        from speech.voice.live import voice_chat_mode
         assert voice_chat_mode() == 'qwen-realtime'
     assert voice.resolve_connection()[2]['model'] == voice.DEFAULT_MODEL
 

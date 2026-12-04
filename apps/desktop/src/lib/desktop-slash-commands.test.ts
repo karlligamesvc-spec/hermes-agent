@@ -151,14 +151,17 @@ describe('desktop slash command curation', () => {
     expect(isDesktopSlashSuggestion('/compress')).toBe(true)
   })
 
-  it('surfaces /tools, /save, and /personality on the desktop', () => {
-    expect(isDesktopSlashSuggestion('/tools')).toBe(true)
+  it('surfaces /save and /personality on the desktop; /tools says it is terminal-only', () => {
+    // ApexNodes hc-1318: v0.23.6 marks /tools desktop="terminal". Here it used to reach slash.exec,
+    // which refuses it (client-local), so it now explains itself instead, as hc-1203 kept /history
+    // and /config hidden for the same reason.
+    expect(isDesktopSlashSuggestion('/tools')).toBe(false)
+    expect(resolveDesktopCommand('/tools')?.surface).toEqual({ kind: 'unavailable', reason: 'terminal' })
+    expect(desktopSlashUnavailableMessage('/tools')).toBe('/tools is only available in the terminal interface.')
     expect(isDesktopSlashSuggestion('/save')).toBe(true)
     expect(isDesktopSlashSuggestion('/personality')).toBe(true)
-    expect(isDesktopSlashCommand('/tools')).toBe(true)
     expect(isDesktopSlashCommand('/save')).toBe(true)
     expect(isDesktopSlashCommand('/personality')).toBe(true)
-    expect(desktopSlashUnavailableMessage('/tools')).toBeNull()
     expect(desktopSlashUnavailableMessage('/save')).toBeNull()
     expect(desktopSlashUnavailableMessage('/personality')).toBeNull()
   })
@@ -256,7 +259,6 @@ describe('desktop slash command curation', () => {
       '/queue',
       '/retry',
       '/rollback',
-      '/tools',
       '/undo',
       '/version'
     ]

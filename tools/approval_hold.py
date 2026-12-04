@@ -35,7 +35,8 @@ import os
 import threading
 from dataclasses import dataclass
 
-from tools import approval_context, approval_turn_grant
+from tools import approval_turn_grant
+from approval import context as approval_context
 
 PATTERN_KEY = "approval_hold:code"
 DESCRIPTION = "runs code or a script after a declined approval in this turn, so asking again"
@@ -151,7 +152,7 @@ def code_tool_target(tool_name: str, args: dict) -> str | None:
 
 def runs_code(command: str) -> bool:
     """True when *command* starts an interpreter, shell, runner or script file anywhere in it."""
-    from tools import approval_detection as det
+    from approval.detection import patterns as det
     from tools.approval_probe import is_readonly_probe
 
     if is_readonly_probe(command):

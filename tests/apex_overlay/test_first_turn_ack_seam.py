@@ -10,7 +10,7 @@ a silently-disarmed guard into a loud CI failure:
   run_generation) parameter order is what the wrapper forwards.
 
 Behavior proven:
-* first_turn_ack resolves True for a no-edit CN-IM platform (dingtalk) and False
+* first_turn_ack resolves True for a no-edit CN-IM platform (weixin) and False
   for feishu, with no config;
 * a config override wins over the tier default (both directions);
 * every OTHER display setting delegates to the original resolve unchanged;
@@ -92,14 +92,15 @@ def test_apply_installs_both_halves_and_is_idempotent():
 # ---------------------------------------------------------------------------
 
 def test_default_true_for_cn_no_edit_platforms():
-    for plat in ("weixin", "wecom", "wecom_callback", "dingtalk", "qqbot"):
+    # WeCom and DingTalk left core in v0.23.6 and are retired here (hc-1300, hc-1318).
+    for plat in ("weixin", "qqbot"):
         assert first_turn_ack.resolve_display_setting({}, plat, "first_turn_ack", False) is True, (
             f"{plat} should default first_turn_ack ON"
         )
 
 
 def test_default_false_for_feishu_and_international():
-    for plat in ("feishu", "telegram", "slack", "discord", "cli"):
+    for plat in ("feishu", "telegram", "slack", "discord", "cli", "wecom", "dingtalk"):
         assert first_turn_ack.resolve_display_setting({}, plat, "first_turn_ack", False) is False, (
             f"{plat} should default first_turn_ack OFF"
         )
@@ -107,8 +108,8 @@ def test_default_false_for_feishu_and_international():
 
 def test_config_override_wins_both_directions():
     # override OFF on a default-ON platform
-    cfg_off = {"display": {"platforms": {"dingtalk": {"first_turn_ack": False}}}}
-    assert first_turn_ack.resolve_display_setting(cfg_off, "dingtalk", "first_turn_ack", None) is False
+    cfg_off = {"display": {"platforms": {"weixin": {"first_turn_ack": False}}}}
+    assert first_turn_ack.resolve_display_setting(cfg_off, "weixin", "first_turn_ack", None) is False
 
     # override ON on a default-OFF platform
     cfg_on = {"display": {"platforms": {"feishu": {"first_turn_ack": True}}}}
@@ -131,7 +132,7 @@ def test_other_settings_delegate_to_upstream():
     orig = display_config.resolve_display_setting
     real = getattr(orig, "__wrapped__", orig)
 
-    for plat in ("telegram", "feishu", "dingtalk", "cli"):
+    for plat in ("telegram", "feishu", "qqbot", "cli"):
         expected = real({}, plat, "tool_progress", "sentinel")
         got = first_turn_ack.resolve_display_setting({}, plat, "tool_progress", "sentinel")
         assert got == expected, (
@@ -149,7 +150,7 @@ def test_wrapped_resolve_delegates_other_settings():
     wrapped = display_config.resolve_display_setting
     real = wrapped.__wrapped__
     # first_turn_ack: wrapper supplies the default
-    assert wrapped({}, "dingtalk", "first_turn_ack", False) is True
+    assert wrapped({}, "weixin", "first_turn_ack", False) is True
     # other setting: wrapper == upstream
     assert wrapped({}, "telegram", "show_reasoning", None) == real({}, "telegram", "show_reasoning", None)
 
@@ -195,14 +196,14 @@ def _run(coro):
 def test_send_ack_fires_for_cn_platform(monkeypatch):
     """_send_first_turn_ack sends one ack for a default-ON platform."""
     adapter = _FakeAdapter()
-    plat = _FakePlatform("dingtalk")
+    plat = _FakePlatform("weixin")
 
     class Runner:
         adapters = {plat: adapter}
 
     src = type("S", (), {"platform": plat, "chat_id": "c1"})()
 
-    # config load returns {} → tier default applies (dingtalk ON)
+    # config load returns {} → tier default applies (weixin ON)
     monkeypatch.setattr("gateway.run._load_gateway_config", dict)
 
     async def _go():
@@ -211,7 +212,7 @@ def test_send_ack_fires_for_cn_platform(monkeypatch):
         await asyncio.sleep(0)
 
     asyncio.new_event_loop().run_until_complete(_go())
-    assert adapter.sent, "expected a first-turn ack to be sent for dingtalk"
+    assert adapter.sent, "expected a first-turn ack to be sent for weixin"
     assert adapter.sent[0][0] == "c1"
     assert "收到" in adapter.sent[0][1] or "⏳" in adapter.sent[0][1]
 
@@ -236,7 +237,7 @@ def test_send_ack_skipped_for_feishu(monkeypatch):
 
 def test_send_ack_debounced_within_cooldown(monkeypatch):
     adapter = _FakeAdapter()
-    plat = _FakePlatform("wecom")
+    plat = _FakePlatform("qqbot")
 
     class Runner:
         adapters = {plat: adapter}
@@ -256,7 +257,7 @@ def test_send_ack_debounced_within_cooldown(monkeypatch):
 
 def test_send_ack_respects_env_kill_switch(monkeypatch):
     adapter = _FakeAdapter()
-    plat = _FakePlatform("dingtalk")
+    plat = _FakePlatform("weixin")
 
     class Runner:
         adapters = {plat: adapter}

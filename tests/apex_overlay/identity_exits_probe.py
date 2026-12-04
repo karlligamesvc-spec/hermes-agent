@@ -97,7 +97,7 @@ def main() -> None:
     import hermes_cli._startup_fast as startup_fast
     from agent import system_prompt
     from hermes_cli.slash_exec import CommandContext, execute_command
-    from tools import voice_live
+    from speech.voice import live as voice_live
 
     exits = {
         "session-identity-and-help": _identity_and_help("tui", skip_context_files=True, load_soul_identity=True),

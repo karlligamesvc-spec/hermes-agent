@@ -1,11 +1,18 @@
-name: qqbot-platform
+name: qqbot
 label: QQ Bot
 kind: platform
-version: 1.0.0
+version: 2.0.0
 description: >
-  QQ Bot gateway adapter (Official QQ Bot API v2). WebSocket gateway for
-  inbound events, REST for outbound text and media.
-author: Nous Research
+  QQ Bot gateway adapter for Hermes Agent on the official QQ Bot API v2. WebSocket
+  gateway for inbound DMs, group and guild chats, REST for outbound text and native media, voice transcription,
+  scan-to-configure setup and home-channel cron delivery. Formerly built into Hermes core.
+author: NousResearch
+homepage: https://github.com/NousResearch/hermes-official-plugins/tree/main/qqbot
+# Oldest Hermes tested: 0.23.4 (stable and canary). While core still bundles QQ Bot the plugin registers nothing
+# (register.core_ships_qqbot); core's adapter keeps serving, and the plugin takes over once core drops it.
+requires_hermes: ">=0.23.4"
+provides_tools: []
+provides_hooks: []
 requires_env:
   - name: QQ_APP_ID
     description: "QQ Bot App ID from QQ Open Platform (q.qq.com)"

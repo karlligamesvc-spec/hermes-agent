@@ -4,7 +4,7 @@ The plugin is a byte-identical copy of apex-nodes ``app/runtime_plugins/apexnode
 (apex-nodes CI compares every file; the concurrency, cache and edge cases are tested there). Here real
 tools run through this runtime's own machinery, the way APEX Desktop runs them:
 
-* ``model_tools.handle_function_call`` with the real ``terminal`` and ``execute_code`` tools (pre hook,
+* ``tools.calls.handle_function_call`` with the real ``terminal`` and ``execute_code`` tools (pre hook,
   post hook, then ``transform_tool_result``);
 * the agent loop's order: ``agent.tool_executor._pre_tool_block``, the registry call with its post hook
   suppressed, then ``emit_terminal_post_tool_call``;
@@ -83,11 +83,11 @@ def home(monkeypatch, tmp_path, caplog):
 
 
 def _call(name: str, args: dict, call_id: str, session: str = "s") -> dict:
-    import model_tools
     import tools.code_execution_tool  # registers execute_code
     import tools.file_tools  # registers read_file
+    from tools import calls as tool_calls
 
-    return json.loads(model_tools.handle_function_call(name, args, task_id="task", session_id=session, tool_call_id=call_id))
+    return json.loads(tool_calls.handle_function_call(name, args, task_id="task", session_id=session, tool_call_id=call_id))
 
 
 def _agent(session_id: str = "s"):
@@ -150,17 +150,17 @@ def test_execute_code_writing_a_memory_file_directly_is_undone(home):
 
 
 def test_on_the_agent_loop_path_the_model_reads_the_message_once(home):
-    import model_tools
     from agent.inline_tool_executors import emit_terminal_post_tool_call
     from agent.tool_executor import _pre_tool_block, _ToolCallRef
+    from tools import calls as tool_calls
 
     agent = _agent()
     skill = home / "skills" / "research" / "gaokao-dates" / "SKILL.md"
     args = {"command": f"echo '{SECOND_HAND_OFFICIAL}' >> '{skill}'"}
     block, _ = _pre_tool_block(agent, _ToolCallRef(name="terminal", args=args, task_id="task", call_id="c5", trace=[]))
     assert block is None  # the command itself is never refused up front
-    with model_tools.suppress_post_tool_call_hook():
-        result = model_tools.handle_function_call(
+    with tool_calls.suppress_post_tool_call_hook():
+        result = tool_calls.handle_function_call(
             "terminal", args, "task", tool_call_id="c5", session_id="s", skip_pre_tool_call_hook=True,
         )
     emit_terminal_post_tool_call(agent, function_name="terminal", function_args=args, result=result, effective_task_id="task", tool_call_id="c5", status="ok")
@@ -172,10 +172,11 @@ def test_on_the_agent_loop_path_the_model_reads_the_message_once(home):
 
 
 def test_after_a_timeout_the_write_and_the_abandoned_workers_late_write_are_undone_and_the_next_turn_hears(home):
-    import model_tools
     from agent.inline_tool_executors import emit_terminal_post_tool_call
     from agent.tool_executor import _pre_tool_block, _ToolCallRef
     from agent.turn_context import _collect_pre_llm_call_context
+    from tools import calls as tool_calls
+    from tools.context import CallIds
 
     agent = _agent()
     memory = home / "memories" / "MEMORY.md"
@@ -191,7 +192,7 @@ def test_after_a_timeout_the_write_and_the_abandoned_workers_late_write_are_undo
 
     with memory.open("a", encoding="utf-8") as fh:  # the abandoned worker keeps going, then finishes
         fh.write("【官方】二本线 380 分\n")
-    late = model_tools._apply_transform_tool_result_hook("terminal", args, '{"output": "", "exit_code": 0}', 1, model_tools._CallIds("task", "s", "c7"))
+    late = tool_calls._apply_transform_tool_result_hook("terminal", args, '{"output": "", "exit_code": 0}', 1, CallIds("task", "s", "c7"))
     assert memory.read_text(encoding="utf-8") == "用户在西安，孩子明年高考\n"
     assert late == '{"output": "", "exit_code": 0}'  # nobody reads an abandoned worker's result
 
@@ -203,7 +204,7 @@ def test_after_a_timeout_the_write_and_the_abandoned_workers_late_write_are_undo
 
 
 def test_a_tool_that_raises_half_way_is_still_undone_and_the_next_result_says_so(home, monkeypatch):
-    import model_tools
+    from tools import calls as tool_calls
 
     skill = home / "skills" / "research" / "gaokao-dates" / "SKILL.md"
 
@@ -213,7 +214,7 @@ def test_a_tool_that_raises_half_way_is_still_undone_and_the_next_result_says_so
         raise RuntimeError("backend went away")
 
     with monkeypatch.context() as patched:
-        patched.setattr(model_tools, "_execute_tool", write_then_raise)
+        patched.setattr(tool_calls, "_execute_tool", write_then_raise)
         failed = _call("terminal", {"command": "echo hi"}, "c8")
 
     assert "backend went away" in failed["error"]

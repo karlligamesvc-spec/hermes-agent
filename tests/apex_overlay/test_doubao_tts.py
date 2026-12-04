@@ -55,7 +55,8 @@ def test_network_failure_leaves_no_fake_audio_or_system_fallback(monkeypatch, tm
 
 
 def test_default_dispatch_and_missing_plugin_fail_closed(monkeypatch, tts_entry):
-    from tools import tts_tool, tts_tool_delivery
+    from tools import tts_tool
+    from speech.synthesis import delivery as tts_tool_delivery
     monkeypatch.setattr(tts_tool, '_load_tts_config', tts_tool._load_tts_config)
     monkeypatch.setattr(tts_tool, 'DEFAULT_PROVIDER', 'edge')
     monkeypatch.setattr(tts_tool, '_dispatch_to_plugin_provider', lambda *args: None)
@@ -189,7 +190,8 @@ server.shutdown()
 
 
 def test_registration_failure_still_blocks_edge_fallback(monkeypatch, tts_entry):
-    from tools import tts_tool, tts_tool_delivery
+    from tools import tts_tool
+    from speech.synthesis import delivery as tts_tool_delivery
     monkeypatch.setattr(tts_tool, '_load_tts_config', tts_tool._load_tts_config)
     monkeypatch.setattr(tts_tool, 'DEFAULT_PROVIDER', 'edge')
     monkeypatch.setattr(tts_tool, '_dispatch_to_plugin_provider', lambda *args: None)
@@ -205,7 +207,8 @@ def test_registration_failure_still_blocks_edge_fallback(monkeypatch, tts_entry)
 
 def test_model_reads_chinese_narration_text_only_while_doubao_is_active(monkeypatch, tts_entry):
     # hc-1007: upstream's description names Edge; the model must read the Doubao narration rule.
-    from tools import tts_tool, tts_tool_delivery
+    from tools import tts_tool
+    from speech.synthesis import delivery as tts_tool_delivery
     monkeypatch.setattr(tts_tool, '_load_tts_config', tts_tool._load_tts_config)
     monkeypatch.setattr(tts_tool, 'DEFAULT_PROVIDER', 'edge')
     monkeypatch.setattr(tts_tool, '_dispatch_to_plugin_provider', tts_tool._dispatch_to_plugin_provider)
@@ -269,7 +272,8 @@ def test_the_wrapped_engine_choice_is_still_where_upstream_calls_it():
 def test_an_engine_apex_does_not_ship_is_said_plainly(monkeypatch, tts_entry, provider, shown):
     """hc-1035 (2026-11-04/05): Edge chosen in Settings → 语音 read 「无可用 TTS provider」 with
     upstream's install commands. The choice stays as it is; nothing is routed to Doubao."""
-    from tools import tts_tool, tts_tool_delivery
+    from tools import tts_tool
+    from speech.synthesis import delivery as tts_tool_delivery
     monkeypatch.setattr(tts_tool, '_load_tts_config', tts_tool._load_tts_config)
     monkeypatch.setattr(tts_tool, 'DEFAULT_PROVIDER', 'edge')
     monkeypatch.setattr(tts_tool, '_dispatch_to_plugin_provider', tts_tool._dispatch_to_plugin_provider)

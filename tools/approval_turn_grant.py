@@ -22,7 +22,7 @@ from __future__ import annotations
 import logging
 import threading
 
-from tools import approval_context
+from approval import context as approval_context
 
 CHOICE = "task"
 _MAX_SESSIONS = 256
@@ -57,7 +57,7 @@ def answered(session_key: str, data: dict, choice: str | None) -> None:
     no card of this task is left waiting."""
     if choice != CHOICE or not data.get("allow_task") or not record(session_key):
         return
-    from tools import approval
+    from approval import gate as approval
     with approval._lock:
         waiting = [entry.data.get("request_id") for entry in approval._gateway_queues.get(session_key, [])
                    if entry.data.get("allow_task")]

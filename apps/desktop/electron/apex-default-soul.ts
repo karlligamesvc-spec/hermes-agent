@@ -29,7 +29,7 @@ export const UPSTREAM_SEEDED_SOULS: Readonly<Record<string, string>> = {
 
 const APEX_SOUL_FILE = `${APEX_DESKTOP_DEFAULT_SOUL}\n`
 const LEGACY_PROTOCOL_HEADING = '## Messaging other agents'
-// tools/bot_mode_probe.py strip_legacy_protocol: the plugin-era Bot Mode section, through the next H2 or EOF.
+// bots/roster_probe.py strip_legacy_protocol: the plugin-era Bot Mode section, through the next H2 or EOF.
 const LEGACY_PROTOCOL_SECTION = /\n*## Messaging other agents[ \t]*\n[\s\S]*?(?=\n## |$)/
 
 /** hermes_cli/default_soul.py _normalize_soul, minus the Bot Mode section the engine drops on read. */

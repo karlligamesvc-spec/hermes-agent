@@ -230,7 +230,7 @@ function buildDesktopBackendEnv({
   const bundledBash = runtimeRoot && pathModule.join(runtimeRoot, '.runtime', 'git', 'bin', 'bash.exe')
 
   if (platform === 'win32' && !currentEnv?.HERMES_GIT_BASH_PATH && bundledBash && fs.existsSync(bundledBash)) {
-    // tools/environments/local.py consumes this override before system Git candidates.
+    // terminal_backends/local.py consumes this override before system Git candidates.
     env.HERMES_GIT_BASH_PATH = bundledBash
   }
 

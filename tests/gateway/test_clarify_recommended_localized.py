@@ -17,7 +17,7 @@ import pytest
 
 from agent import i18n
 from gateway.platforms.base import BasePlatformAdapter, SendResult
-from tools import clarify_gateway as cm
+from approval import clarify_gateway as cm
 from tools.clarify_tool import clarify_tool
 
 SESSION = "sk-clarify-zh"

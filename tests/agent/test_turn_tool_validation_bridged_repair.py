@@ -7,6 +7,11 @@ matched visible names only, and its fuzzy step (difflib, cutoff 0.7) sent such a
 the nearest visible tool: APEX Desktop's ``apex_memory`` (the account memory ledger) ran
 the built-in ``memory`` tool and wrote the local MEMORY.md, without an error.
 
+v0.23.6 dropped that step upstream: only spellings of the same name are repaired, and a near
+miss gets a "Did you mean" hint at most, never toward a tool the session withholds. What the
+fork adds on top is the bridge: a direct call to a tool behind it, or a spelling of that name,
+reaches that tool through ``tool_call`` (hc-1318).
+
 ``COLLISIONS`` is every pair a census found on fork main e2c2c4d4: built-in tools plus
 every bundled plugin (Desktop) and every apex-nodes runtime plugin (cloud), the default
 defer list, and the largest visible set (every non-deferrable tool plus the bridge).
@@ -20,11 +25,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import model_tools  # registers the built-in tools
+import tools.schemas  # registers the built-in tools
 from agent.agent_runtime_helpers import repair_tool_call
 from agent.turn_tool_validation import _repair_or_bridge, validate_tool_calls
 from tools.registry import registry
-from tools.tool_search import _DEFAULT_DEFERRED_TOOLS, BRIDGE_TOOL_NAMES, TOOL_CALL_NAME, is_deferrable_tool_name
+from tools.deferral import _DEFAULT_DEFERRED_TOOLS, BRIDGE_TOOL_NAMES, TOOL_CALL_NAME, is_deferrable_tool_name
 
 # (tool reached only through the bridge, where it comes from, visible tool the old repair picked)
 COLLISIONS = [
@@ -96,11 +101,11 @@ def registered():
 
 
 @pytest.mark.parametrize("name,owner,target", COLLISIONS, ids=NAMES)
-def test_the_collision_is_real_for_the_runtimes_own_repair(name, owner, target):
-    """The old path: the runtime's repair over the visible names picks a different tool."""
+def test_the_runtimes_own_repair_no_longer_picks_the_visible_neighbour(name, owner, target):
+    """Up to v0.23.5 the runtime's repair over the visible names picked ``target`` (difflib, cutoff 0.7)."""
     visible = _visible()
     assert target in visible and name not in visible
-    assert repair_tool_call(SimpleNamespace(valid_tool_names=visible), name) == target
+    assert repair_tool_call(SimpleNamespace(valid_tool_names=visible), name) is None
 
 
 @pytest.mark.parametrize("name,owner,target", COLLISIONS, ids=NAMES)
@@ -126,7 +131,6 @@ def test_a_registered_tool_outside_this_sessions_scope_gets_no_repair(scope, reg
     [
         ("ApexMemory", "apex_memory"),  # CamelCase: its snake form is the bridged name
         ("apex-memory", "apex_memory"),  # separator variant
-        ("apexmemory", "apex_memory"),  # memory 0.75, apex_memory 0.95
         ("Social_Search", "social_search"),
     ],
 )
@@ -135,6 +139,22 @@ def test_a_variant_of_a_bridged_name_reaches_that_tool(scope, called, expected):
     tc = _call(called, "{}")
     assert _repair_or_bridge(_stub_agent(_visible()), tc, None) == TOOL_CALL_NAME
     assert json.loads(tc.function.arguments)["calls"][0]["name"] == expected
+
+
+def test_a_near_miss_of_a_bridged_name_is_neither_run_nor_pointed_at_the_visible_neighbour(scope, registered):
+    """``apexmemory`` is no spelling of ``apex_memory`` to the v0.23.6 repair, so nothing runs; the hint takes the
+    closest of the available and the registered tools and names it only if available: ``apex_memory`` (0.95) beats
+    ``memory`` (0.75), so the model is pointed at neither."""
+    from agent.conversation_loop import _invalid_tool_name_error_content
+
+    scope("apex_memory")
+    registered("apex_memory")
+    visible = _visible()
+    tc = _call("apexmemory", "{}")
+    assert _repair_or_bridge(_stub_agent(visible), tc, None) is None
+    assert tc.function.arguments == "{}"
+    refusal = _invalid_tool_name_error_content("apexmemory", visible)
+    assert refusal.startswith("Tool 'apexmemory' does not exist.") and "Did you mean" not in refusal
 
 
 @pytest.mark.parametrize(
@@ -318,5 +338,7 @@ def test_with_the_ledger_off_a_direct_call_is_refused_not_turned_into_memory(des
 
     assert executed == [] and ledger.calls == []
     tool_result = next(m for m in result["messages"] if m["role"] == "tool")
-    assert tool_result["content"].startswith("Tool 'apex_memory' does not exist.")
+    # v0.23.6 tells a withheld tool apart from an unknown name, with no hint toward a sibling.
+    assert tool_result["content"].startswith("Tool 'apex_memory' does not exist in this session.")
+    assert "Did you mean" not in tool_result["content"]
     assert result["final_response"] == "done"

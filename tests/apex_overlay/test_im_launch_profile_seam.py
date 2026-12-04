@@ -19,6 +19,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -82,7 +83,7 @@ def installed(upstream_only, monkeypatch):
 
 def _platforms(cfg) -> dict:
     out = {}
-    feishu, weixin = cfg.platforms.get(Platform.FEISHU), cfg.platforms.get(Platform.WEIXIN)
+    feishu, weixin = cfg.platforms.get(Platform("feishu")), cfg.platforms.get(Platform("weixin"))
     out["feishu"] = None if feishu is None else bool(feishu.enabled and (feishu.extra or {}).get("app_id"))
     out["weixin"] = None if weixin is None else bool(weixin.enabled)
     return out
@@ -170,7 +171,7 @@ def test_the_profiles_own_value_wins_and_its_gates_come_along(homes, installed):
     set_multiplex_active(True)
     scope = build_profile_secret_scope(root)
 
-    assert cfg.platforms[Platform.FEISHU].extra["app_id"] == "cli_own"
+    assert cfg.platforms[Platform("feishu")].extra["app_id"] == "cli_own"
     assert scope["FEISHU_APP_ID"] == "cli_own"
     gates = ("FEISHU_ALLOWED_USERS", "FEISHU_HOME_CHANNEL", "WEIXIN_ALLOWED_USERS", "WEIXIN_DM_POLICY", "WEIXIN_HOME_CHANNEL")
     assert {name: scope.get(name) for name in gates} == {name: IM[name] for name in gates}
@@ -224,12 +225,35 @@ def test_one_profile_is_left_alone(tmp_path, monkeypatch, installed):
     assert _im_names(build_profile_secret_scope(root)) == set()
 
 
-def test_reload_env_cannot_take_them_away(homes, installed):
+def _note_bundled_im_plugins_loaded(monkeypatch) -> None:
+    """What boot's plugin loading records: since v0.23.6 core no longer lists the Feishu and WeChat env names;
+    the bundled plugins' manifests declare them (hc-1318), and reload_env treats what loaded plugins declare as
+    its own."""
+    import hermes_yaml as yaml
+    from hermes_cli import config_env_routing
+
+    monkeypatch.setattr(config_env_routing, "_LOADED_PLUGIN_ENV", {})
+    bundled = Path(__file__).resolve().parents[2] / "plugins" / "platforms"
+    for slug in ("feishu", "weixin"):
+        manifest = yaml.safe_load((bundled / slug / "plugin.yaml").read_text(encoding="utf-8"))
+        config_env_routing.note_loaded_plugin_env(SimpleNamespace(
+            requires_env=manifest.get("requires_env") or [], optional_env=manifest.get("optional_env") or []))
+
+
+def test_reload_env_cannot_take_them_away(homes, installed, monkeypatch):
+    """Up to v0.23.5 the reload RPC dropped every listed name the root's .env lacked, and only the launch values
+    this seam froze kept both apps; since v0.23.6 reload_env keeps a value the process was launched with (as
+    Desktop launches the gateway), even for a name it knows."""
     from gateway.run import load_gateway_config_for_runner
     from hermes_cli.config import reload_env
+    from hermes_cli.config_env_routing import loaded_plugin_env
+    from hermes_cli.env_loader import launch_supplied
 
-    reload_env()  # the real RPC body: drops declared names the root's .env lacks from os.environ
-    assert "FEISHU_APP_ID" not in os.environ and "WEIXIN_TOKEN" not in os.environ
+    _note_bundled_im_plugins_loaded(monkeypatch)
+    assert {"FEISHU_APP_ID", "WEIXIN_TOKEN"} <= loaded_plugin_env()  # names reload_env drops when .env owns them
+    reload_env()  # the real RPC body
+    for name in ("FEISHU_APP_ID", "WEIXIN_TOKEN"):
+        assert os.environ.get(name) == IM[name] and launch_supplied(name), name
 
     assert _platforms(load_gateway_config_for_runner()) == {"feishu": True, "weixin": True}
 

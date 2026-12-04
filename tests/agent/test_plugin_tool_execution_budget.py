@@ -125,7 +125,7 @@ def test_sequential_executor_arms_the_registered_budget(
         return "probe result"
 
     messages: list[dict] = []
-    with patch("model_tools.handle_function_call", side_effect=_dispatch):
+    with patch("tools.calls.handle_function_call", side_effect=_dispatch):
         execute_tool_calls_sequential(agent, SimpleNamespace(tool_calls=[shape(tool_name)]), messages, "task")
 
     assert dispatched == [tool_name]
