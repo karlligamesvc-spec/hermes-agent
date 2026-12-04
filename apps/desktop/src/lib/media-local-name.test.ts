@@ -79,7 +79,12 @@ describe('the name, label and save name keep the whole name, on Windows too', ()
     ['D:\\素材\\为什么?.mp4', '为什么?.mp4', 'Video: 为什么?.mp4', '为什么.mp4'],
     ['C:/Users/xiaoman/Music/配音 #1.m4a', '配音 #1.m4a', 'Audio: 配音 #1.m4a', '配音 #1.m4a'],
     ['C:\\Users\\xiaoman\\Pictures\\cover.png', 'cover.png', 'Image: cover.png', 'cover.png'],
-    [`${IMAGES}/一只橘猫 #萌宠_1a2b3c4d.png`, '一只橘猫 #萌宠_1a2b3c4d.png', 'Image: 一只橘猫 #萌宠_1a2b3c4d.png', '一只橘猫 #萌宠.png']
+    [
+      `${IMAGES}/一只橘猫 #萌宠_1a2b3c4d.png`,
+      '一只橘猫 #萌宠_1a2b3c4d.png',
+      'Image: 一只橘猫 #萌宠_1a2b3c4d.png',
+      '一只橘猫 #萌宠.png'
+    ]
   ])('%s', (path, name, label, saveName) => {
     expect(mediaName(path)).toBe(name)
     expect(mediaDisplayLabel(path)).toBe(label)

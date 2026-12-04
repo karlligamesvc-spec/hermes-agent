@@ -42,16 +42,13 @@ describe("the chat's open link for a picture it cannot show", () => {
     `${IMAGES}/折扣%25_1a2b3c4d.png`,
     `${IMAGES}/一只橘猫 #萌宠_1a2b3c4d.png`,
     `${IMAGES}/为什么要做?_1a2b3c4d.png`
-  ])(
-    '%s opens that file',
-    async file => {
-      const name = file.split('/').pop()!
+  ])('%s opens that file', async file => {
+    const name = file.split('/').pop()!
 
-      render(<MarkdownTextContent isRunning={false} text={`[${name}](${mediaMarkdownHref(file)})`} />)
-      fireEvent.click(await screen.findByRole('link', { name: `Open ${name}` }))
+    render(<MarkdownTextContent isRunning={false} text={`[${name}](${mediaMarkdownHref(file)})`} />)
+    fireEvent.click(await screen.findByRole('link', { name: `Open ${name}` }))
 
-      expect(openExternal).toHaveBeenCalledTimes(1)
-      expect(fileURLToPath(new URL(openExternal.mock.calls[0]![0] as string))).toBe(file)
-    }
-  )
+    expect(openExternal).toHaveBeenCalledTimes(1)
+    expect(fileURLToPath(new URL(openExternal.mock.calls[0]![0] as string))).toBe(file)
+  })
 })
