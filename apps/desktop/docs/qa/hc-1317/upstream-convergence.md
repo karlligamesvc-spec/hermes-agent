@@ -159,13 +159,24 @@
 
 产品面（另开票，不在本 PR）：多助手用户在 Desktop 新建助手时，宿主网关同样每次解析整个目录；机器忙或较慢时 `rescan-profiles` 先回 `pending`，调用方（`host_attach.request_serve_profile`）当作“还没接管”稍后重试，不报错，但新助手要晚一拍才可用。
 
-## 合入 main 后的 PR CI（71408dd274）
+## 合入 main 后的 PR CI（71408dd274、ef0091395f）
 
-合并前把 fork main 9aadbaad6f（#651 hc-1315，只动 `apexnodes-video-tools` 和插件契约测试）合进来，主 CI run 47304650281 的 slice 4/8 两次尝试都只红一条：
+合并前把 fork main 9aadbaad6f（#651 hc-1315，只动 `apexnodes-video-tools` 和插件契约测试）合进来，主 CI run 47304650281 的 slice 4/8 两次尝试都只红一条（下表第一行）。修掉它推上 ef0091395f 后，run 47316817323 的 macOS lane 两次尝试又都红一条（第二行）：
 
 | 测试 | 原因 | 处理 |
 |---|---|---|
 | `test_telegram_rich_messages.py::test_rich_payload_is_linear_in_unclosed_backtick_runs` | 墙钟上限写死 1.0 s，两次实测 1.197 / 1.194 s。被计时的代码与上游 v0.23.5 逐字节相同：测试文件、`rich_markdown.py`、`agent/markdown_tables.py`、`adapter.py` 同 blob，overlay 与合并解决都不在这条路径上。同一机器同一 venv 计时：v0.23.5 0.23–0.26 s，本分支 0.23–0.26 s；pytest 的 call 时间 0.22–0.28 s。合 main 前这份文件在 slice 7（整份 5.9 s 全过），main 新增的测试改变了按时长的切片，它被分到最重的 slice 4（整份 16.6 s，约慢 2.8 倍）；重跑沿用同一切片，所以两次数字一样。v0.23.6 和上游 main（455e3b1c64）都没改这条测试和被测代码 | 进 `FORK_RUNNER_SKIPS`，写法同 approval_windows 那条：只在 fork 的 GitHub Actions 里跳过，本机和上游照跑。理由里写明后续：向上游报这个固定上限，但这是对外发帖，要 Kael 先点头 |
+| `test_gateway_snapshot_restore_live.py::test_snapshot_restore_rejoins_the_restored_authority[satellite-create-missing]`（只在 macOS lane） | 同一个 5 s 窗口（见第三轮 rescan 那条）：快照恢复后宿主网关重新接管新建的 profile，`rescan-profiles` 5 s 内没等到 reconcile 完成，回 `pending`。CI run 47316817323 的 macos-latest 两次尝试都红；这份文件在那里跑了 159–211 s，之前几个 head 是 48–70 s，同一份 run 的 Linux lane 全过，另两档参数也过。代码与计时都没变：测试文件 v0.23.5、v0.23.6、上游 main 都没改；本机关掉懒安装时 `recover_left_core_in` 一次 v0.23.5 0.82–0.92 s、本分支 0.83–0.92 s，都不联网；整条测试 8 次 × 2 棵树全过，call 时间 v0.23.5 11.3–16.9 s、本分支 13.9–16.4 s。v0.23.6 和上游 main 在这里的改动属于 IM left-core 重构，没有可单独摘的性能修复 | 只这一档进 `FORK_MACOS_RUNNER_SKIPS`，理由沿用 `_RESCAN_WINDOW_ON_RUNNER`：只在 fork 的 GitHub Actions 的 macOS 上跳过，Linux lane、本机、上游照跑。第三轮那句“三轮都过，没加”到这次为止成立 |
+
+第二行和第三轮的 rescan 两条卡在同一个 5 s 窗口上，所以补查了这 5 s 是什么：**是产品代码的软超时，不只是测试自己的轮询期限**。`gateway/run_bootstrap.py` 的 `_rescan_profiles_handler` 和 `gateway/run_profile_reconcile.py` 的 serve / unserve 处理器都是 `future.result(timeout=5.0)`，超时就回 `{"pending": True, ...}`，reconcile 在后台继续跑（上游注释：不带 token 的新建“毫秒级”完成）；兜底是每 30 s 一次的定期 rescan（`_PROFILE_RESCAN_INTERVAL_SECS`）。这两个 5.0 是上游代码，fork main 也一样；变的是 v0.23.5 让新上线 profile 先跑一遍 `recover_left_core_in`（解析 2,684 个目录条目），把这一步从 0.05 s 拉到本机约 0.85 s、满载 3.3 s。
+
+在慢的用户 Mac 上会怎样（按代码推的，没在打包的 Desktop 上实测）：
+
+- CLI 快照恢复（`hermes_cli/cli_snapshot.py`）打印 “Profile '…' is not served again yet: host operation is still pending … within 30s”。不报错、不丢数据，只是晚。
+- Desktop 新建助手：`hermes_cli/profiles.create_profile` 最后经 `notify_multiplexer_profiles_changed` 同步等这次 rescan，所以新建本身先多等这一步（最多 5 s）；超过 5 s 时拿到的名单里还没有它，新助手要等后台 reconcile 跑完、最迟下一次 30 s rescan 才可用，也就是“晚一拍”。同样不报错。
+- `gateway/host_attach.decide`（多路网关已占着这台机器时，再为某个 profile 起一个 `gateway run`）：回 `pending` 时名单里没有这个 profile，走到不带 transient 的 REFUSE。Desktop 只起一个网关（`gateway run --replace`），不走这条；列在这里是因为窗口变紧后它也更容易碰到。
+
+要不要在 Desktop 0.18.5 发版前处理，见 PR 正文“后续”。
 
 ## 待 Kael 决定
 
@@ -201,6 +212,8 @@
 | 去掉三条 `FORK_RUNNER_SKIPS`（rescan 两条、线性时间两档） | CI run 47208030626 slice 4/5/8 的对应失败；本机把 `GITHUB_ACTIONS=true` 去掉则 4 档照跑并通过 |
 | 去掉 rich payload 那条 `FORK_RUNNER_SKIPS` | CI run 47304650281 slice 4 两次尝试都红（1.197 / 1.194 s）；本机按仓库 addopts 跑：不设 `GITHUB_ACTIONS` 或设为 `false` 都照跑并通过，只有 `GITHUB_ACTIONS=true` 才跳过 |
 | 把这条的测试名拼错（`…_runs` → `…_runz`，先断言替换恰好 1 处） | `test_fork_runner_skips_name_real_tests_and_their_follow_up` 变红；改回后 `test_desktop_baseline_skips.py` 16 条全过 |
+| 去掉 macOS 的 `[satellite-create-missing]` 那条 `FORK_MACOS_RUNNER_SKIPS` | CI run 47316817323 的 macOS lane 两次尝试都红（rescan 回 `pending`）；本机按仓库 addopts 跑：不设 `GITHUB_ACTIONS` 照跑并通过（20.1 s），设成 `true` 才跳过；把平台换成 linux 时一条都不跳，另两档参数在任何组合下都不跳 |
+| 把这条的参数名拼错（`[satellite-create-missinx]`，先断言替换恰好 1 处） | `test_every_parametrized_entry_is_a_test_id_pytest_collects` 变红（报这条已不被收集）；改回后 16 条全过 |
 | 守卫的正则改回只认 `def` | `test_fork_runner_skips_name_real_tests_and_their_follow_up` 在 async 的 rescan 条目上变红 |
 
 没在本机验证的：Playwright e2e（`segment-summary.spec.ts`）；完整打包到 beforePack 就停下（要先暂存 bundled runtime，由 CI 的 desktop-macos 构建完成），留给 `desktop-release.yml` 候选构建；Windows 构建。

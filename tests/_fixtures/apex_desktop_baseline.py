@@ -175,6 +175,10 @@ _SLOW_BROWSE_ON_MACOS_RUNNER = (
 # running there. Same rules as FORK_RUNNER_SKIPS otherwise.
 FORK_MACOS_RUNNER_SKIPS: dict[str, str] = {
     "tests/hermes_cli/test_browse_schema_drift.py::test_slow_browse_reconcile_gives_up_inside_its_budget_and_boot_waits_it_out[ddl]": _SLOW_BROWSE_ON_MACOS_RUNNER,
+    # hc-1317: the same 5 s serve-profile window on the fork's macos-latest (run 47316817323, both attempts; the
+    # file took 159-211 s there against 48-70 s on earlier heads). The other two cases and every Linux run pass.
+    "tests/hermes_cli/test_gateway_snapshot_restore_live.py::"
+    "test_snapshot_restore_rejoins_the_restored_authority[satellite-create-missing]": _RESCAN_WINDOW_ON_RUNNER,
 }
 
 
