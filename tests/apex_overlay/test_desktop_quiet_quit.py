@@ -247,10 +247,17 @@ def _references(name: str) -> list[tuple[str, str]]:
 def test_only_the_home_channel_broadcast_reads_the_patched_check():
     """The seam answers "quiet" for every caller, so it must have exactly one: the home-channel pass
     of the shutdown notice, which imports it at call time (a module-level import would bind the
-    unpatched function). A new upstream caller turns this red instead of silently going quiet."""
-    # One import and one call, both inside the home-channel pass's function; none at module level.
+    unpatched function). A new upstream caller turns this red instead of silently going quiet.
+
+    hc-1317: v0.23.5 moved the check out of ``_notify_active_sessions_of_shutdown`` into the home-channel
+    half (``gateway/run_shutdown_home_notice.py``), whose skip reason that function asks once and hands only
+    to the home-channel broadcast."""
+    # One import and one call, both inside the home-channel skip decision; none at module level.
     assert _references("drain_notification_suppressed") == [
-        ("gateway/run_shutdown.py", "_notify_active_sessions_of_shutdown"),
+        ("gateway/run_shutdown_home_notice.py", "_home_shutdown_broadcast_skip_reason"),
+        ("gateway/run_shutdown_home_notice.py", "_home_shutdown_broadcast_skip_reason"),
+    ]
+    assert _references("_home_shutdown_broadcast_skip_reason") == [
         ("gateway/run_shutdown.py", "_notify_active_sessions_of_shutdown"),
     ]
 

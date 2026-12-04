@@ -12,10 +12,10 @@ The Desktop marks a boundary compression by starting its focus topic with :data:
 as ``SEGMENT_SUMMARY_MARKER`` in the composer middleware; a test reads both). With the single-thread switch on
 (``APEX_SINGLE_THREAD_ACTIVE=1``, see ``single_thread_prompt``), such a compression gets two changes:
 
-* **Summarizer rules** (``ContextCompressor._build_summary_prompt``). The focus block is replaced by
-  :data:`BOUNDARY_RULES`: record what was delivered and what is still pending, not how it was done (no tool or
-  model names, shot counts, how it was cut, 「没加配音」); keep preferences the user stated, attributed to the
-  user. Upstream's own auto focus (the latest user turns, kept "in full detail") is dropped too, since that is
+* **Summarizer rules** (``ContextCompressor._build_summary_prompt``). The focus block, last in the request's
+  system instructions, is replaced by :data:`BOUNDARY_RULES` in the same place: record what was delivered and
+  what is still pending, not how it was done (no tool or model names, shot counts, how it was cut, 「没加配音」);
+  keep preferences the user stated, attributed to the user. Upstream's own auto focus (the latest user turns, kept "in full detail") is dropped too, since that is
   exactly the old task's approach.
 * **Header** (``ContextCompressor._assemble_compressed``). The summary body opens with :data:`HEADER`, one
   plain-Chinese line in the spirit of hc-1185's ledger header: what follows records what was done before, not
@@ -126,15 +126,31 @@ def _mark_boundary(original: Callable[..., Any]) -> Callable[..., Any]:
     return compress
 
 
-def _boundary_rules(original: Callable[..., str]) -> Callable[..., str]:
+def with_rules(prompt: Any) -> Optional[list]:
+    """The summarizer request with :data:`BOUNDARY_RULES` last in its instructions; ``None`` when it has no
+    instruction slot to put them in. Upstream sends ``[system, user]`` (instructions, then the turns) and ends
+    the system slot with its focus block so that block takes precedence; the rules replace it, so they end that
+    slot too, never the user slot the turns travel in (hc-1317: one string before upstream v0.23.5)."""
+    first = prompt[0] if isinstance(prompt, list) and prompt else None
+    if not (isinstance(first, dict) and first.get("role") == "system" and isinstance(first.get("content"), str)):
+        return None
+    return [{**first, "content": first["content"] + BOUNDARY_RULES}, *prompt[1:]]
+
+
+def _boundary_rules(original: Callable[..., Any]) -> Callable[..., Any]:
     signature = inspect.signature(original)
 
     @functools.wraps(original)
-    def _build_summary_prompt(*args: Any, **kwargs: Any) -> str:
+    def _build_summary_prompt(*args: Any, **kwargs: Any) -> Any:
         bound = _replaced(signature, args, kwargs, focus_topic=None) if _BOUNDARY.get() else None
         if bound is None:
             return original(*args, **kwargs)
-        return original(*bound.args, **bound.kwargs) + BOUNDARY_RULES
+        prompt = with_rules(original(*bound.args, **bound.kwargs))
+        if prompt is None:
+            logger.error("apex-overlay: the summary prompt has no system instructions to add the segment rules "
+                         "to; this boundary is summarized with upstream's prompt")
+            return original(*args, **kwargs)
+        return prompt
 
     setattr(_build_summary_prompt, _MARK, True)
     return _build_summary_prompt

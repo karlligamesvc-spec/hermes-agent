@@ -313,8 +313,11 @@ export function stageNodePtyInto(srcRoot, destRoot, { platform = process.platfor
       `[stage-native-deps] no native binary for ${platform}-${arch}; ` +
         `running electron-rebuild (target arch: ${arch})...`
     )
+    // hc-1317: @electron/rebuild's own CLI file, resolved from apps/desktop. pnpm links it only
+    // there, and its node_modules/.bin entries are shell scripts node cannot run.
+    const rebuildPackage = require.resolve('@electron/rebuild/package.json', { paths: [projectRoot] })
     const rebuildArgs = [
-      '../../node_modules/.bin/electron-rebuild',
+      join(dirname(rebuildPackage), require(rebuildPackage).bin['electron-rebuild']),
       '-f',
       '-w',
       'node-pty',

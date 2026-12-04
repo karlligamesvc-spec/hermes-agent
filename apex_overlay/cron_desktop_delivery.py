@@ -1,6 +1,6 @@
 """hc-1186 a scheduled job made in a Desktop chat posts its result back into that chat.
 
-Upstream records a delivery origin only for IM chats (``tools/cronjob_job_args.py`` ``_origin_from_env``), so a
+Upstream records a delivery origin only for IM chats (``cron/job_args.py`` ``_origin_from_env``), so a
 job made in a Desktop chat delivers to an IM home channel when Feishu or WeChat is bound and nowhere otherwise.
 This seam adds the Desktop chat as a second destination, next to whatever upstream delivers:
 
@@ -57,7 +57,7 @@ BROADCAST_KEY = "apex_cron_result"
 PENDING_DIR = ("cron", "apex_desktop_results")
 
 _TOOL_MODULE = "tools.cronjob_tools"
-_ARGS_MODULE = "tools.cronjob_job_args"
+_ARGS_MODULE = "cron.job_args"
 _SCHEDULER_MODULE = "cron.scheduler"
 _MARK = "_apex_cron_desktop_delivery"
 _DRAIN_INTERVAL_SECONDS = 2.0
@@ -206,26 +206,32 @@ def _home() -> Path:
 
 
 def _open_db(home: Path):
-    from hermes_state import SessionDB
+    """A storage interface handle on the profile's ``state.db`` (``hermes_state.SessionDB`` is a shim since v0.23.5)."""
+    from persistence_assembly import open_persistence, profile_scope
 
-    return SessionDB(db_path=home / "state.db")
+    return open_persistence(profile_scope(home=home))
 
 
 def _target_session(db, session_id: str) -> str:
     """The conversation to post into: the stamped chat's live tip, else this assistant's newest Desktop chat."""
-    target = db.resolve_resume_session_id(session_id) or session_id
-    if db.get_session(target) is not None:
+    from persistence.conversation.sessions import SessionWindow
+
+    target = db.lineage.resolve_resume_target(session_id) or session_id
+    if db.sessions.get(target) is not None:
         return target
-    newest = db.search_sessions(source="desktop", limit=1)
-    return str(newest[0]["id"]) if newest else ""
+    newest = db.sessions.search_sessions(sources=("desktop",), window=SessionWindow(limit=1))
+    return str(newest[0].session.session_id) if newest else ""
 
 
 def _run_session_id(db, job_id: str) -> str:
     """The newest ``cron_<job>_<time>`` session of this job (its run), at its compression tip."""
+    from persistence.conversation.sessions import SessionWindow
+
     prefix = f"cron_{job_id}_"
-    for row in db.search_sessions(source="cron", limit=50):
-        if str(row.get("id") or "").startswith(prefix):
-            return db.get_compression_tip(row["id"]) or row["id"]
+    for entry in db.sessions.search_sessions(sources=("cron",), window=SessionWindow(limit=50)):
+        run_id = str(entry.session.session_id or "")
+        if run_id.startswith(prefix):
+            return db.lineage.tip(run_id) or run_id
     return ""
 
 
@@ -286,14 +292,9 @@ def _wrap_deliver(deliver):
 
 def _already_posted(db, session_id: str, delivery_id: str, status: str) -> bool:
     """A row for this delivery already sits in the conversation (a retry after a crash must not add a second)."""
-    for message in db.get_messages(session_id):
-        meta = message.get("display_metadata")
-        if isinstance(meta, str):
-            try:
-                meta = json.loads(meta)
-            except ValueError:
-                continue
-        if (message.get("display_kind") == DISPLAY_KIND and isinstance(meta, dict)
+    for message in db.messages.read_transcript(session_id):
+        meta = message.display_metadata
+        if (message.display_kind == DISPLAY_KIND and isinstance(meta, dict)
                 and meta.get("delivery_id") == delivery_id and meta.get("status") == status):
             return True
     return False
@@ -329,12 +330,15 @@ def _append_to_live(server: ModuleType, session: dict, text: str, meta: dict[str
         db = getattr(agent, "_session_db", None) if agent is not None else None
         if db is None:
             server._ensure_session_db_row(session)
-        with (contextlib.nullcontext(db) if db is not None else server._session_db(session)) as db:
-            if db is None:
+        from persistence.conversation.messages import NewMessage
+
+        with (contextlib.nullcontext(db) if db is not None else server._session_db(session)) as db, \
+                server._persistence_for(db) as persistence:
+            if persistence is None:
                 raise RuntimeError("the open chat has no session store")
-            row_id = db.append_message(session_id=server._submit_row_target_key(session), role="user",
-                                       content=text, display_kind=DISPLAY_KIND, display_metadata=meta,
-                                       message_uid=stamp_message_uid(entry))
+            row_id = persistence.messages.append(server._submit_row_target_key(session), NewMessage(
+                role="user", content=text, display_kind=DISPLAY_KIND, display_metadata=meta,
+                message_uid=stamp_message_uid(entry)))
         entry["_row_id"], entry[_DB_PERSISTED_MARKER] = row_id, True
         with session["history_lock"]:
             session["history"].append(entry)
@@ -415,8 +419,10 @@ def _post(path: Path) -> bool:
                 return False
             how = _POSTED_LIVE
         else:
-            db.append_message(session_id=target, role="user", content=text, display_kind=DISPLAY_KIND,
-                              display_metadata=meta)
+            from persistence.conversation.messages import NewMessage
+
+            db.messages.append(target, NewMessage(role="user", content=text, display_kind=DISPLAY_KIND,
+                                                  display_metadata=meta))
             how = _POSTED_STORED
     finally:
         db.close()
@@ -510,7 +516,7 @@ def _install_tool(module: ModuleType) -> bool:
 def _install_args(module: ModuleType) -> bool:
     notice = getattr(module, "_local_delivery_notice", None)
     if notice is None:
-        logger.error("apex-overlay: tools.cronjob_job_args has no _local_delivery_notice to patch")
+        logger.error("apex-overlay: %s has no _local_delivery_notice to patch", _ARGS_MODULE)
         return False
     if not getattr(notice, _MARK, False):
         module._local_delivery_notice = _wrap_notice(notice)

@@ -49,14 +49,13 @@
  * (e.g. electron-updater/node_modules/fs-extra) is preserved so Node's resolver
  * finds the right version at runtime.
  *
- * Runs as part of `npm run build`. Idempotent -- always re-stages.
+ * Runs as part of `pnpm run build`. Idempotent -- always re-stages.
  */
 
 const fs = require('node:fs')
 const path = require('node:path')
 
 const APP_ROOT = path.resolve(__dirname, '..')
-const REPO_ROOT = path.resolve(APP_ROOT, '..', '..')
 const STAGE_ROOT = path.join(APP_ROOT, 'build', 'updater-deps')
 // The node_modules tree is nested under an intermediate `vendor/` dir on
 // purpose. electron-builder's extraResources copier (app-builder-lib
@@ -118,12 +117,22 @@ function resolvePkgDir(name, fromDir) {
 function collectClosure() {
   const dirs = new Map()
   const visit = (name, fromDir) => {
-    if (dirs.has(name)) return
     const dir = resolvePkgDir(name, fromDir)
+    if (dirs.has(name)) {
+      // hc-1317: the staged tree is flat under pnpm (stagedDestFor), so it holds one copy per
+      // name. A second version would be staged over the first, or skipped and never required.
+      if (dir && fs.realpathSync(dir) !== fs.realpathSync(dirs.get(name))) {
+        throw new Error(
+          `stage-updater-deps: two versions of "${name}" in the ${ROOT_PACKAGE} closure ` +
+            `(${dirs.get(name)} and ${dir}); the staged tree holds one copy per package`
+        )
+      }
+      return
+    }
     if (!dir) {
       throw new Error(
         `stage-updater-deps: cannot resolve "${name}" from ${fromDir}. ` +
-          `Run \`npm install\` at the workspace root first.`
+          `Run \`pnpm install --frozen-lockfile\` at the repository root first.`
       )
     }
     dirs.set(name, dir)
@@ -137,7 +146,9 @@ function collectClosure() {
       visit(dep, dir)
     }
   }
-  visit(ROOT_PACKAGE, REPO_ROOT)
+  // hc-1317: electron-updater is apps/desktop's own dependency. pnpm links it only into
+  // apps/desktop/node_modules (npm hoisted it to the root, which this also reached).
+  visit(ROOT_PACKAGE, APP_ROOT)
   return dirs
 }
 
@@ -180,12 +191,18 @@ function walkFiles(root) {
  * Preserving the FULL nested path (not just the last segment) means two
  * different versions of the same dep in the closure never collide.
  */
+// hc-1317: pnpm resolves every package into its virtual-store slot,
+// node_modules/.pnpm/<name>@<version>/node_modules/<name>, never nested in another package.
+// That prefix is dropped, so the package lands at <name>, where require() from
+// vendor/node_modules looks (collectClosure refuses a second version of a name).
+const PNPM_SLOT = /^\.pnpm[\\/][^\\/]+[\\/]node_modules[\\/]/
+
 function stagedDestFor(name, srcDir) {
   const marker = `${path.sep}node_modules${path.sep}`
   const idx = srcDir.indexOf(marker)
   // Relative path from the outermost node_modules boundary. Falls back to the
   // package name if the dep somehow lives outside a node_modules dir.
-  const rel = idx >= 0 ? srcDir.slice(idx + marker.length) : name
+  const rel = idx >= 0 ? srcDir.slice(idx + marker.length).replace(PNPM_SLOT, '') : name
   return path.join(STAGE_NODE_MODULES, rel)
 }
 
@@ -296,7 +313,7 @@ function main() {
 
 // Testable seam (stage-updater-deps.test.cjs unit-tests the entry resolution
 // that broke the 0.16.6 gate); running as a script stages as before.
-module.exports = { entryRelFor }
+module.exports = { entryRelFor, stagedDestFor, STAGE_NODE_MODULES }
 
 if (require.main === module) {
   main()

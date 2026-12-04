@@ -14,6 +14,8 @@ import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from tests._fixtures import apex_desktop_baseline as baseline
 
 REPO = Path(__file__).resolve().parents[2]
@@ -63,7 +65,8 @@ def test_fork_runner_skips_name_real_tests_and_their_follow_up():
     for nodeid, reason in (baseline.FORK_RUNNER_SKIPS | baseline.FORK_MACOS_RUNNER_SKIPS).items():
         module, _, test = nodeid.partition("::")
         name = re.sub(r"\[.*\]$", "", test.rsplit("::", 1)[-1])  # hc-1203: a parametrized id names its function
-        assert re.search(rf"^\s*def {re.escape(name)}\(", (REPO / module).read_text(encoding="utf-8"), re.MULTILINE), nodeid
+        source = (REPO / module).read_text(encoding="utf-8")
+        assert re.search(rf"^\s*(async )?def {re.escape(name)}\(", source, re.MULTILINE), nodeid  # hc-1317: async tests too
         assert "follow-up" in reason, f"{nodeid}: a fork-runner skip must name the follow-up that removes it"
 
 
@@ -134,3 +137,65 @@ def test_fork_ci_signal_reaches_pytest_through_the_hermetic_runner():
 def test_plugin_is_registered_for_every_pytest_run():
     addopts = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["pytest"]["ini_options"]["addopts"]
     assert "-p tests._fixtures.apex_desktop_baseline" in addopts
+
+
+# --- hc-1317: the Linux bundled-build skips follow the workflow's placeholder jobs ----------------
+
+
+def _bundled_release(tmp_path, names: dict[str, str]):
+    jobs = "".join(f"  {job}:\n    name: {name}\n    runs-on: ubuntu-24.04\n" for job, name in names.items())
+    workflow = tmp_path / "desktop-bundled-release.yml"
+    workflow.write_text(f"on: push\njobs:\n{jobs}", encoding="utf-8")
+    return workflow
+
+
+@pytest.mark.parametrize("names, disabled", [
+    ({"build-linux-x64": "bundled linux-x64 (disabled for now)",
+      "build-linux-arm64": "bundled linux-arm64 (disabled for now)"}, True),
+    ({"build-linux-x64": "bundled linux-x64 (disabled for now)",
+      "build-linux-arm64": "bundled ${{ matrix.target.name }}"}, False),
+    ({"build-linux-x64": "bundled ${{ matrix.target.name }}",
+      "build-linux-arm64": "bundled ${{ matrix.target.name }}"}, False),
+    ({"build-linux-x64": "bundled linux-x64 (disabled for now)"}, False),
+], ids=["both-placeholders", "arm64-re-enabled", "both-re-enabled", "arm64-job-gone"])
+def test_linux_bundle_skips_hold_only_while_both_placeholders_stand(tmp_path, names, disabled):
+    assert baseline.linux_bundles_disabled(_bundled_release(tmp_path, names)) is disabled
+
+
+def test_the_real_workflow_is_read_the_same_way():
+    """The predicate reads the job names the fork's desktop-bundled-release.yml actually has."""
+    text = (REPO / baseline.BUNDLED_RELEASE_WORKFLOW).read_text(encoding="utf-8")
+    placeholders = all(re.search(rf"^  {job}:\n    name: [^\n]*\(disabled for now\)$", text, re.MULTILINE)
+                       for job in baseline.LINUX_BUNDLE_JOBS)
+    assert baseline.linux_bundles_disabled() is placeholders
+
+
+def test_linux_bundle_skips_name_real_tests():
+    for entry in baseline.LINUX_BUNDLE_SKIPS:
+        module, _, test = entry.partition("::")
+        source = REPO / module
+        assert source.is_file(), f"{module} no longer exists; drop the entry"
+        if test:
+            assert re.search(rf"^def {re.escape(test)}\(", source.read_text(encoding="utf-8"), re.MULTILINE), entry
+
+
+@pytest.mark.parametrize("disabled", [True, False])
+def test_linux_bundle_skips_mark_only_their_tests(monkeypatch, disabled):
+    class Item:
+        def __init__(self, nodeid):
+            self.nodeid, self.markers = nodeid, []
+
+        def add_marker(self, marker):
+            self.markers.append(marker)
+
+    monkeypatch.setattr(baseline, "linux_bundles_disabled", lambda: disabled)
+    monkeypatch.delenv(baseline.FORK_CI_SIGNAL[0], raising=False)
+    linux = ["tests/ci/test_linux_desktop_builds.py::test_linux_builds_run_for_candidate_phase_only",
+             "tests/ci/test_linux_desktop_builds.py::test_linux_userland_can_load_electron[linux-x64]",
+             "tests/ci/test_commit_claim_trust_boundary.py::"
+             "test_untrusted_claims_route_only_to_read_only_native_legs_and_skip_linux[commit-claim]"]
+    others = ["tests/ci/test_commit_claim_trust_boundary.py::test_untrusted_claims_route_only_to_read_only_native_legs",
+              "tests/ci/test_linux_desktop_builds_extra.py::test_x"]
+    items = [Item(nodeid) for nodeid in linux + others]
+    baseline.pytest_collection_modifyitems(None, items)
+    assert [bool(item.markers) for item in items] == [disabled] * len(linux) + [False] * len(others)

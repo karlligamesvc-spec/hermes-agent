@@ -1,7 +1,7 @@
 """hc-1183 定时任务的结果去哪: a Desktop chat tells the user where a scheduled job's result goes.
 
 A cron job made in a Desktop chat has nowhere to deliver "back here". The engine records an origin only for an IM
-chat (``tools/cronjob_job_args.py`` ``_origin_from_env`` needs HERMES_SESSION_PLATFORM and HERMES_SESSION_CHAT_ID,
+chat (``cron/job_args.py`` ``_origin_from_env`` needs HERMES_SESSION_PLATFORM and HERMES_SESSION_CHAT_ID,
 which a Desktop session never sets), so at fire time ``deliver=origin`` falls back to an IM home channel: the
 Feishu or WeChat app bound through the IM 入口 (cron fires get those names too, hc-1169). With none bound the
 result is only saved on this computer (``cron/scheduler_delivery.py`` ``_unresolved_delivery_outcome``). The

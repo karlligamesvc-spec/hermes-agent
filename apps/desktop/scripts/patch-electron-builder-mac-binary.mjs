@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 
 if (process.platform !== 'darwin') {
@@ -6,8 +7,19 @@ if (process.platform !== 'darwin') {
 }
 
 const desktopRoot = path.resolve(import.meta.dirname, '..')
-const repoRoot = path.resolve(desktopRoot, '..', '..')
-const electronMacPath = path.join(repoRoot, 'node_modules', 'app-builder-lib', 'out', 'electron', 'electronMac.js')
+
+// hc-1317: the app-builder-lib electron-builder itself loads, resolved from apps/desktop. pnpm
+// links it only into electron-builder's virtual-store slot; npm hoisted it to the repository root.
+function electronMacFile() {
+  try {
+    const builder = createRequire(path.join(desktopRoot, 'package.json')).resolve('electron-builder/package.json')
+    const lib = createRequire(builder).resolve('app-builder-lib/package.json')
+    return path.join(path.dirname(lib), 'out', 'electron', 'electronMac.js')
+  } catch {
+    return path.join(desktopRoot, 'node_modules', 'app-builder-lib', 'out', 'electron', 'electronMac.js')
+  }
+}
+const electronMacPath = electronMacFile()
 
 const marker = 'hermes-macos-electron-binary-fallback'
 const needle = `    await Promise.all([
@@ -60,5 +72,7 @@ if (!source.includes(needle)) {
   process.exit(0)
 }
 
+// A fresh file, never a write through the installed one: pnpm may hardlink it to its shared store.
+fs.unlinkSync(electronMacPath)
 fs.writeFileSync(electronMacPath, source.replace(needle, replacement))
 console.log('[patch-electron-builder] applied macOS Electron binary fallback')

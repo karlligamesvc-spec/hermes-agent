@@ -13,9 +13,10 @@ There the terminal gate lets ``browser_exec`` through. ``terminal`` itself stays
 schema rewriters (the vision hint, the vault note) still read the session's real tool set. Anywhere else
 (Desktop, a plain engine) the gate is upstream's.
 
-Hooked in place from ``model_tools._rewrite_browser_exec``, the one function both callers of the gate go
-through: a fresh tool build (``model_tools._apply_dynamic_schemas``) and a tool carried over from a pinned
-tools[] (``tools.mcp_tool_agent._drop_gated_carried_tools``). No seam can patch it from ``apply()``:
+Hooked in place from ``model_tools._rewrite_browser_exec``, the one function every caller of the gate goes
+through: a fresh tool build (``model_tools._apply_dynamic_schemas``), a tool carried over from a pinned
+tools[] (``tools.mcp_tool_agent._drop_gated_carried_tools``) and, since v0.23.5, that carried tool's rebuild
+against the final names when the restore dropped a pinned one (``_refresh_name_dependent_defs``). No seam can patch it from ``apply()``:
 ``model_tools`` is a top-level module whose own import runs plugin discovery (hc-989), and the composed
 ``browser_exec`` rewriter holds the function object it was built with, so rebinding the module attribute
 would not reach it. apex-nodes reads the hook from the image to report the tool as hosted

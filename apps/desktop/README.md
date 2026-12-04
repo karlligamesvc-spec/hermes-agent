@@ -59,28 +59,28 @@ The installer handles everything for you (Python 3.11+, a portable Git, ripgrep)
 Want to hack on the app itself? Install workspace deps from the repo root once, then run the dev server from this directory:
 
 ```bash
-npm install          # from repo root — links apps/desktop, web, apps/shared
+pnpm install --frozen-lockfile  # from repo root — links apps/desktop, web, apps/shared
 cd apps/desktop
-npm run dev          # Vite renderer + Electron, which boots the Python backend
+pnpm run dev          # Vite renderer + Electron, which boots the Python backend
 ```
 
 Point the app at a specific source checkout, or sandbox it away from your real config:
 
 ```bash
 # throwaway HERMES_HOME, separate Electron userData, distinct app name to avoid the single-instance lock
-../scripts/dev-sandbox.sh npm run dev
-HERMES_DESKTOP_HERMES_ROOT=/path/to/clone npm run dev
-HERMES_HOME=/tmp/throwaway npm run dev  # no-tmp: ok — throwaway dev home in a shell example
-npm run dev:fake-boot   # exercise the startup overlay with deterministic delays
+../scripts/dev-sandbox.sh pnpm run dev
+HERMES_DESKTOP_HERMES_ROOT=/path/to/clone pnpm run dev
+HERMES_HOME=/tmp/throwaway pnpm run dev  # no-tmp: ok — throwaway dev home in a shell example
+pnpm run dev:fake-boot   # exercise the startup overlay with deterministic delays
 ```
 
 ### Building installers
 
 ```bash
-npm run dist:mac     # DMG + zip
-npm run dist:win     # NSIS + MSI
-npm run dist:linux   # AppImage + deb + rpm
-npm run pack         # unpacked app under release/ (no installer)
+pnpm run dist:mac     # DMG + zip
+pnpm run dist:win     # NSIS + MSI
+pnpm run dist:linux   # AppImage + deb + rpm
+pnpm run pack         # unpacked app under release/ (no installer)
 ```
 
 Installers are built and uploaded to GitHub Releases manually. macOS/Windows signing & notarization happen automatically when the relevant credentials are present in the environment (`CSC_LINK` / `CSC_KEY_PASSWORD` / `APPLE_*` for macOS, `WIN_CSC_*` for Windows).
@@ -191,19 +191,19 @@ and retained background sockets continue receiving events from running jobs.
 Run before opening a PR (lint may surface pre-existing warnings but must exit cleanly):
 
 ```bash
-npm run fix
-npm run typecheck
-npm run lint
-npm run test               # both vitest projects: ui (jsdom) + electron (node)
-npm run test:release-gates # node:test suites for the packaging/release-gate scripts
+pnpm run fix
+pnpm run typecheck
+pnpm run lint
+pnpm run test               # both vitest projects: ui (jsdom) + electron (node)
+pnpm run test:release-gates # node:test suites for the packaging/release-gate scripts
 ```
 
-`npm run check` — what CI (js-tests.yml) runs for this workspace — covers
+`pnpm run check` — what CI (js-tests.yml) runs for this workspace — covers
 typecheck + both vitest projects + the release-gate suites + a full build
 (hc-594; the `ui` project and the release-gate suites had fallen out of every
 gate during the hc-589 vitest migration).
 
-Run `npm run test:desktop:all` for install, boot, update, packaging, or other
+Run `pnpm run test:desktop:all` for install, boot, update, packaging, or other
 release-path changes.
 
 ### Troubleshooting

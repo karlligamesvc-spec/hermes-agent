@@ -1,35 +1,28 @@
 """ApexNodes hc-911: the supply-chain scan judges an upstream-sync PR on its own lines only.
 
-Replays the workflow's real "Scan diff for critical patterns" step against fixture histories.
-The detector (scripts/ci/upstream_sync_baseline.py, tested on its own) is stubbed to answer the
-verified release, so this pins the step's filter: a flagged line the release brought in as
-published passes, while the same pattern written by the PR itself, or any flagged line in an
-ordinary PR, still fails the scan.
+Runs the real scanner (scripts/ci/scan_supply_chain.py patterns, the repo-guards step that
+replaced supply-chain-audit.yml in v0.23.5) against fixture histories. The detector
+(scripts/ci/upstream_sync_baseline.py, tested on its own) is stubbed beside a copy of the scanner
+to answer the verified release, so this pins the scanner's filter: a flagged line the release
+brought in as published passes, while the same pattern written by the PR itself, or any flagged
+line in an ordinary PR, still fails the scan.
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-import hermes_yaml as yaml
-
 ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW = ROOT / ".github/workflows/supply-chain-audit.yml"
+SCANNER = ROOT / "scripts/ci/scan_supply_chain.py"
 # Built in pieces so no line of THIS file matches the scan it tests (the scan runs on this PR too).
 _DECODE = "base64." + "b64decode"
 FLAGGED = f"exec({_DECODE}(payload))\n"
-
-
-def _step_text() -> str:
-    for job in yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"].values():
-        for step in job.get("steps") or []:
-            if step.get("name") == "Scan diff for critical patterns":
-                return step["run"]
-    raise LookupError("scan step")
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -49,19 +42,17 @@ def _commit(repo: Path, files: dict[str, str]) -> str:
 
 
 def _scan(tmp_path: Path, repo: Path, base: str, head: str, upstream: str | None) -> str:
-    detector = repo / "scripts/ci/upstream_sync_baseline.py"
-    detector.parent.mkdir(parents=True, exist_ok=True)
-    detector.write_text(f"print('commit={upstream}')\n" if upstream else "\n", encoding="utf-8")
-    findings = tmp_path / "findings.md"
-    text = (_step_text()
-            .replace("${{ github.event.pull_request.base.sha }}", base)
-            .replace("${{ github.event.pull_request.head.sha }}", head)
-            .replace("/tmp/findings.md", str(findings)))
-    script = tmp_path / "scan.sh"
-    script.write_text(text, encoding="utf-8")
+    tools = tmp_path / "tools"
+    tools.mkdir(exist_ok=True)
+    shutil.copy(SCANNER, tools / SCANNER.name)
+    (tools / "upstream_sync_baseline.py").write_text(
+        f"print('commit={upstream}')\n" if upstream else "\n", encoding="utf-8")
     output = tmp_path / "gh-output.txt"
     output.write_text("", encoding="utf-8")
-    proc = subprocess.run(["bash", str(script)], cwd=repo, env={**os.environ, "GITHUB_OUTPUT": str(output)},
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(_HERMES_PR_BASE_SHA=base, _HERMES_PR_HEAD_SHA=head, GITHUB_OUTPUT=str(output),
+               RUNNER_TEMP=str(tmp_path), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    proc = subprocess.run([sys.executable, str(tools / SCANNER.name), "patterns"], cwd=repo, env=env,
                           capture_output=True, text=True, timeout=120, check=False)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     return output.read_text(encoding="utf-8")

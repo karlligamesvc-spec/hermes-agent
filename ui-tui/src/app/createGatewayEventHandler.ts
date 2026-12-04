@@ -4,19 +4,20 @@ import { forceRedraw, onTerminalBackground, onTerminalForeground } from '@hermes
 import { stripAnsi } from '@hermes/shared/ansi'
 import { relativeLuminance } from '@hermes/shared/color'
 import type { MessageDeltaPayload, SubagentStatus, Usage } from '@hermes/shared/gateway-events'
+import type {
+  AnyGatewayEvent,
+  ConfigFullResponse,
+  DelegationStatusResponse,
+  GatewaySkin,
+  SessionInfo,
+  SessionMostRecentResponse
+} from '@hermes/shared/gateway-types'
 import type { UsageLimit } from '@hermes/shared/plan-usage'
 
 import { STARTUP_IMAGE, STARTUP_QUERY } from '../config/env.js'
 import { STREAM_BATCH_MS } from '../config/timing.js'
 import { buildSetupRequiredSections, setupRequiredTitle } from '../content/setup.js'
 import { usageFromTick } from '../domain/usage.js'
-import type {
-  AnyGatewayEvent,
-  ConfigFullResponse,
-  DelegationStatusResponse,
-  GatewaySkin,
-  SessionMostRecentResponse
-} from '../gatewayTypes.js'
 import { t } from '../i18n/runtime.js'
 import { billingDialogCopy, usageLimitDialog } from '../lib/billingDialog.js'
 import { type ImageAttachment, stageImagePath } from '../lib/imageAttachments.js'
@@ -28,7 +29,7 @@ import { isPaintableHex, setTerminalBackground, setTerminalForeground } from '..
 import { formatAbandonedClarify, formatToolCall } from '../lib/text.js'
 import { bootSeededPin, invalidateBootBackground, writeBootTheme } from '../lib/themeBoot.js'
 import { defaultThemeForCurrentBackground, fromSkin, skinIsLight, type Theme, themeToneHex } from '../theme.js'
-import type { Msg, SessionInfo, SubagentProgress } from '../types.js'
+import type { Msg, SubagentProgress } from '../types.js'
 
 import { applyConnectionRequest, applyConnectionUpdate } from './connectionOperationStore.js'
 import { applyDelegationStatus, getDelegationState } from './delegationStore.js'
@@ -111,6 +112,14 @@ export const mergeUsageStable = (prev: Usage, patch: Partial<Usage> | undefined)
 
   return usageChanged(prev, merged) ? merged : prev
 }
+
+// Events whose payload text is printed as one system line in the transcript.
+// review.summary: the self-improvement background review's persistent summary
+// of what it saved to memory/skills, so it never gets lost to a transient
+// status flash (Python-side already formats it as "💾 Self-improvement
+// review: …"). plugin.card: a plugin posted a card (ctx.post_card, no model
+// turn); the terminal shows its text.
+const SYSTEM_LINE_EVENTS: ReadonlySet<string> = new Set(['review.summary', 'plugin.card'])
 
 const statusFromBusy = () => (getUiState().busy ? 'running…' : 'ready')
 
@@ -564,10 +573,10 @@ function handleErrorEvent(
     return
   }
 
-  turnController.recordError()
-  flashPet('failed')
-
   const message = String(payload?.message || t('gatewayMsg.error.unknown'))
+
+  turnController.recordError(message)
+  flashPet('failed')
 
   turnController.pushActivity(message, 'error')
 
@@ -1201,6 +1210,16 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
       return
     }
 
+    if (SYSTEM_LINE_EVENTS.has(ev.type)) {
+      const text = String((ev.payload as { text?: unknown } | undefined)?.text ?? '').trim()
+
+      if (text) {
+        sys(text)
+      }
+
+      return
+    }
+
     switch (ev.type) {
       case 'connection.request':
         if (ev.payload) {
@@ -1672,20 +1691,6 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
         sys(`[btw${ev.payload.question ? ` "${ev.payload.question}"` : ''}] ${ev.payload.text}`)
 
         return
-      case 'review.summary': {
-        // Self-improvement background review emitted a persistent summary
-        // of what it saved to memory/skills. Surface it as a system line
-        // in the transcript so it never gets lost to a transient status
-        // flash. Python-side already formats it as "💾 Self-improvement
-        // review: …".
-        const text = String(ev.payload?.text ?? '').trim()
-
-        if (text) {
-          sys(text)
-        }
-
-        return
-      }
 
       case 'subagent.spawn_requested':
         // Child built but not yet running (waiting on ThreadPoolExecutor slot).

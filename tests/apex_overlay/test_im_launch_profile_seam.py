@@ -189,6 +189,21 @@ def test_an_empty_value_is_not_lent(homes, installed, monkeypatch):
     assert build_profile_secret_scope(root)["FEISHU_APP_ID"] == IM["FEISHU_APP_ID"]
 
 
+@pytest.mark.parametrize(("profile", "process_home"), [("ops", True), ("root", False)])
+def test_a_callers_own_profile_decision_is_believed(homes, installed, profile, process_home):
+    """hc-1317: since v0.23.5 a caller that decided by another rule whether a home is the process's own
+    (the plugin host's launcher, by the key it remembered for its own path) passes ``process_home``; the
+    IM goes with that decision, as upstream's own launch-profile grants do, not with where the path leads."""
+    from agent.secret_scope import build_profile_secret_scope, set_multiplex_active
+
+    home = dict(zip(("root", "ops"), homes))[profile]
+    set_multiplex_active(True)
+
+    lent = set(IM) if process_home else set()
+    assert _im_names(build_profile_secret_scope(home)) == set(IM) - lent  # where the path leads: the other answer
+    assert _im_names(build_profile_secret_scope(home, process_home=process_home)) == lent
+
+
 # ---------------------------------------------------------------------------
 # 5. One profile, reload.env
 # ---------------------------------------------------------------------------

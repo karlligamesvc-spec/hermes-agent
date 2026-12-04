@@ -9,7 +9,7 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
-import { startMockServer } from '../../../tests-js/scripts/mock-server'
+import { receivedSystemPrompts, startMockServer } from '../../../tests-js/scripts/mock-server'
 
 import {
   buildAppEnv,
@@ -29,7 +29,9 @@ const REPLY = 'hc1218-reply-ok'
 const THREAD_COMPOSER = '[data-slot="composer-rich-input"]:visible'
 const SUMMARIZER = 'You are a summarization agent creating a context checkpoint.'
 const HANDOFF_PREFIX = '[CONTEXT COMPACTION — REFERENCE ONLY]'
-// apex_overlay/segment_summary.py BOUNDARY_RULES (first and last line) and HEADER.
+// apex_overlay/segment_summary.py BOUNDARY_RULES (first and last line) and HEADER. Since upstream v0.23.5 the
+// summarizer asks with [system, user]: its instructions and the rules ride the system message, the turns the user
+// message (hc-1317), so both are read from the system prompts the mock recorded.
 const RULES_FIRST = 'SEGMENT BOUNDARY: this checkpoint closes one segment of a continuing conversation'
 
 const RULES_LAST =
@@ -124,6 +126,7 @@ test.describe('hc-1218 segment summary records results, not the approach', () =>
 
   test('/new asks the summarizer for results and pending, and the carried summary opens with the header', async () => {
     const mock = await startMockServer({ replyForPrompt: () => REPLY })
+    const firstSystemPrompt = receivedSystemPrompts.length
     const sandbox = createSandbox('hc1218')
     let running: Launched | undefined
 
@@ -142,18 +145,18 @@ test.describe('hc-1218 segment summary records results, not the approach', () =>
       await turn(running.page, 'hc1218 以后做视频都用女声配音')
       await turn(running.page, 'hc1218 封面明天再定')
 
-      const before = mock.receivedCompletions.length
+      const before = receivedSystemPrompts.length
 
       await send(running.page, '/new')
 
       await expect
-        .poll(() => mock.receivedCompletions.slice(before).filter(c => c.prompt.includes(SUMMARIZER)).length, {
+        .poll(() => receivedSystemPrompts.slice(before).filter(prompt => prompt.includes(SUMMARIZER)).length, {
           timeout: 120_000,
           message: '/new should ask the summary model for the segment summary'
         })
         .toBe(1)
 
-      const prompt = mock.receivedCompletions.slice(before).find(c => c.prompt.includes(SUMMARIZER))!.prompt
+      const prompt = receivedSystemPrompts.slice(before).find(system => system.includes(SUMMARIZER))!
 
       expect(prompt).toContain(RULES_FIRST)
       expect(prompt.trimEnd().endsWith(RULES_LAST)).toBe(true)
@@ -174,8 +177,9 @@ test.describe('hc-1218 segment summary records results, not the approach', () =>
       await running.page.waitForTimeout(1_500)
       await turn(running.page, 'hc1218 新的一段第一句')
 
-      const summaries = mock.receivedCompletions
-        .map((c, at) => ({ at, boundary: c.prompt.includes(RULES_FIRST), prompt: c.prompt }))
+      const summaries = receivedSystemPrompts
+        .slice(firstSystemPrompt)
+        .map((system, at) => ({ at, boundary: system.includes(RULES_FIRST), prompt: system }))
         .filter(c => c.prompt.includes(SUMMARIZER))
 
       console.log(

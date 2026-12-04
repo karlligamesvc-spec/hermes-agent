@@ -171,15 +171,22 @@ def test_the_calls_own_arguments_ride_in_the_bridge_entry(scope, arguments, expe
     assert json.loads(tc.function.arguments) == {"calls": [{"name": "apex_memory", "arguments": expected}]}
 
 
+@pytest.mark.parametrize("name", ["apex_memory", "process_manage"], ids=["plugin", "deferred-built-in"])
 @pytest.mark.parametrize(
     "arguments,action",
     [('{"action": "add", "content": "不露', "return"), ('{"action": "add",}', "continue")],
     ids=["truncated", "malformed"],
 )
-def test_unparsable_arguments_keep_the_turns_json_handling(scope, arguments, action):
-    """Truncated arguments are still refused and malformed ones still retried, never run."""
-    scope("apex_memory")
-    tc = _call("apex_memory", arguments)
+def test_unparsable_arguments_keep_the_turns_json_handling(scope, name, arguments, action):
+    """Truncated arguments are still refused and malformed ones still retried, never run.
+
+    hc-1317: v0.23.5 routes a real-name call to a deferred built-in through the bridge itself
+    (``_route_deferred_call``, upstream #130153) but only when the arguments parse; otherwise it
+    tells the model the tool does not exist. The tool does exist, so the fork keeps the honest
+    answer here for deferred built-ins too (upstream's ``unparseable_args`` case is adapted in
+    tests/agent/test_deferred_tool_bare_name.py)."""
+    scope(name)
+    tc = _call(name, arguments)
     verdict = validate_tool_calls(
         _stub_agent(_visible()), SimpleNamespace(content="", tool_calls=[tc]), "tool_calls",
         messages=[], conversation_history=[], api_call_count=1, effective_task_id="t1",

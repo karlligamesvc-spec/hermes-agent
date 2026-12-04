@@ -42,6 +42,15 @@ def offer(*, smart_denied: bool) -> dict:
     return {"allow_task": True} if not smart_denied and _task_turn() else {}
 
 
+def as_consent(choice, data: dict):
+    """The consent answer for a card's reply: ``task`` on a card that offered it is consent to this
+    operation (``once``; the task-wide grant itself is recorded by :func:`answered`). Any other reply,
+    and ``task`` on a card that did not offer it, is returned as is for the approval allow-list."""
+    if isinstance(choice, str) and choice.strip().lower() == CHOICE and data.get("allow_task"):
+        return "once"
+    return choice
+
+
 def answered(session_key: str, data: dict, choice: str | None) -> None:
     """After a gateway card was answered: when it offered the task choice and got it, record the grant
     and answer the session's other open cards that offered it the same way (parallel tool calls), so

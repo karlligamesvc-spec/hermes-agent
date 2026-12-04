@@ -213,3 +213,29 @@ def test_the_grant_is_logged_once(cards, caplog):
     granted = [record for record in caplog.records if "allowed every approval" in record.getMessage()]
     assert len(granted) == 1 and SESSION in granted[0].getMessage()
 
+
+
+# hc-1317: upstream's consent allow-list (once/session/always) refuses any other answer. 「本任务都允许」
+# counts only on a card that offered it.
+@pytest.mark.parametrize(
+    ("choice", "data", "consent"),
+    [
+        (CHOICE, {"allow_task": True}, "once"),
+        (" Task ", {"allow_task": True}, "once"),
+        (CHOICE, {}, CHOICE),
+        (CHOICE, {"allow_task": False}, CHOICE),
+        ("session", {"allow_task": True}, "session"),
+        ("deny", {"allow_task": True}, "deny"),
+        (None, {"allow_task": True}, None),
+    ],
+)
+def test_the_task_answer_is_consent_only_where_offered(choice, data, consent):
+    assert approval_turn_grant.as_consent(choice, data) == consent
+
+
+def test_a_task_answer_to_a_card_without_the_choice_is_refused(cards):
+    # No turn id: the card does not offer 「本任务都允许」, so the answer is not a decision.
+    first = _terminal()
+    assert "allow_task" not in cards.cards[0]
+    assert first["approved"] is False and "not a recognized decision" in first["message"]
+    assert not approval_turn_grant.active(SESSION)

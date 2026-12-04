@@ -2,7 +2,7 @@
 
 When the gateway stops, upstream tells two kinds of chat (``gateway/run_shutdown.py``
 ``_notify_active_sessions_of_shutdown``): first every chat whose task is running, then every served
-profile's home channel. On Desktop the Feishu home channel is the owner's own direct chat (the
+profile's home channel (``gateway/run_shutdown_home_notice.py`` since v0.23.5). On Desktop the Feishu home channel is the owner's own direct chat (the
 account's open_id), and Desktop stops this gateway each time APEX quits, so every quit put
 「⚠️ APEX 正在关闭，手上的事会被打断……」 into the owner's own chat, also when nothing was running.
 
@@ -17,8 +17,8 @@ Desktop marks the gateway it spawns with ``ENV_NAME`` (apps/desktop/electron/ape
 without it nothing is patched, so a cloud container or any gateway Desktop did not start keeps
 upstream's behaviour. The home channel itself stays configured; scheduled-task delivery uses it.
 
-Patch point: ``gateway.drain_control.drain_notification_suppressed``, which the shutdown path
-imports at call time and reads only there (``tests/apex_overlay/test_desktop_quiet_quit.py``
+Patch point: ``gateway.drain_control.drain_notification_suppressed``, which the home-channel half
+of the shutdown path imports at call time and reads only there (``_home_shutdown_broadcast_skip_reason``) (``tests/apex_overlay/test_desktop_quiet_quit.py``
 counts its callers). Armed with ``post_import.when_imported``, so plugin discovery never imports
 a gateway module (hc-989). Upstream files stay untouched.
 """

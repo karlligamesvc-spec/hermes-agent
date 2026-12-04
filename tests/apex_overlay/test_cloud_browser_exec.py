@@ -99,14 +99,19 @@ def test_a_session_with_terminal_never_asks_the_hook(monkeypatch, hook_calls, va
 
 
 @pytest.mark.parametrize(
-    ("value", "expected"),
-    [("1", ["read_file", "browser_exec", "focus_pane"]), (None, ["read_file", "focus_pane"])],
+    ("value", "verdicts", "expected"),
+    [("1", [True, True], ["read_file", "browser_exec", "focus_pane"]), (None, [False], ["read_file", "focus_pane"])],
     ids=["cloud", "elsewhere"],
 )
-def test_a_pinned_browser_exec_is_carried_over_only_in_a_cloud_container(monkeypatch, hook_calls, value, expected):
+def test_a_pinned_browser_exec_is_carried_over_only_in_a_cloud_container(monkeypatch, hook_calls, value, verdicts,
+                                                                         expected):
     """A rebuilt agent (gateway cache eviction, resume in a new process) folds the session's pin back on. A tool it
     did not build itself is carried only past the same session gates (``_drop_gated_carried_tools``); ``terminal``,
-    which this session's config disables, never comes back either way."""
+    which this session's config disables, never comes back either way.
+
+    hc-1317: since v0.23.5 a carried survivor of a restore that dropped a pinned tool (here ``terminal``) is rebuilt
+    from its registry schema against the final names (``_refresh_name_dependent_defs``), through the same gate: in a
+    cloud container the hook is asked a second time and keeps it again; elsewhere the carry gate already dropped it."""
     _set_managed(monkeypatch, value)
     monkeypatch.setattr(mcp_tool_agent, "persist_agent_tool_names", lambda agent: None)
     pin = {"version": mcp_tool_agent.tool_pin_version(),
@@ -116,7 +121,7 @@ def test_a_pinned_browser_exec_is_carried_over_only_in_a_cloud_container(monkeyp
 
     mcp_tool_agent.restore_agent_tool_prefix(agent, pin)
 
-    assert hook_calls == [value == "1"]
+    assert hook_calls == verdicts
     assert [t["function"]["name"] for t in agent.tools] == expected
 
 

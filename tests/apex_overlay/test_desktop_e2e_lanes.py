@@ -33,8 +33,9 @@ LANES = {
     "e2e-desktop-core": ("apps/desktop/e2e/core/playwright.config.ts", "e2e_desktop_core", False),
     "e2e-desktop-update": ("apps/desktop/e2e/update/playwright.config.ts", "e2e_desktop_update", True),
 }
-# Upstream's release exclusions: the PR-only jobs and the deferred legacy Desktop E2E (e2e-desktop).
-UPSTREAM_EXCLUDED = {"history-check", "lockfile-diff", "prompt-surface-diff", "supply-chain", "e2e-desktop"}
+# Upstream's release exclusions: the deferred legacy Desktop E2E (e2e-desktop) only. Since v0.23.5 the
+# PR-only checks are steps of repo-guards, which runs on every event (tests/ci/test_required_results.py).
+UPSTREAM_EXCLUDED = {"e2e-desktop"}
 
 _spec = importlib.util.spec_from_file_location("required_results", REPO / "scripts/ci/required_results.py")
 rr = importlib.util.module_from_spec(_spec)
@@ -153,6 +154,23 @@ def test_release_lanes_skip_the_deferred_jobs_and_reach_every_other_consumer(com
             assert all(reached.values()), f"{lane}=true but not dispatched: {reached}"
         elif lane != "desktop_updater":
             assert not any(reached.values()), f"{lane}=false but ran anyway: {reached}"
+
+
+def test_a_canary_e2e_run_reaches_every_suite_but_the_deferred_ones():
+    """Upstream's canary-e2e.yml replay (hc-1317): its release input opens every E2E lane; the
+    deferred Desktop jobs stay skipped and every other E2E suite is reached."""
+    call = routing._yaml(".github/workflows/canary-e2e.yml")["jobs"]["ci"]
+    ctx = {"needs": {"resolve": {"outputs": {"commit": "0" * 40}}}}
+    inputs = routing._inputs_for(".github/workflows/ci.yaml",
+                                 {k: routing.gha.render(v, ctx) for k, v in call["with"].items()})
+    run = routing._run_workflow(".github/workflows/ci.yaml", inputs=inputs, event_name="workflow_run",
+                                detect=routing._detect_outputs(routing.cc.classify([]), "workflow_run", inputs))
+    for lane in ("e2e", "e2e_upgrade"):
+        reached = routing._consumers_reached(run, lane)
+        assert reached and all(reached.values()), f"{lane}: {reached}"
+    assert _deferred_lanes(), "no Desktop lane is deferred: drop this test and the baseline skip"
+    for lane, job in _deferred_lanes().items():
+        assert job not in run, f"{job} ({lane}) ran on the canary while its suite is absent"
 
 
 def _update_route_cases() -> dict[str, tuple[str, ...]]:

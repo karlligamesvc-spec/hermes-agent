@@ -42,11 +42,13 @@ _MARKER_CORPUS_READERS = (
 # test id or module path -> upstream Desktop paths it needs
 SKIPS: dict[str, tuple[str, ...]] = {
     "tests/ci/test_channel_build_publication.py::test_receiver_allocation_uses_official_identity_only_inside_scope": _PRODUCT_IDENTITY,
-    "tests/ci/test_desktop_bundle_smoke.py::test_canary_publisher_consumes_staged_bytes_and_writes_pointer_last": _PRODUCT_IDENTITY,
     "tests/ci/test_channel_build_publication.py::test_scoped_receiver_publication_preserves_existing_head_and_requires_smoke[receiver]": _PRODUCT_IDENTITY,
     # Upstream's Desktop build runs scripts/build/desktop.mjs from its electron-builder config;
     # APEX's build is apps/desktop's own package.json pipeline.
     "tests/ci/test_update_ci_routing.py::test_desktop_build_scripts_start_the_desktop_update_suite": ("apps/desktop/electron-builder.config.cjs",),
+    # hc-1317: upstream's canary E2E run expects the deferred e2e-desktop-update job to run; the canary
+    # contract for every other lane is tests/apex_overlay/test_desktop_e2e_lanes.py's.
+    "tests/ci/test_update_ci_routing.py::test_a_canary_e2e_run_reaches_every_e2e_suite": _E2E_UPDATE_SUITE,
     # The e2e_desktop_update lane replays upstream's playwright suite (e2e/update/*.spec.ts),
     # and the update-marker corpus is read by upstream Desktop vitest files; APEX carries neither.
     **{f"tests/ci/test_update_ci_routing.py::{test}": _E2E_UPDATE for test in (
@@ -59,6 +61,9 @@ SKIPS: dict[str, tuple[str, ...]] = {
     "tests/ci/test_classify_changes.py::test_every_desktop_update_path_file_starts_the_desktop_update_suite[apps/desktop/electron/updater/checkout.ts]": ("apps/desktop/electron/updater/checkout.ts",),
     "tests/ci/test_classify_changes.py::test_every_desktop_update_path_file_starts_the_desktop_update_suite[apps/desktop/electron/backend-discovery.ts]": ("apps/desktop/electron/backend-discovery.ts",),
     "tests/ci/test_classify_changes.py::test_every_desktop_update_path_file_starts_the_desktop_update_suite[apps/desktop/electron/local-gateway.ts]": ("apps/desktop/electron/local-gateway.ts",),
+    # hc-1317: v0.23.5's one-file-PR table replays a diff of an upstream Desktop module; the other Desktop rows
+    # (apps/desktop/AGENTS.md) still run on the APEX tree.
+    "tests/ci/test_tree_guard_routing.py::test_a_one_file_pr_runs_every_tree_guard_once[apps/desktop/src/lib/agent-transfer.ts]": ("apps/desktop/src/lib/agent-transfer.ts",),
     # hc-1203: v0.23.0's update path (hermes_cli/source_build.py) runs upstream's Webapp recipe; the APEX
     # baseline has none, and the scan of the update's JS closure stops at the first absent file.
     "tests/ci/test_update_ci_routing.py::test_build_scripts_the_update_runs_start_the_upgrade_suite": ("apps/desktop/scripts/build-webapp.mjs",),
@@ -127,12 +132,39 @@ _COMPACTION_EDGE_ON_RUNNER = (
     "(scripts/run_tests.sh's /var/tmp/hermes-pytest-<uid>/r-<id>/pytest-of-runner/pytest-0 is 64) it compacts one turn "
     "early, PRESSURE_1 stays verbatim and both cases fail. Report it upstream (size the pressure from the measured "
     "prompt), then drop these entries")
+_RESCAN_WINDOW_ON_RUNNER = (
+    "hc-1317 follow-up (upstream report): v0.23.5 starts a newly served profile's adapters through "
+    "recover_left_core_in, which parses the whole in-tree plugin-catalog (2,684 YAML files) every time. A developer "
+    "Mac takes 0.6 s for it, 3.3 s with every core busy (fork main's same step: 0.05 s); on the fork's 4-vCPU "
+    "ubuntu-latest the rescan-profiles verb's 5 s wait runs out first and answers 'pending'. Upstream runs these "
+    "tests on 8-32 vCPU Blacksmith runners. Parse the catalog once per process (report it upstream), then drop these entries")
+_LINEAR_SCAN_ON_RUNNER = (
+    "hc-1317 follow-up (upstream report): v0.23.5's detection makes these two 3000-repeat scans about 1.4x slower "
+    "than fork main (0.36-0.39 s on a developer Mac); on the fork's 4-vCPU ubuntu-latest, beside three other test "
+    "workers, they took 3-3.5 s against the test's fixed 2 s bound. The 2000-repeat cases of the same test keep "
+    "running and still catch a quadratic scan. Report the fixed bound upstream, then drop these entries")
+_LINEAR_SCAN_TEST = ("tests/tools/test_approval_windows.py::TestPowerShellPositionalScriptAndAbbreviatedSwitches::"
+                     "test_repeated_launcher_words_scan_in_linear_time")
+_RICH_PAYLOAD_ON_RUNNER = (
+    "hc-1317 follow-up (upstream report, Kael's OK first): wall clock on fork CI slice 4 under full load. The "
+    "timed code is byte-identical to upstream v0.23.5 (0.22-0.28 s on a developer Mac, the same as upstream's tree); "
+    "once main's new tests moved this file into slice 4, the fork's 4-vCPU ubuntu-latest took 1.19 s twice "
+    "(run 47304650281) against the test's fixed 1.0 s bound. It still runs locally and upstream. Report the fixed "
+    "bound upstream, then drop this entry")
 FORK_RUNNER_SKIPS: dict[str, str] = {
     "tests/hermes_cli/test_git_trampoline_windows_live.py::TestGitTrampolineLive::test_locate_real_git_finds_runner_git_core": _GIT_CORE_ON_RUNNER,
     "tests/hermes_cli/test_git_trampoline_windows_live.py::TestGitTrampolineLive::test_ensure_non_trampoline_git_swaps_live": _GIT_CORE_ON_RUNNER,
     **{"tests/gateway/test_journey_compress_restart_fifo.py::"
        f"test_followers_survive_compression_and_restart_in_order_exactly_once[{restart}]": _COMPACTION_EDGE_ON_RUNNER
        for restart in ("graceful", "crash")},
+    "tests/gateway/test_single_profile_host_serves_new_profile.py::"
+    "test_profile_created_after_a_single_profile_boot_is_served_without_a_restart": _RESCAN_WINDOW_ON_RUNNER,
+    "tests/gateway/test_multiplex_hot_serve_live.py::test_invalid_hot_profile_config_is_parked_and_unserved":
+        _RESCAN_WINDOW_ON_RUNNER,
+    # pytest's ids escape the newline: "\\n" is the two characters the collected id carries.
+    **{f"{_LINEAR_SCAN_TEST}[{repeat * 3000}]": _LINEAR_SCAN_ON_RUNNER for repeat in ("; ssh -x", "\\n ssh -x")},
+    "tests/gateway/test_telegram_rich_messages.py::test_rich_payload_is_linear_in_unclosed_backtick_runs":
+        _RICH_PAYLOAD_ON_RUNNER,
 }
 _SLOW_BROWSE_ON_MACOS_RUNNER = (
     "hc-1203 follow-up (upstream report): upstream runs its macOS lane on 12-vCPU Blacksmith runners; on the fork's "
@@ -143,7 +175,42 @@ _SLOW_BROWSE_ON_MACOS_RUNNER = (
 # running there. Same rules as FORK_RUNNER_SKIPS otherwise.
 FORK_MACOS_RUNNER_SKIPS: dict[str, str] = {
     "tests/hermes_cli/test_browse_schema_drift.py::test_slow_browse_reconcile_gives_up_inside_its_budget_and_boot_waits_it_out[ddl]": _SLOW_BROWSE_ON_MACOS_RUNNER,
+    # hc-1317: the same 5 s serve-profile window on the fork's macos-latest (run 47316817323, both attempts; the
+    # file took 159-211 s there against 48-70 s on earlier heads). The other two cases and every Linux run pass.
+    "tests/hermes_cli/test_gateway_snapshot_restore_live.py::"
+    "test_snapshot_restore_rejoins_the_restored_authority[satellite-create-missing]": _RESCAN_WINDOW_ON_RUNNER,
 }
+
+
+# hc-1317: APEX ships no Linux Desktop (hard rule #15), so desktop-bundled-release.yml keeps the Linux bundled
+# builds as the "(disabled for now)" placeholder jobs upstream itself carried through v0.23.0 (as fork main did).
+# v0.23.5 re-enabled them and added tests of the real Linux jobs. These skips apply only while both placeholders
+# stand: re-enabling the builds lapses them, and the tests run again.
+BUNDLED_RELEASE_WORKFLOW = ".github/workflows/desktop-bundled-release.yml"
+LINUX_BUNDLE_JOBS = ("build-linux-x64", "build-linux-arm64")
+LINUX_PLACEHOLDER = "(disabled for now)"
+# test module, or module::function (every parametrization of it) -> what it needs of the real Linux jobs
+LINUX_BUNDLE_SKIPS: dict[str, str] = {
+    "tests/ci/test_linux_desktop_builds.py": "replays the Linux AppImage jobs' userland, stage and phase steps",
+    "tests/ci/test_commit_claim_trust_boundary.py::test_untrusted_claims_route_only_to_read_only_native_legs_and_skip_linux":
+        "finds the Linux build legs through tests/ci/desktop_release_roles.linux_builds",
+    "tests/ci/test_linux_x64_userland.py::test_linux_workflow_shell_selects_the_right_userland":
+        "runs the Linux jobs' 'Build and package' step shell",
+}
+
+
+def linux_bundles_disabled(workflow: Path | None = None) -> bool:
+    """True while every Linux bundled build in ``workflow`` is upstream's placeholder job."""
+    import hermes_yaml
+
+    path = workflow or REPO / BUNDLED_RELEASE_WORKFLOW
+    jobs = (hermes_yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("jobs") or {}
+    return all(str((jobs.get(job) or {}).get("name", "")).endswith(LINUX_PLACEHOLDER) for job in LINUX_BUNDLE_JOBS)
+
+
+def _linux_bundle_entry(nodeid: str) -> str | None:
+    return next((entry for entry in LINUX_BUNDLE_SKIPS
+                 if nodeid == entry or nodeid.startswith((entry + "::", entry + "["))), None)
 
 
 def _absent(paths: tuple[str, ...]) -> bool:
@@ -184,9 +251,16 @@ def pytest_pycollect_makemodule(module_path, parent):
 def pytest_collection_modifyitems(config, items):
     on_fork_ci = os.environ.get(FORK_CI_SIGNAL[0]) == FORK_CI_SIGNAL[1]
     runner_skips = FORK_RUNNER_SKIPS | (FORK_MACOS_RUNNER_SKIPS if sys.platform == "darwin" else {})
+    linux_off = None  # the workflow is read only when an item names a Linux bundle test
     for item in items:
         paths = SKIPS.get(item.nodeid)
+        linux_entry = _linux_bundle_entry(item.nodeid)
+        if linux_entry and linux_off is None:
+            linux_off = linux_bundles_disabled()
         if paths and _absent(paths):
             item.add_marker(pytest.mark.skip(reason=_reason(paths)))
+        elif linux_entry and linux_off:
+            item.add_marker(pytest.mark.skip(reason=(
+                f"ApexNodes hc-1317: {LINUX_BUNDLE_SKIPS[linux_entry]}; {BUNDLED_RELEASE_WORKFLOW} keeps them disabled")))
         elif on_fork_ci and item.nodeid in runner_skips:
             item.add_marker(pytest.mark.skip(reason=f"ApexNodes {runner_skips[item.nodeid]}"))

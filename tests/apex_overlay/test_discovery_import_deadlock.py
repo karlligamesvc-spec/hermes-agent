@@ -358,7 +358,7 @@ def test_register_imports_no_gateway_module_and_seams_land_before_the_startup_lo
         # hc-1183 cron_update_notice: armed for the cronjob tool's import, likewise.
         "tools.cronjob_tools",
         # hc-1186 cron_desktop_delivery: the tool's argument helpers, likewise.
-        "tools.cronjob_job_args",
+        "cron.job_args",
         # hc-1192 session_title: armed for the turn-start entry's import of the title generator.
         "agent.title_generator",
         # hc-1207 folder_grants: the reference guard and the Desktop gateway, armed for their imports.
@@ -375,7 +375,7 @@ def test_register_imports_no_gateway_module_and_seams_land_before_the_startup_lo
     # gateway.run loads none of tools.vision_tools, cron.scheduler, the cronjob tool modules and the title
     # generator; those patches wait for the tool registry's, the cron ticker's and the first turn's imports.
     assert set(post_import.pending_modules()) <= {
-        "tools.vision_tools", "cron.scheduler", "tools.cronjob_tools", "tools.cronjob_job_args",
+        "tools.vision_tools", "cron.scheduler", "tools.cronjob_tools", "cron.job_args",
         "agent.title_generator", "agent.context_references", "tui_gateway.server", "agent.context_compressor",
         "agent.skill_utils", "agent.prompt_builder", "agent.curator", "hermes_cli.skills_config"}
 

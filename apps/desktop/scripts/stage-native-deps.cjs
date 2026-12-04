@@ -3,9 +3,10 @@
 /**
  * Stage native node-modules dependencies for electron-builder packaging.
  *
- * Workspace dedup hoists `node-pty` into the root `node_modules/`, which
- * electron-builder's default file collector (when `files:` is explicitly set
- * in package.json) cannot reach.  The result: packaged builds ship with no
+ * The workspace keeps `node-pty` outside apps/desktop's own tree (npm hoisted
+ * it into the root `node_modules/`; pnpm, since hc-1317, links it from its
+ * virtual store), which electron-builder's default file collector (when
+ * `files:` is explicitly set in package.json) cannot reach.  The result: packaged builds ship with no
  * .node binaries and PTY initialization fails at runtime ("PTY support is
  * unavailable").
  *
@@ -16,7 +17,7 @@
  * THAT subtree via extraResources.  main.cjs falls back to require()-ing
  * from process.resourcesPath when the hoisted-root require fails.
  *
- * Runs as part of `npm run build`. Idempotent -- always re-stages on each
+ * Runs as part of `pnpm run build`. Idempotent -- always re-stages on each
  * build to pick up native binary updates.
  *
  * Layout note: upstream node-pty (microsoft/node-pty 1.x) is N-API based
@@ -32,21 +33,30 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const APP_ROOT = path.resolve(__dirname, '..')
-const REPO_ROOT = path.resolve(APP_ROOT, '..', '..')
 const STAGE_ROOT = path.join(APP_ROOT, 'build', 'native-deps')
 
 // The target arch may be overridden by electron-builder via npm_config_arch
-// (e.g. `npm run dist -- --arm64`); fall back to the build host's arch.
+// (e.g. `pnpm run dist --arm64`); fall back to the build host's arch.
 const TARGET_ARCH = process.env.npm_config_arch || process.arch
 const TARGET_PLATFORM = process.platform
 
-// Modules to stage. The "from" path is the hoisted location in the workspace
-// root; "to" is the layout we want inside build/native-deps/.  The "include"
+// Modules to stage. The "from" path is where the package resolves from apps/desktop;
+// "to" is the layout we want inside build/native-deps/.  The "include"
 // globs (relative to "from") select the runtime-essential files.  Anything
 // outside the include list is left behind (source, deps/, scripts/, etc.).
+// hc-1317: the package node resolves from apps/desktop. pnpm links node-pty only into
+// apps/desktop/node_modules (a link into its virtual store); npm hoisted it to the root.
+function resolvePackageDir(name) {
+  try {
+    return path.dirname(require.resolve(`${name}/package.json`, { paths: [APP_ROOT] }))
+  } catch {
+    return path.join(APP_ROOT, 'node_modules', name)
+  }
+}
+
 const NATIVE_DEPS = [
   {
-    from: path.join(REPO_ROOT, 'node_modules', 'node-pty'),
+    from: resolvePackageDir('node-pty'),
     to: path.join(STAGE_ROOT, 'node-pty'),
     include: [
       'package.json',
@@ -118,7 +128,7 @@ function matchGlob(rel, pattern) {
 function stageOne(spec) {
   if (!fs.existsSync(spec.from)) {
     throw new Error(
-      `stage-native-deps: source missing at ${spec.from}.  Run \`npm install\` ` +
+      `stage-native-deps: source missing at ${spec.from}.  Run \`pnpm install --frozen-lockfile\` at the repository root ` +
         `at the workspace root first.`
     )
   }

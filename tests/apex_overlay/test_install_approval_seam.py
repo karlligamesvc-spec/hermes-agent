@@ -1,6 +1,6 @@
 """hc-1275: the assistant's own plugin, skill and MCP installs ask the user first.
 
-``apex_overlay.install_approval`` appends four rules to
+``apex_overlay.install_approval`` adds four rules to
 ``tools.approval_detection.DANGEROUS_PATTERNS_COMPILED``: three install families and the settings
 that switch the same things (and approvals) on or off. Every test here applies the seam to a
 private copy of that list (the ``applied`` fixture), so nothing leaks into later test files.
@@ -139,6 +139,19 @@ def test_approvals_off_still_runs_without_asking(applied, monkeypatch):
                                       approval_callback=lambda *a, **k: asked.append(a) or "deny")
     assert result["approved"] is True
     assert asked == []
+
+
+UPSTREAM_POLICY = "hermes config set approval settings"
+
+
+def test_upstreams_own_policy_rule_stays_and_ours_answers_first(applied):
+    """hc-1317: v0.23.5 asks before a change to the approval policy itself (tools/approval_config_set.py).
+    The settings rule sits just ahead of it, so the card keeps APEX's sentence for every spelling ours
+    knows; upstream's rule stays and still asks for one only it knows."""
+    descriptions = [description for _, description in applied]
+    assert descriptions.index(SETTINGS) == descriptions.index(UPSTREAM_POLICY) - 1
+    assert detection.detect_dangerous_command("hermes config -p work set approvals.mode off") == (
+        True, UPSTREAM_POLICY, UPSTREAM_POLICY)
 
 
 def test_only_the_install_descriptions_carry_the_desktop_risk_word():

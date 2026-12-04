@@ -89,14 +89,19 @@ def product_mode(monkeypatch):
 
 
 class _SummaryModel:
-    """The summary model: records every prompt; answers with ``body`` or raises when ``fail`` is set."""
+    """The summary model: records every prompt (all messages joined) and its instructions (the ``system``
+    message upstream sends first, ahead of the turns; hc-1317: one string before v0.23.5); answers with
+    ``body`` or raises when ``fail`` is set."""
 
     def __init__(self, body: str = SUMMARY_BODY, fail: bool = False):
         self.prompts: list[str] = []
+        self.instructions: list[str] = []
         self._body, self._fail = body, fail
 
     def __call__(self, **kwargs):
         self.prompts.append("\n".join(str(m.get("content")) for m in kwargs["messages"]))
+        system = [m for m in kwargs["messages"] if m.get("role") == "system"]
+        self.instructions.append("\n".join(str(m.get("content")) for m in system))
         if self._fail:
             raise RuntimeError("summary model unreachable")
         response = MagicMock()
@@ -192,7 +197,8 @@ def test_the_boundary_prompt_asks_for_results_and_pending_not_the_approach(seam,
     _compress(_segment(), model, focus_topic=DESKTOP_FOCUS["day"], force=True)
 
     prompt = model.prompts[0]
-    assert prompt.endswith(BOUNDARY_RULES)
+    assert model.instructions[0].endswith(BOUNDARY_RULES)  # last, where upstream's focus block took precedence
+    assert prompt.count(BOUNDARY_RULES) == 1
     assert "FOCUS TOPIC" not in prompt  # upstream's "include full detail" block for the focus
     assert MARKER not in prompt
     assert "Recent user focus" not in prompt  # upstream's auto focus would keep the old task in full detail
@@ -210,7 +216,7 @@ def test_a_previous_summary_with_an_approach_is_rewritten_under_the_same_rules(s
 
     prompt = model.prompts[0]
     assert "PREVIOUS SUMMARY" in prompt and APPROACH in prompt
-    assert prompt.endswith(BOUNDARY_RULES)
+    assert model.instructions[0].endswith(BOUNDARY_RULES) and prompt.count(BOUNDARY_RULES) == 1
 
 
 # --- 3. Everything else is upstream's ------------------------------------------------------------------------

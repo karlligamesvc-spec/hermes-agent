@@ -8,12 +8,13 @@ The managed ApexNodes relay is registered as the **bare** ``custom`` provider
 Bare ``custom`` has no registry entry and no default host: its entire endpoint
 identity is ``model.base_url``.
 
-``hermes_cli/web_server_config.py`` ``_apply_main_model_assignment`` clears
-``base_url`` whenever the provider changes::
+``hermes_cli/model_assignment.py`` ``apply_main_model_assignment`` (since
+v0.23.5; before it, ``hermes_cli/web_server_config.py``
+``_apply_main_model_assignment``) writes the canonical selection shape from
+``hermes_cli.model_switch.model_selection_config_updates``, which removes
+``base_url`` whenever the switch result carries none::
 
-    elif model_cfg.get("base_url") and new_provider != prev_provider:
-        # Switching providers: the old URL belonged to the old provider, drop
-        # it so the new provider's default endpoint is used.
+    "base_url": result.base_url or None,
 
 Sound for a registry provider — ``deepseek`` knows its own host. For the custom
 family there is no default endpoint to fall back to, so the clear does not
@@ -38,7 +39,7 @@ group collapses to the one model id declared in config. See
 
 What this seam does
 ===================
-1. **Stops the erasure.** Wraps ``_apply_main_model_assignment`` so that when
+1. **Stops the erasure.** Wraps ``apply_main_model_assignment`` so that when
    the assignment targets the custom family and the caller supplied no URL, a
    blank result is back-filled with the endpoint upstream's own resolver
    already routes that provider to. Nothing is invented: the value written is
@@ -63,17 +64,16 @@ value:
 
 Why a seam (and not an in-place edit)
 =====================================
-``hermes_cli/web_server_config.py`` is a hot upstream file; the overlay discipline
+``hermes_cli/model_assignment.py`` is upstream code; the overlay discipline
 (config > plugin > upstream PR > in-place) keeps it byte-for-byte upstream and
 re-applies our behavior at load time.
 
-Unlike the other seams, the wrapped symbol lives in the **dashboard** module,
-which the gateway and plain-CLI processes never import (a whole FastAPI app,
-+215 modules) — and ``apply()`` runs from inside plugin discovery, while
-``web_server_config`` imports dashboard configuration dependencies at module scope, so
-importing it eagerly would also re-enter the package discovery is walking.
-Hence the one-shot import hook below: patch it now if it is already loaded,
-otherwise patch it the instant something imports it, and cost nothing in the
+Every caller (the dashboard's main-model and custom-endpoint routes,
+``hermes_cli.profile_provision``) imports the function inside the calling
+function, so replacing the module attribute reaches each call. ``apply()`` runs
+from inside plugin discovery, so the module is not imported eagerly either:
+the one-shot import hook below patches it now if it is already loaded,
+otherwise the instant something imports it, and costs nothing in the
 processes that never do.
 
 This module is import-safe and ``apply()`` is idempotent.
@@ -92,8 +92,8 @@ logger = logging.getLogger(__name__)
 # The upstream symbols this seam binds against. Centralized so the seam-test
 # can assert they still exist with a compatible shape. If upstream renames or
 # moves them, both the patch AND the seam-test break loudly.
-_TARGET_WEB_MODULE = "hermes_cli.web_server_config"
-_TARGET_ASSIGN_FN = "_apply_main_model_assignment"
+_TARGET_WEB_MODULE = "hermes_cli.model_assignment"
+_TARGET_ASSIGN_FN = "apply_main_model_assignment"
 
 # Guard so apply() is idempotent even if called from multiple boot paths.
 _APPLIED = False
@@ -236,7 +236,7 @@ def _wrap_apply_main_model_assignment(orig: Callable) -> Callable:
 
 
 def _patch_web_server(module) -> bool:
-    """Install the assignment wrapper onto an imported ``web_server`` module."""
+    """Install the assignment wrapper onto the imported target module (``_TARGET_WEB_MODULE``)."""
     orig = getattr(module, _TARGET_ASSIGN_FN, None)
     if orig is None:
         logger.error(
@@ -253,7 +253,7 @@ def _patch_web_server(module) -> bool:
 
 
 class _PatchOnImport:
-    """One-shot ``sys.meta_path`` finder that patches web_server as it loads.
+    """One-shot ``sys.meta_path`` finder that patches the target module as it loads.
 
     Delegates the actual finding to the rest of ``sys.meta_path`` (guarded
     against re-entering itself), wraps the returned loader's ``exec_module`` so
@@ -270,7 +270,7 @@ class _PatchOnImport:
         try:
             spec = importlib.util.find_spec(fullname)
         except Exception:
-            logger.debug("apex_overlay: web_server spec lookup failed", exc_info=True)
+            logger.debug("apex_overlay: %s spec lookup failed", _TARGET_WEB_MODULE, exc_info=True)
             return None
         finally:
             self._busy = False
@@ -300,7 +300,7 @@ def apply() -> bool:
 
     Returns ``True`` if the guard is in place (or armed for a later import),
     ``False`` if the target symbol was missing from an already-loaded
-    ``web_server`` (which the seam-test turns into a hard CI failure). Safe to
+    target module (which the seam-test turns into a hard CI failure). Safe to
     call from any boot path.
     """
     global _APPLIED

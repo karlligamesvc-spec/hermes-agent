@@ -81,9 +81,13 @@ def im_values() -> dict[str, str]:
     return values
 
 
-def _launch_home_under_multiplex(module: ModuleType, hermes_home) -> bool:
+def _launch_home_under_multiplex(module: ModuleType, hermes_home, process_home=None) -> bool:
+    """*process_home* is ``build_profile_secret_scope``'s (v0.23.5): a caller that decided by another rule
+    whether *hermes_home* is the launch profile (the plugin host's launcher) is believed, as upstream does."""
     if not module.is_multiplex_active():  # one profile here: a miss reads the process environment already
         return False
+    if process_home is not None:
+        return bool(process_home)
     return module._is_process_home(Path(hermes_home))
 
 
@@ -110,10 +114,10 @@ def _install_scope_builder(module: ModuleType) -> bool:
         return True
 
     @functools.wraps(build)
-    def build_with_im(hermes_home):
-        scope = build(hermes_home)
+    def build_with_im(hermes_home, *args, **kwargs):  # v0.23.5 added process_home / template_env
+        scope = build(hermes_home, *args, **kwargs)
         try:
-            if _launch_home_under_multiplex(module, hermes_home):
+            if _launch_home_under_multiplex(module, hermes_home, kwargs.get("process_home")):
                 _fill(scope, hermes_home)
         except Exception:
             logger.debug("apex-overlay: could not add the IM 入口's credentials to a scope", exc_info=True)

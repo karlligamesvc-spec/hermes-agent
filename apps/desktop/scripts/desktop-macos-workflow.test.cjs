@@ -549,14 +549,18 @@ test('the release gate checks the candidate for every platform before either pla
   } finally { fs.rmSync(bin, { recursive: true, force: true }) }
 })
 
-// hc-1233: the Node each `actions/setup-node` step pins, in file order (null when a step pins none). Release
-// builds run the root `npm ci` with engine-strict (.npmrc, and scripts/build/node-deps.mjs checks the same range),
-// so a release workflow on a Node outside the root engines range stops at its first install.
+// hc-1233: the Node each `actions/setup-node` step pins, in file order (null when a step pins none), and, for each
+// `./.github/actions/setup-pm` step, the Node PM pins (pm/lock.json): the build jobs set up Node and pnpm through
+// PM since hc-1317. Release builds run the root pnpm install with engine-strict (.npmrc and pnpm-workspace.yaml's
+// engineStrict; scripts/build/node-deps.mjs checks the same range), so a release workflow on a Node outside the
+// root engines range stops at its first install.
+const PM_NODE = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../pm/lock.json'), 'utf8')).packages.node.version
 function setupNodePins(source) {
   const lines = source.split('\n')
   const indent = line => line.length - line.trimStart().length
   const pins = []
   lines.forEach((line, i) => {
+    if (/^\s*(?:- )?uses: \.\/\.github\/actions\/setup-pm\s*$/.test(line)) { pins.push(PM_NODE); return }
     if (!/^\s*(?:- )?uses: actions\/setup-node@/.test(line)) return
     let pin = null
     for (const next of lines.slice(i + 1)) {
@@ -582,7 +586,7 @@ test('every release workflow sets up one Node major, inside the root engines ran
   const majors = [...new Set(pins.map(pin => pin.split('.')[0]))]
   assert.equal(majors.length, 1, `the release workflows mix Node majors: ${pins.join(', ')}`)
   assert.ok(semver.intersects(`${majors[0]}.x`, engines),
-    `the release workflows set up Node ${majors[0]}, outside the root engines "${engines}": the build's npm ci stops`)
+    `the release workflows set up Node ${majors[0]}, outside the root engines "${engines}": the build's pnpm install stops`)
   // The engine bundle's gzip bytes follow the Node major (hc-1058): move it only with a minor Desktop version,
   // and change this number in the same commit.
   assert.equal(majors[0], '26')
