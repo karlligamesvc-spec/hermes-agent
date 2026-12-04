@@ -25,6 +25,7 @@ import { $planUsage, planUsageFor, planUsageOwner, refreshPlanUsage, weeklyQuota
 import { ImEntryView } from '../im-entry'
 import type { OverlayNavGroup } from '../overlays/overlay-split-layout'
 import { PROFILE_STATS_ROUTE } from '../routes'
+import { LearnedMethodsSection } from '../single-thread/learn/learned-methods-section'
 import { useWeeklyQuotaValue, WeeklyQuotaMeter, weeklyQuotaUsedUp } from '../single-thread/weekly-quota'
 
 import { MemoryLedgerSettings } from './memory-ledger-settings'
@@ -126,7 +127,10 @@ export function productSettingsPage(view: string): ReactNode {
   }
 }
 
-/** 它记得什么: the account's ledger, so without an APEX account it says how to get one. */
+/**
+ * 它记得什么: the account's ledger, so without an APEX account it says how to get one;
+ * hc-1322: then 学会的做法, kept on this computer, signed in or not.
+ */
 function ProductMemorySettings() {
   const copy = useSettingsProductCopy()
   const { accountId, status } = useStore($authState)
@@ -141,6 +145,7 @@ function ProductMemorySettings() {
           <p className="p5-section-intro">{copy.memorySignedOut}</p>
         </>
       )}
+      <LearnedMethodsSection />
     </SettingsContent>
   )
 }
