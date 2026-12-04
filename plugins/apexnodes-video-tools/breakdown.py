@@ -8,7 +8,9 @@ Only the standard library and ffmpeg / ffprobe run here: shots cut by ffmpeg's s
 (``merge_cuts``; first 300 s only), three keyframes per shot, camera and subject motion by
 short-video-studio's ``footage_motion.py`` as installed (never a copy), each shot's speech from
 ``media_transcribe``'s segments, and shot size, subject, action, scene, real face, beat and
-on-screen text from the platform (the question and the model live there). The package is
+on-screen text from the platform (the question and the model live there). Since hc-1315 the
+platform also listens to the first 300 s of audio (``breakdown_sound.py`` beside this file and
+``sound_fn``): sound effects, music and ambience per shot, when the platform offers it. The package is
 ``复刻包-<标题>/``; its fields are in the coordinator note remake-shots-schema. A step that
 cannot run leaves its fields 「不确定」 and says why in ``analysis.notes``; nothing is guessed.
 """
@@ -65,7 +67,8 @@ VIDEO_BREAKDOWN_SCHEMA = {
     "name": "video_breakdown",
     "description": (
         "逐镜看懂一条本机视频，做成「复刻卡」：按画面切出每个镜头，给每镜三张关键帧，并标出景别、运镜、主体、动作、"
-        "场景、有没有真人正脸、画面上的字（花字/字幕）、这一镜的口播和它在整条视频里的作用（钩子/痛点/演示/价格…）。"
+        "场景、有没有真人正脸、画面上的字（花字/字幕）、这一镜的口播、原片在这一镜放了什么音效和配乐（平台开了听声音时），"
+        "和它在整条视频里的作用（钩子/痛点/演示/价格…）。"
         "拆解爆款、复刻视频、照着别人的视频拍时先用本工具，不要只看转写。"
         "video_path 用 social_download 下好的原片或用户发来的视频；先调 media_transcribe，把它结果里的 segments_path "
         "一起传进来，口播才能分到每个镜头。结果里的 summary 是一句话总结，card 就是复刻卡（每镜一行），"
@@ -158,6 +161,21 @@ def load_motion() -> Any | None:
         return module
 
 
+def load_sound() -> Any:
+    """``breakdown_sound.py`` beside this file, loaded by path as both plugins load this one."""
+    name = "apexnodes_breakdown_sound"
+    path = Path(__file__).with_name("breakdown_sound.py")
+    with _motion_lock:
+        loaded = sys.modules.get(name)
+        if loaded is not None and getattr(loaded, "__file__", None) == str(path):
+            return loaded
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        return module
+
+
 def resolve_video(raw: str) -> Path | None:
     """The video as this process sees it. A hosted agent gets social_download's path as
     the platform host writes it (``…/agents/<id>/media/…``); its own home is mounted at
@@ -226,7 +244,8 @@ def probe(ffprobe: str, path: str) -> dict:
     if duration <= 0:
         raise BreakdownError("读不出这条视频的时长。")
     fps = _rate(video.get("avg_frame_rate")) or _rate(video.get("r_frame_rate")) or 25.0
-    return {"duration": duration, "width": width, "height": height, "fps": round(fps, 2)}
+    has_audio = any(s.get("codec_type") == "audio" for s in data.get("streams", []))
+    return {"duration": duration, "width": width, "height": height, "fps": round(fps, 2), "has_audio": has_audio}
 
 
 def scene_scores(ffmpeg: str, path: str, seconds: float) -> list[tuple[float, float]]:
@@ -615,10 +634,15 @@ def _card_parts(card: dict) -> tuple[list[str], list[str], list[str]]:
     length = f"原片 {source['duration']:.1f} 秒，{len(card['shots'])} 个镜头"
     if analysis["analyzed_seconds"] < source["duration"]:
         length += f"(只看了前 {analysis['analyzed_seconds']:.0f} 秒)"
+    # hc-1315: a sound column and its head line only when the platform listened.
+    heard = analysis.get("sound_from") == "server"
+    sound = load_sound() if heard else None
     head = [
         f"# 复刻卡：{source.get('title') or Path(source['path']).name}", "", length + "。", "", card["summary"], "",
-        "| 镜 | 时间 | 景别 | 运镜 | 主体 · 动作 | 场景 | 真人脸 | 画面上的字 | 口播 | 节拍 | 依据(看到的) |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        *([sound.headline(card["sound"]), ""] if heard else []),
+        "| 镜 | 时间 | 景别 | 运镜 | 主体 · 动作 | 场景 | 真人脸 | 画面上的字 | 口播 | " + ("声音 | " if heard else "")
+        + "节拍 | 依据(看到的) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|" + ("---|" if heard else ""),
     ]
     rows = []
     for s in card["shots"]:
@@ -631,7 +655,8 @@ def _card_parts(card: dict) -> tuple[list[str], list[str], list[str]]:
         rows.append(
             f"| {s['n']} | {s['start']:.2f}–{s['end']:.2f} | {_cell(s['shot_size'])} | {_cell(s['camera'])}{moves} | "
             f"{_cell(s['subject'])} · {_cell(s['action'])} | {_cell(s['scene'])} | {face} | "
-            f"{_cell(overlays)} | {_cell(s['speech'])} | {_cell(s['beat'])} | {_cell(s['seen'])} |"
+            f"{_cell(overlays)} | {_cell(s['speech'])} | " + (f"{_cell(sound.cell(s['sound']))} | " if heard else "")
+            + f"{_cell(s['beat'])} | {_cell(s['seen'])} |"
         )
     foot = ["", "看不准的写「不确定」，不是猜的。"] + [f"- {note}" for note in analysis["notes"]]
     return head, rows, foot
@@ -771,6 +796,20 @@ def _merge(shots: list[dict], labels: dict[int, dict], run: dict, cameras: list[
         shot["uncertain"] += [name for name in ("camera", "subject_moves") if shot[name] == UNSURE]
 
 
+def _add_sound(shots: list[dict], spans: list[tuple[float, float]], heard: dict | None) -> dict | None:
+    """Each shot's sound from the platform's answer; the whole video's for the card (None: not heard)."""
+    if heard is None:
+        for shot in shots:
+            shot["sound"] = UNSURE
+            shot["uncertain"].append("sound")
+        return None
+    sound = load_sound()
+    for shot, value in zip(shots, sound.sound_for_shots(heard, spans)):
+        shot["sound"] = value
+        shot["evidence"]["sound"] = "听声音"
+    return sound.overview(heard)
+
+
 def _source(source_name: str, info: dict, title: str | None, url: str | None, has_speech: bool | str) -> dict:
     source: dict[str, Any] = {"path": f"source/{source_name}"}
     if url:
@@ -798,15 +837,19 @@ def _fill(root: Path, job: dict) -> dict:
     motion = load_motion()
     if motion is None:
         notes.append("没找到 short-video-studio 技能里的 footage_motion.py(这个助手没装这个技能，或技能还没同步下来),运镜没分析。")
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         mover = _in_context(pool, _cameras, motion, (ffmpeg, ffprobe, path, spans, job["seconds"])) if motion else None
+        listener = _in_context(pool, load_sound().listen, job["sound_fn"], ffmpeg, path, job["seconds"],
+                               info.get("has_audio", True)) if job["sound_fn"] else None
         labels, run = _labels(job["label_fn"], video, shots, root)
         cameras = mover.result() if mover else None
-    notes += run["notes"]
+        heard, sound_note = listener.result() if listener else (None, None)
+    notes += run["notes"] + ([sound_note] if sound_note else [])
     if isinstance(cameras, Exception):
         notes.append(f"运镜分析出错({cameras}),运镜没分析。")
         cameras = None
     _merge(shots, labels, run, cameras)
+    sound = _add_sound(shots, spans, heard)
     card = {
         "schema": SCHEMA,
         "source": _source(source_name, info, job["title"], job["url"], has_speech),
@@ -815,10 +858,11 @@ def _fill(root: Path, job: dict) -> dict:
             "analyzed_seconds": round(job["seconds"], 2), "labels_from": run["labels_from"],
             **({"model": run["model"]} if run.get("model") else {}),
             "ocr_from": run["ocr_from"], "motion_from": "footage_motion" if cameras else "none",
-            "speech_from": speech_from, "notes": notes,
+            "speech_from": speech_from, "sound_from": "server" if sound else "none", "notes": notes,
             "created_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         },
         "summary": "",
+        "sound": sound,
         "shots": [_ordered(shot) for shot in shots],
     }
     card["summary"] = _missing_notice(run, len(shots)) + (run.get("summary") or _summary(card))
@@ -830,7 +874,8 @@ def _fill(root: Path, job: dict) -> dict:
 
 
 def build(video_path: str, *, label_fn: Callable[[dict], dict], segments_path: str | None = None,
-          title: str | None = None, url: str | None = None, out_root: Path | None = None) -> dict:
+          title: str | None = None, url: str | None = None, out_root: Path | None = None,
+          sound_fn: Callable[[dict], dict | None] | None = None) -> dict:
     """Make the package and return what the tool reports. Raises BreakdownError when no
     card can be made at all."""
     ffmpeg, ffprobe, path = _video_or_fail(video_path)
@@ -846,7 +891,8 @@ def build(video_path: str, *, label_fn: Callable[[dict], dict], segments_path: s
     (root / "frames").mkdir(parents=True)
     (root / "source").mkdir()
     job = {"ffmpeg": ffmpeg, "ffprobe": ffprobe, "path": path, "info": info, "spans": spans, "notes": notes,
-           "seconds": seconds, "segments_path": segments_path, "title": title, "url": url, "label_fn": label_fn}
+           "seconds": seconds, "segments_path": segments_path, "title": title, "url": url, "label_fn": label_fn,
+           "sound_fn": sound_fn}
     try:
         card = _fill(root, job)
         root.rename(final)
@@ -870,7 +916,8 @@ def build(video_path: str, *, label_fn: Callable[[dict], dict], segments_path: s
 
 
 _FIELD_ORDER = ("n", "start", "end", "dur", "keyframes", "shot_size", "camera", "subject_moves", "subject", "action",
-                "scene", "has_face", "seen", "text_overlays", "speech", "speech_span", "beat", "evidence", "uncertain")
+                "scene", "has_face", "seen", "text_overlays", "speech", "speech_span", "sound", "beat", "evidence",
+                "uncertain")
 
 
 def _ordered(shot: dict) -> dict:
