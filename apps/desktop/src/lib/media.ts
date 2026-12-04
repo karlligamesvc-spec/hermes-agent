@@ -148,11 +148,12 @@ export function mediaMarkdownHref(path: string): string {
 }
 
 /**
- * ApexNodes hc-1320: upstream's helper (#84361), for 产物's local open. Escape only the
- * URL-structural characters in a filesystem path so the WHATWG parser (and Node's
- * `fileURLToPath` in the main process) keeps the whole path: a raw `#`/`?` is parsed as
- * fragment/query and truncates the path, and a raw `%` that isn't a valid hex escape
- * makes decoding throw. Spaces, unicode and Windows drive letters stay literal.
+ * ApexNodes hc-1320: upstream's helper (#84361), which ends `mediaExternalUrl` as it does
+ * upstream. Escape only the URL-structural characters in a filesystem path so the WHATWG
+ * parser (and Node's `fileURLToPath` in the main process) keeps the whole path: a raw
+ * `#`/`?` is parsed as fragment/query and truncates the path, and a raw `%` that isn't a
+ * valid hex escape makes decoding throw. Spaces, unicode and Windows drive letters stay
+ * literal.
  */
 export function pathToLocalFileUrl(path: string): string {
   if (/^file:/i.test(path)) {
@@ -229,7 +230,10 @@ export function mediaExternalUrl(path: string): string {
     }
   }
 
-  return /^file:/i.test(path) ? path : `file://${path}`
+  // ApexNodes hc-1320: upstream #84361's last line. A file on this computer is named whole
+  // (`#`, `?` and `%` escaped) for every caller: 产物, the chat's open link, a picture the
+  // chat cannot show.
+  return /^file:/i.test(path) ? path : pathToLocalFileUrl(path)
 }
 
 // Remote gateway audio/video is proxied by the Electron main process. OAuth

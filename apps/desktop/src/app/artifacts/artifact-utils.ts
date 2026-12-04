@@ -5,7 +5,6 @@ import {
   isArtifactFilePath,
   isRemoteGateway,
   mediaExternalUrl,
-  pathToLocalFileUrl,
   resolveMediaDisplaySrc
 } from '@/lib/media'
 import type { SessionInfo, SessionMessage } from '@/types/hermes'
@@ -199,9 +198,7 @@ function artifactHref(value: string): string {
   }
 
   if (value.startsWith('file://') || value.startsWith('/') || isWindowsPath(value)) {
-    // ApexNodes hc-1320: on this computer the file URL keeps the whole name (`#`, `?`, `%`
-    // escaped); a remote gateway keeps its download URL.
-    return isRemoteGateway() ? mediaExternalUrl(value) : pathToLocalFileUrl(value)
+    return mediaExternalUrl(value)
   }
 
   return value
