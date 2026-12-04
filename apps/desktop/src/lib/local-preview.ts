@@ -4,6 +4,7 @@ import { isDesktopFsRemoteMode, readDesktopFileDataUrl, readDesktopFileText } fr
 import type { PreviewTarget } from '@/store/preview'
 
 import { isDocxPath } from './docx-preview'
+import { pathExtension } from './media'
 
 const HTML_EXTENSIONS = new Set(['.htm', '.html'])
 const IMAGE_EXTENSIONS = new Set(['.bmp', '.gif', '.jpeg', '.jpg', '.png', '.svg', '.webp'])
@@ -47,15 +48,24 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   '.zsh': 'shell'
 }
 
+const PREVIEW_EXTENSIONS = new Set([
+  ...HTML_EXTENSIONS,
+  ...IMAGE_EXTENSIONS,
+  ...PDF_EXTENSIONS,
+  ...Object.keys(LANGUAGE_BY_EXT)
+])
+
 function basename(value: string) {
   return value.split(/[\\/]/).filter(Boolean).pop() || value
 }
 
+// ApexNodes hc-1325: the same rule as `mediaKind` (upstream 5691c9fa47). The value here is a
+// file path, and `封面 #2.png` kept only `封面 ` before the extension was read, so a remote
+// gateway's picture previewed as text. Main's `previewFileTarget` reads `path.extname`.
 function extension(value: string) {
-  const clean = value.split(/[?#]/, 1)[0] || value
-  const idx = clean.lastIndexOf('.')
+  const ext = pathExtension(value, known => PREVIEW_EXTENSIONS.has(`.${known}`))
 
-  return idx >= 0 ? clean.slice(idx).toLowerCase() : ''
+  return ext ? `.${ext}` : ''
 }
 
 function joinPath(base: string, rel: string) {
