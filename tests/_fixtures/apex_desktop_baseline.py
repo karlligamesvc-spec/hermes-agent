@@ -145,6 +145,12 @@ _LINEAR_SCAN_ON_RUNNER = (
     "running and still catch a quadratic scan. Report the fixed bound upstream, then drop these entries")
 _LINEAR_SCAN_TEST = ("tests/tools/test_approval_windows.py::TestPowerShellPositionalScriptAndAbbreviatedSwitches::"
                      "test_repeated_launcher_words_scan_in_linear_time")
+_RICH_PAYLOAD_ON_RUNNER = (
+    "hc-1317 follow-up (upstream report, Kael's OK first): wall clock on fork CI slice 4 under full load. The "
+    "timed code is byte-identical to upstream v0.23.5 (0.22-0.28 s on a developer Mac, the same as upstream's tree); "
+    "once main's new tests moved this file into slice 4, the fork's 4-vCPU ubuntu-latest took 1.19 s twice "
+    "(run 47304650281) against the test's fixed 1.0 s bound. It still runs locally and upstream. Report the fixed "
+    "bound upstream, then drop this entry")
 FORK_RUNNER_SKIPS: dict[str, str] = {
     "tests/hermes_cli/test_git_trampoline_windows_live.py::TestGitTrampolineLive::test_locate_real_git_finds_runner_git_core": _GIT_CORE_ON_RUNNER,
     "tests/hermes_cli/test_git_trampoline_windows_live.py::TestGitTrampolineLive::test_ensure_non_trampoline_git_swaps_live": _GIT_CORE_ON_RUNNER,
@@ -157,6 +163,8 @@ FORK_RUNNER_SKIPS: dict[str, str] = {
         _RESCAN_WINDOW_ON_RUNNER,
     # pytest's ids escape the newline: "\\n" is the two characters the collected id carries.
     **{f"{_LINEAR_SCAN_TEST}[{repeat * 3000}]": _LINEAR_SCAN_ON_RUNNER for repeat in ("; ssh -x", "\\n ssh -x")},
+    "tests/gateway/test_telegram_rich_messages.py::test_rich_payload_is_linear_in_unclosed_backtick_runs":
+        _RICH_PAYLOAD_ON_RUNNER,
 }
 _SLOW_BROWSE_ON_MACOS_RUNNER = (
     "hc-1203 follow-up (upstream report): upstream runs its macOS lane on 12-vCPU Blacksmith runners; on the fork's "

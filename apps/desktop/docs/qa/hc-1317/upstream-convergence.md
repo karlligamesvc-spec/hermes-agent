@@ -159,6 +159,14 @@
 
 产品面（另开票，不在本 PR）：多助手用户在 Desktop 新建助手时，宿主网关同样每次解析整个目录；机器忙或较慢时 `rescan-profiles` 先回 `pending`，调用方（`host_attach.request_serve_profile`）当作“还没接管”稍后重试，不报错，但新助手要晚一拍才可用。
 
+## 合入 main 后的 PR CI（71408dd274）
+
+合并前把 fork main 9aadbaad6f（#651 hc-1315，只动 `apexnodes-video-tools` 和插件契约测试）合进来，主 CI run 47304650281 的 slice 4/8 两次尝试都只红一条：
+
+| 测试 | 原因 | 处理 |
+|---|---|---|
+| `test_telegram_rich_messages.py::test_rich_payload_is_linear_in_unclosed_backtick_runs` | 墙钟上限写死 1.0 s，两次实测 1.197 / 1.194 s。被计时的代码与上游 v0.23.5 逐字节相同：测试文件、`rich_markdown.py`、`agent/markdown_tables.py`、`adapter.py` 同 blob，overlay 与合并解决都不在这条路径上。同一机器同一 venv 计时：v0.23.5 0.23–0.26 s，本分支 0.23–0.26 s；pytest 的 call 时间 0.22–0.28 s。合 main 前这份文件在 slice 7（整份 5.9 s 全过），main 新增的测试改变了按时长的切片，它被分到最重的 slice 4（整份 16.6 s，约慢 2.8 倍）；重跑沿用同一切片，所以两次数字一样。v0.23.6 和上游 main（455e3b1c64）都没改这条测试和被测代码 | 进 `FORK_RUNNER_SKIPS`，写法同 approval_windows 那条：只在 fork 的 GitHub Actions 里跳过，本机和上游照跑。理由里写明后续：向上游报这个固定上限，但这是对外发帖，要 Kael 先点头 |
+
 ## 待 Kael 决定
 
 1. **`gateway.debug.nous_refused`**：上游新文案提到 Nous，先按上游原文留着（与 hc-1203 的“Kael 定”那一组同类）。
@@ -191,6 +199,8 @@
 | 标题测试不持有线程对象（改回前） | `TestRuntimeNoticesNeverNameASession` 单独跑 3/3 红 |
 | 去掉 `LINUX_BUNDLE_SKIPS` 的 userland 条目 | CI run 47208030626 slice 1：`test_linux_x64_userland.py` 两档 StopIteration（第二轮 run 47194203891 同样） |
 | 去掉三条 `FORK_RUNNER_SKIPS`（rescan 两条、线性时间两档） | CI run 47208030626 slice 4/5/8 的对应失败；本机把 `GITHUB_ACTIONS=true` 去掉则 4 档照跑并通过 |
+| 去掉 rich payload 那条 `FORK_RUNNER_SKIPS` | CI run 47304650281 slice 4 两次尝试都红（1.197 / 1.194 s）；本机按仓库 addopts 跑：不设 `GITHUB_ACTIONS` 或设为 `false` 都照跑并通过，只有 `GITHUB_ACTIONS=true` 才跳过 |
+| 把这条的测试名拼错（`…_runs` → `…_runz`，先断言替换恰好 1 处） | `test_fork_runner_skips_name_real_tests_and_their_follow_up` 变红；改回后 `test_desktop_baseline_skips.py` 16 条全过 |
 | 守卫的正则改回只认 `def` | `test_fork_runner_skips_name_real_tests_and_their_follow_up` 在 async 的 rescan 条目上变红 |
 
 没在本机验证的：Playwright e2e（`segment-summary.spec.ts`）；完整打包到 beforePack 就停下（要先暂存 bundled runtime，由 CI 的 desktop-macos 构建完成），留给 `desktop-release.yml` 候选构建；Windows 构建。
