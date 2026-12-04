@@ -2,7 +2,8 @@ import '@/app/single-thread/single-thread-chat.css'
 
 import { createContext, memo, useCallback, useContext, useMemo, useRef, useState } from 'react'
 
-import { UserMessage } from '@/app/single-thread/handoff/thread-slots'
+// ApexNodes hc-1322: the 「把这套做法学下来」 request's bubble, then hc-1087's hand-over card, then the usual bubble.
+import { UserMessage } from '@/app/single-thread/learn/learn-request-message'
 import { SingleThreadEmptyState } from '@/app/single-thread/thread-empty'
 import { AssistantMessage } from '@/components/assistant-ui/thread/assistant-message'
 import { ThreadMessageList } from '@/components/assistant-ui/thread/list'
