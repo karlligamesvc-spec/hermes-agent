@@ -5,6 +5,7 @@
  * catalogs because those files are past the code-health size cap.
  *
  * The composer's chip picks a working folder. It was only ever called a project.
+ * hc-1320 adds 产物's name, which the catalogs call 交付物.
  */
 
 import type { Locale, Translations } from './types'
@@ -123,5 +124,36 @@ export const PRODUCT_DELIVERABLES_WORDS: Readonly<Record<Locale, DeliverablesWor
   'zh-hant': {
     description: '檢視、驗證並確認 APEX 做好的成果。',
     emptyDescription: 'APEX 做好的成果會出現在這裡。'
+  }
+}
+
+type ArtifactsWords = Pick<Translations['artifacts'], 'description' | 'title'>
+
+/**
+ * hc-1320: 产物's name and line in product mode, on its row in 设置 › 助手与记录 and on
+ * the page itself, so the row and the page it opens say the same thing. The catalogs
+ * call the page 交付物, which is also the name of the pages hc-1129 closes in product
+ * mode. Except in ar, whose ⌘K reads en, the titles are the ⌘K entry's words.
+ */
+export const PRODUCT_ARTIFACTS_WORDS: Readonly<Record<Locale, ArtifactsWords>> = {
+  ar: {
+    description: 'الصور ومقاطع الفيديو والملفات التي صُنعت في محادثاتك.',
+    title: 'المخرجات'
+  },
+  en: {
+    description: 'Images, videos and files made in your conversations.',
+    title: 'Artifacts'
+  },
+  ja: {
+    description: '会話の中で作った画像、動画、ファイル。',
+    title: 'アーティファクト'
+  },
+  zh: {
+    description: '对话里做出来的图片、视频和文件。',
+    title: '产物'
+  },
+  'zh-hant': {
+    description: '對話裡做出來的圖片、影片和檔案。',
+    title: '成品'
   }
 }
