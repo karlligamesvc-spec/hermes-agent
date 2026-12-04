@@ -405,7 +405,8 @@ function ConfigSettingsInner({
       )}
       {/* Device-local desktop prefs (not config.yaml) — they live here since
           keeping the machine awake and the global Quick Entry chord are both
-          power-user, this-computer-only knobs. */}
+          power-user, this-computer-only knobs. ApexNodes hc-1319: product mode
+          folds 高级 and shows the Quick Entry rows on 外观 (product-quick-entry.tsx). */}
       {activeSectionId === 'advanced' && (
         <>
           <ToggleRow
