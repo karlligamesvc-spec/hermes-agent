@@ -3,10 +3,10 @@ what the form says.
 
 ``apex_overlay.apex_blueprint_fill`` wraps ``cron.blueprint_catalog.fill_blueprint`` (Desktop's
 定时运行 form and ``/blueprint <key> field=value``) and ``hermes_cli.blueprint_cmd.build_blueprint_seed``
-(``/blueprint <key>`` asking the agent). Every test installs the seam through its own ``apply()``,
-first checks that the module attribute really is the seam (the landing assertion), and puts the
-original functions back afterwards. APEX's templates come from the real plugin, loaded by the real
-plugin loader where a test goes through the engine's own entry points.
+(``/blueprint <key>`` asking the agent). Every test that exercises it installs the seam through its
+own ``apply()`` (the ``seam`` fixture), first checks that the module attribute really is the seam (the
+landing assertion), and puts the original functions back afterwards. APEX's templates come from the
+real plugin, loaded by the real plugin loader where a test goes through the engine's own entry points.
 """
 
 from __future__ import annotations
