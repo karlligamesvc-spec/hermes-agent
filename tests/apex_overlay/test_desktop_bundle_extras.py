@@ -13,8 +13,11 @@ The bundle's extras come from ``scripts/runtime-bundle-extras.mjs``, the lazily 
      still needs the user's call), fallback only, or not used by APEX. A new upstream extra turns this
      red until someone classifies it.
   2. The extras APEX features need are in the bundle and exist in pyproject.
-  3. The premises: Feishu, the anthropic SDK (bring-your-own-key MiniMax) and document reading really
-     do install these extras on first use, and MiniMax really talks the Anthropic protocol.
+  3. The premises: the anthropic SDK (bring-your-own-key MiniMax) and document reading really do install
+     these extras on first use, and MiniMax really talks the Anthropic protocol. Feishu installs nothing
+     since v0.23.6 (hc-1318): the fork's copy of the plugin expects its dependencies from
+     ``hermes plugins install``, a step a bundled copy never runs, so the bundle is the only way lark-oapi
+     reaches a Desktop engine (the cloud image's side: test_dockerfile_sources.py).
 """
 from __future__ import annotations
 
@@ -58,13 +61,15 @@ FALLBACK_ONLY = {
 #: Not part of APEX on Desktop (other IM platforms, providers outside APEX's list, sandboxes,
 #: local TTS / wake words, telemetry).
 NOT_APEX = {
-    "audio-io", "azure-identity", "bedrock", "computer-use", "daytona", "dingtalk", "discord", "exa",
-    "fal", "google-chat", "google-meet", "kittentts", "matrix", "messaging", "mistral",
+    "audio-io", "azure-identity", "bedrock", "computer-use", "daytona", "discord", "exa",
+    "fal", "google-chat", "kittentts", "matrix", "messaging", "mistral",
     "modal", "neutts", "otlp", "parallel-web", "piper", "slack", "teams", "telegram", "trace-upload",
     "tts-premium", "vercel", "vertex", "wake", "wake-openwakeword", "wake-porcupine", "wake-sherpa",
-    "wecom",
+    # dingtalk, wecom and google-meet left core's extras in v0.23.6 (hc-1318).
     # hc-1203: v0.23.0's opt-in OS-keychain storage for the browser vault key (vault.key_storage).
     "keychain",
+    # hc-1318: v0.23.6's Matrix end-to-end encryption (python-olm); APEX connects no Matrix.
+    "matrix-e2ee",
 }
 
 
@@ -131,14 +136,20 @@ def _record_installs(monkeypatch) -> list[str]:
     return asked
 
 
-def test_feishu_installs_its_extra_on_first_use(monkeypatch):
+def test_feishu_installs_nothing_so_only_the_bundle_brings_its_sdk(monkeypatch):
+    """Up to v0.23.5 core's Feishu adapter installed its extra on first use (into a pm generation a Desktop
+    engine never loads). The plugin the fork bundles since v0.23.6 only reports: without lark-oapi it says
+    no and asks pm for nothing, so the gateway leaves Feishu down unless the bundle ships the SDK."""
     from plugins.platforms.feishu import adapter
 
     asked = _record_installs(monkeypatch)
     monkeypatch.setattr(adapter, "FEISHU_AVAILABLE", False)
+    monkeypatch.setattr(adapter, "_lark_sdk_installed", lambda: False)
 
     assert adapter.check_feishu_requirements() is False
-    assert asked == ["feishu"]
+    assert adapter.feishu_deps_present() is False
+    assert asked == []
+    assert "feishu" in bundle_extras()
 
 
 def test_the_anthropic_sdk_installs_its_extra_on_first_use(monkeypatch):

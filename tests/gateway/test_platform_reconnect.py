@@ -147,7 +147,7 @@ class TestStartupPlatformIsolation:
                                 with patch("gateway.run.asyncio.create_task", side_effect=fake_create_task):
                                     assert await runner.start() is True
                                     for _ in range(50):
-                                        if Platform.FEISHU in runner.adapters:
+                                        if Platform("feishu") in runner.adapters:
                                             break
                                         await asyncio.sleep(0.01)
 

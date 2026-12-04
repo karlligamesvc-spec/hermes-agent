@@ -1,6 +1,6 @@
 """hc-976: every Chinese IM channel turns the runtime's session banners into one plain sentence.
 
-For WeChat, WeCom, WeCom callback, DingTalk, QQ and Feishu, in zh and en, the gateway renders the
+For WeChat, QQ and Feishu, in zh and en, the gateway renders the
 banners for real — ``_hmwa_deliver_auto_reset_notice`` and ``_handle_reset_command`` with the real
 ``t()`` and ``_format_session_info()`` — and hands them to the channel's real adapter with the
 ``cn_im_banners`` seam applied. Only the platform transport underneath each adapter's own ``send()``
@@ -54,52 +54,6 @@ def _weixin(monkeypatch, sent: list[str]):
     return adapter
 
 
-def _wecom(monkeypatch, sent: list[str]):
-    from plugins.platforms.wecom.adapter import WeComAdapter
-
-    async def transport(_target, body, *_args, **_kwargs):
-        sent.append(_payload(body))
-        return {"errcode": 0, "headers": {"req_id": "req-1"}}
-
-    adapter = WeComAdapter(PlatformConfig(enabled=True))
-    adapter._send_request = transport
-    adapter._send_reply_request = transport
-    return adapter
-
-
-def _wecom_callback(monkeypatch, sent: list[str]):
-    from plugins.platforms.wecom.callback_adapter import WecomCallbackAdapter
-
-    app = {"name": "test-app", "corp_id": "ww1234567890", "corp_secret": "test-secret", "agent_id": "1000002",
-           "token": "test-callback-token", "encoding_aes_key": "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"}
-
-    class _Client:
-        async def post(self, _url, json=None, **_kwargs):
-            sent.append(_payload(json))
-            return SimpleNamespace(json=lambda: {"errcode": 0, "msgid": "msg-1"})
-
-    adapter = WecomCallbackAdapter(PlatformConfig(
-        enabled=True, extra={"mode": "callback", "host": "127.0.0.1", "port": 0, "apps": [app]}))
-    adapter._access_tokens["test-app"] = {"token": "tok", "expires_at": 9999999999}
-    adapter._user_app_map["ww1234567890:alice"] = "test-app"
-    adapter._http_client = _Client()
-    return adapter
-
-
-def _dingtalk(monkeypatch, sent: list[str]):
-    from plugins.platforms.dingtalk.adapter import DingTalkAdapter
-
-    async def post(_url, json=None, **_kwargs):
-        sent.append(_payload(json))
-        return SimpleNamespace(status_code=200, text="OK")
-
-    adapter = DingTalkAdapter(PlatformConfig(enabled=True))
-    adapter._http_client = SimpleNamespace(post=post)
-    # The session webhook an inbound message leaves behind; a reply cannot go out without one.
-    adapter._session_webhooks["cid-ding"] = ("https://dingtalk.example/webhook", 0)
-    return adapter
-
-
 def _qqbot(monkeypatch, sent: list[str]):
     from plugins.platforms.qqbot.adapter import QQAdapter
 
@@ -138,12 +92,10 @@ class Channel:
 
 
 CHANNELS = [
-    Channel("weixin", Platform.WEIXIN, "wxid_test123", _weixin),
-    Channel("wecom", Platform.WECOM, "wecom-user-1", _wecom),
-    Channel("wecom_callback", Platform.WECOM_CALLBACK, "ww1234567890:alice", _wecom_callback),
-    Channel("dingtalk", Platform.DINGTALK, "cid-ding", _dingtalk),
-    Channel("qqbot", Platform.QQBOT, "qq-openid-1", _qqbot),
-    Channel("feishu", Platform.FEISHU, "oc_chat", _feishu),
+    # WeCom and DingTalk left core in v0.23.6 and are retired here (hc-1300, hc-1318).
+    Channel("weixin", Platform("weixin"), "wxid_test123", _weixin),
+    Channel("qqbot", Platform("qqbot"), "qq-openid-1", _qqbot),
+    Channel("feishu", Platform("feishu"), "oc_chat", _feishu),
 ]
 ids = [channel.key for channel in CHANNELS]
 
@@ -151,12 +103,9 @@ ids = [channel.key for channel in CHANNELS]
 def _adapter_classes() -> list[type]:
     from plugins.platforms.qqbot.adapter import QQAdapter
     from plugins.platforms.weixin.adapter import WeixinAdapter
-    from plugins.platforms.dingtalk.adapter import DingTalkAdapter
     from plugins.platforms.feishu.adapter import FeishuAdapter
-    from plugins.platforms.wecom.adapter import WeComAdapter
-    from plugins.platforms.wecom.callback_adapter import WecomCallbackAdapter
 
-    return [WeixinAdapter, WeComAdapter, WecomCallbackAdapter, DingTalkAdapter, QQAdapter, FeishuAdapter]
+    return [WeixinAdapter, QQAdapter, FeishuAdapter]
 
 
 @pytest.fixture

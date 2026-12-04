@@ -99,6 +99,8 @@ _SEAM_MODULES = (
     "install_approval",
     # hc-1275 an essential skill listed in skills.disabled (hermes-agent on Desktop) is not listed either.
     "essential_skill_opt_out",
+    # hc-1318 a bundled IM platform's own toolsets (feishu_doc, feishu_drive) default on for it only.
+    "bundled_im_plugins",
 )
 
 

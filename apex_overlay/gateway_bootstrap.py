@@ -13,6 +13,15 @@ adapter was created.  Reconnects and every other platform use upstream's
 method unchanged.  This avoids copying the large, fast-moving startup loop.
 Since v0.23.5 the boot reaches it through ``_prepare_primary_adapter`` →
 ``_create_adapter_off_loop_deps``, which still calls it on the event loop.
+
+The background task wires, publishes and (on failure) queues the adapter with
+boot's own helpers (``_wire_adapter_handlers``, ``_publish_primary_adapter``,
+``_startup_retry_entry``), so what upstream adds to them reaches Feishu too
+(v0.23.6 added the platform-event handler and dropped the Teams pipeline wiring
+this file used to copy). Told there is no adapter, boot stamps Feishu
+``adapter_unavailable`` until the background connect stamps it ``connected``; it
+never queues Feishu for the reconnect watcher, since a bundled platform counts
+as registered (``_adapter_may_heal`` is False).
 """
 
 from __future__ import annotations
@@ -47,31 +56,21 @@ def _is_feishu(platform: Any) -> bool:
 
 
 def _prepare_background_adapter(self, adapter: Any) -> None:
-    """Mirror v0.20's callback wiring before a cold adapter connect."""
-    adapter.set_message_handler(self._primary_message_handler())
-    adapter.set_fatal_error_handler(self._handle_adapter_fatal_error)
-    adapter.set_session_store(self.session_store)
-    adapter.set_busy_session_handler(self._handle_active_session_busy_message)
-    set_reaction = getattr(adapter, "set_reaction_handler", None)
-    if callable(set_reaction):
-        set_reaction(self._handle_reaction_event)
-    adapter.set_topic_recovery_fn(self._recover_telegram_topic_thread_id)
-    adapter.set_authorization_check(self._make_adapter_auth_check(adapter.platform))
-    adapter._busy_text_mode = self._busy_text_mode
+    """The callbacks boot wires on a created primary adapter before it connects."""
+    self._wire_adapter_handlers(adapter)
 
 
 def _register_background_adapter(self, platform: Any, adapter: Any) -> None:
-    self.adapters[platform] = adapter
-    self._sync_voice_mode_state_to_adapter(adapter)
-    if hasattr(adapter, "_voice_input_callback"):
-        adapter._voice_input_callback = self._handle_voice_channel_input
+    """Publish the connected adapter as boot does and stamp its status; a receive path the adapter has not
+    confirmed yet reads ``retrying``, as at boot."""
+    self._publish_primary_adapter(platform, adapter)
     self.delivery_router.adapters = self.adapters
-    self._wire_teams_pipeline_runtime()
+    degraded = adapter.send_path_degraded
     self._update_platform_runtime_status(
         platform.value,
-        platform_state="connected",
+        platform_state="retrying" if degraded else "connected",
         error_code=None,
-        error_message=None,
+        error_message=adapter.DEGRADED_STATUS_MESSAGE if degraded else None,
     )
 
 
@@ -92,13 +91,7 @@ def _queue_platform_retry(
         error_message=error_message,
     )
     if retryable:
-        self._failed_platforms[platform] = {
-            "config": platform_config,
-            "attempts": 1,
-            "next_retry": time.monotonic() + 30,
-            "credential_claim": self._adapter_credential_claim(platform, adapter),
-            "listener_claim": self._adapter_listener_claim(platform, adapter),
-        }
+        self._failed_platforms[platform] = self._startup_retry_entry(platform, adapter, platform_config)
 
 
 async def _create_and_connect_adapter_in_background(

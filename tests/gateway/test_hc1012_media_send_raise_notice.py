@@ -38,7 +38,7 @@ def _weixin() -> tuple[WeixinAdapter, list[str], AsyncMock]:
 
 
 def _event() -> MessageEvent:
-    return MessageEvent(text="", source=SessionSource(platform=Platform.WEIXIN, chat_id="wxid_kael"))
+    return MessageEvent(text="", source=SessionSource(platform=Platform("weixin"), chat_id="wxid_kael"))
 
 
 async def _deliver(adapter, media_files, local_files):

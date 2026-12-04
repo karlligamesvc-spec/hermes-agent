@@ -18,7 +18,8 @@ fork's ``gateway/platforms/feishu.py``; upstream v0.18 deleted that file when it
 migrated Feishu to a bundled plugin (``plugins/platforms/feishu/adapter.py``,
 upstream 5600105478) and has no equivalent (``send_typing`` is a documented
 no-op for Feishu), so the heartbeat now rides this seam to keep the upstream
-adapter file byte-for-byte upstream.
+adapter file byte-for-byte upstream. (v0.23.6 moved the plugin out of core; the fork vendors it at the
+same path, apex_overlay/bundled_im_plugins.py, hc-1318.)
 
 How the seam attaches (v0.18 retarget)
 ======================================

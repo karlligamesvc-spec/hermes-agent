@@ -327,4 +327,10 @@ def legacy_bundle_toolsets(name: str) -> tuple[str, ...]:
 def feature_in_use(feature: LeftCoreFeature, home: Path, *, process_env: bool = False) -> bool:
     """*home* uses *feature*: its :attr:`~LeftCoreFeature.in_use` predicate, or a configured route at one of
     its :attr:`~LeftCoreFeature.hosts` (:func:`routes_at_hosts`)."""
+    try:  # ApexNodes hc-1318: a platform still bundled here did not leave core (apex_overlay/bundled_im_plugins.py)
+        from apex_overlay.bundled_im_plugins import core_bundles
+    except ImportError:  # a tree without the APEX overlay: upstream's rows
+        core_bundles = None
+    if core_bundles is not None and core_bundles(feature.platform):
+        return False
     return feature.in_use(home, process_env=process_env) or bool(feature.hosts and routes_at_hosts(home, feature.hosts))
