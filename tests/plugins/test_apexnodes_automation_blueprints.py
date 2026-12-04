@@ -235,6 +235,24 @@ def test_user_facing_copy_has_no_engine_words():
             assert not [text for text in shown if engine_words.search(text)], spec["key"]
 
 
+def test_a_time_field_gives_an_example_and_names_no_clock_format():
+    # Desktop draws the field as a time picker in the system's clock format, which can read "08:00 PM";
+    # a help line saying 24-hour under it contradicts what the user sees (hc-1321 screenshots).
+    clock_format = re.compile(r"24|小时制|hour", re.IGNORECASE)
+    time_slots = [
+        (language, spec["key"], slot)
+        for language in ("zh", "en")
+        for spec in TEMPLATES.blueprint_specs(language)
+        for slot in spec["slots"]
+        if slot["type"] == "time"
+    ]
+
+    assert len(time_slots) == 6  # landing: three templates with a time of day, in two languages
+    for language, key, slot in time_slots:
+        assert slot["default"] in slot["help"], (language, key)
+        assert not clock_format.search(slot["help"]), (language, key, slot["help"])
+
+
 def test_the_multi_link_fields_are_the_ones_desktop_draws_as_text_areas():
     assert TEMPLATES.LINKS_FIELD_SUFFIX == CASES["links_field_suffix"]
     for language in ("zh", "en"):

@@ -82,7 +82,9 @@ def ui_language() -> str:
 def _time_slot(label: ZhEn, default: str) -> dict[str, Any]:
     return {
         "name": "time", "type": "time", "label": label, "default": default,
-        "help": ZhEn(f"24 小时制，比如 {default}", f"24-hour time, e.g. {default}"),
+        # Not "24 小时制": Desktop draws a time picker in the OS clock format, so "08:00 PM" can sit
+        # above a line saying 24-hour (hc-1321 screenshots); an example reads right either way.
+        "help": ZhEn(f"比如 {default}", f"e.g. {default}"),
     }
 
 
