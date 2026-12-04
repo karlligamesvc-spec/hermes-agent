@@ -123,8 +123,9 @@ hc-1085 已经收起了开发者页面的 ⌘K 导航行（`nav-skills` 等）�
 
 ## 门禁
 
-- UI 全量（`vitest run --project ui`，修复并重录 golden 之后）：1164 个文件，13270 条通过，6 条 skip。之后又改了两处小地方（`desktop-slash-commands.ts` 合并两段注释；`dev-pages-fold-exits.test.tsx` 改用 `render()` 返回的 `baseElement`，不碰全局 `document`），改完重跑了 `desktop-slash-commands.test.ts`、`journey-product.test.tsx`、`dev-pages-fold-exits.test.tsx`，全绿。
-- `pnpm run check:lint` 的三步：`typecheck`、`typecheck:e2e`、`lint`。lint 0 error；484 条 warning 都是存量，本 PR 改动的行上没有。
+- UI 全量（`vitest run --project ui`）：1164 个文件，13270 条通过，6 条 skip。跑过两次：一次在修复并重录 golden 之后；一次是反向验证 R13，用的就是提交的代码，只多了 `wiring.tsx` 那一行注入（没有测试看得到它）。
+- 最后一个提交只动排版：用 Prettier 排了本 PR 自己写的、原本不合 Prettier 的三处（两个新测试文件，和 `desktop-slash-commands.ts` 新加的联合类型），再在 `journey-product.test.tsx` 补一个空行（eslint 的 `padding-line-between-statements`），并更新这一节。别的文件里原本就不合 Prettier 的行没动。排完重跑了这三个文件对应的测试和 `check:lint`。
+- `pnpm run check:lint` 的三步：`typecheck`、`typecheck:e2e`、`lint`。lint 0 error；483 条 warning 都是存量，本 PR 改动的行上没有。
 - 代码健康棘轮（`scripts/code_health --base a7457cc935`）：16 个文件，0 blocking，0 advisory。`ContribWiring` 已经超过函数长度目标（只许不涨），`wiring.tsx` 多解构一个 `sessionImportOpen`，同时删掉一个空行抵消。
 
 ## 没做的

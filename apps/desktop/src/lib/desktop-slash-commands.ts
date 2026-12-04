@@ -83,13 +83,7 @@ export type DesktopPickerId = 'model' | 'session'
  * Why a known Hermes command has no desktop UI surface. `product` is never the
  * registry's: hc-1324 gives it in single-thread product mode only.
  */
-export type DesktopUnavailableReason =
-  | 'advanced'
-  | 'composer-voice'
-  | 'messaging'
-  | 'product'
-  | 'settings'
-  | 'terminal'
+export type DesktopUnavailableReason = 'advanced' | 'composer-voice' | 'messaging' | 'product' | 'settings' | 'terminal'
 
 /**
  * How the desktop fulfils a command. This is the single discriminator the

@@ -59,7 +59,14 @@ function Harness({
   requestGateway: (method: string, params?: Record<string, unknown>) => Promise<never>
 }) {
   const activeSessionIdRef = useRef<null | string>(SESSION)
-  const state = useRef({ awaitingResponse: false, busy: false, messages: [], streamId: null, turnStartedAt: null } as never)
+
+  const state = useRef({
+    awaitingResponse: false,
+    busy: false,
+    messages: [],
+    streamId: null,
+    turnStartedAt: null
+  } as never)
 
   const { submitText } = usePromptActions({
     activeSessionId: SESSION,
@@ -105,7 +112,9 @@ async function harness() {
   let typed: null | Typed = null
 
   await act(async () => {
-    render(<Harness onReady={ready => (typed = ready)} openMemoryGraph={openMemoryGraph} requestGateway={requestGateway} />)
+    render(
+      <Harness onReady={ready => (typed = ready)} openMemoryGraph={openMemoryGraph} requestGateway={requestGateway} />
+    )
   })
 
   return { openMemoryGraph, requestGateway, typed: typed! }

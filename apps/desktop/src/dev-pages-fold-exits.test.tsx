@@ -252,7 +252,8 @@ const EXITS: Record<string, string> = {
     'the subagent group’s 「Agents」 button: drawn only for a stack with no session, which has no subagents',
   'app/chat/route-tile.tsx → MESSAGING_ROUTE':
     'a page tile opened from the developer sidebar: product mode leaves it out (hc-1324)',
-  'app/chat/route-tile.tsx → SKILLS_ROUTE': 'a page tile opened from the developer sidebar: product mode leaves it out (hc-1324)',
+  'app/chat/route-tile.tsx → SKILLS_ROUTE':
+    'a page tile opened from the developer sidebar: product mode leaves it out (hc-1324)',
   'app/chat/sidebar/profile-switcher.tsx → PROFILES_ROUTE':
     'the session sidebar’s profile menu; product mode shows the single-thread sidebar',
   'app/command-palette/index.tsx → AGENTS_ROUTE': '⌘K nav-agents: folded (hc-1085)',
@@ -268,7 +269,8 @@ const EXITS: Record<string, string> = {
   'app/hooks/use-keybinds.ts → MESSAGING_ROUTE': 'the nav.messaging shortcut: inert in product mode',
   'app/hooks/use-keybinds.ts → PROFILES_ROUTE': 'the nav.profiles shortcut: inert in product mode',
   'app/hooks/use-keybinds.ts → SKILLS_ROUTE': 'the nav.skills shortcut: inert in product mode',
-  'app/session/hooks/use-route-resume.ts → /messaging': 'not a way in: keeps a reload on the page from resuming a session',
+  'app/session/hooks/use-route-resume.ts → /messaging':
+    'not a way in: keeps a reload on the page from resuming a session',
   'app/session/hooks/use-route-resume.ts → /skills': 'not a way in: keeps a reload on the page from resuming a session',
   'app/settings/moved-tabs.ts → SKILLS_ROUTE':
     'old Settings › MCP / 插件 links: product mode keeps them on 个性化 (hc-1324)',
@@ -278,7 +280,8 @@ const EXITS: Record<string, string> = {
     'openAgents (the status bar, which product mode drops): the overlay never opens in product mode (hc-1324)',
   'app/shell/hooks/use-overlay-routing.ts → STARMAP_ROUTE':
     'openStarmap, /journey’s action: the command answers with a hint, and the overlay never opens (hc-1324)',
-  'app/shell/hooks/use-statusbar-items.tsx → WEBHOOKS_ROUTE': 'the status bar’s webhooks item; product mode’s bar drops it',
+  'app/shell/hooks/use-statusbar-items.tsx → WEBHOOKS_ROUTE':
+    'the status bar’s webhooks item; product mode’s bar drops it',
   'lib/desktop-slash-commands.ts → /skills': 'the /skills slash command, not the page: it answers with a note',
   'plugins/kanban/api.ts → /profiles': 'the Kanban plugin’s API path, not a route',
   'store/business-workspace.ts → SKILLS_ROUTE':
@@ -316,11 +319,15 @@ describe('census: every route into a developer page', () => {
 
       const source = withoutComments(readFileSync(file, 'utf8'))
 
-      for (const match of source.matchAll(/\b(SKILLS|MESSAGING|STARMAP|PROFILES|AGENTS|SESSION_IMPORT|WEBHOOKS)_ROUTE\b/g)) {
+      for (const match of source.matchAll(
+        /\b(SKILLS|MESSAGING|STARMAP|PROFILES|AGENTS|SESSION_IMPORT|WEBHOOKS)_ROUTE\b/g
+      )) {
         found.add(`${name} → ${match[0]}`)
       }
 
-      for (const match of source.matchAll(/['"`](\/(?:skills|messaging|starmap|profiles|agents|session-import|webhooks))\b/g)) {
+      for (const match of source.matchAll(
+        /['"`](\/(?:skills|messaging|starmap|profiles|agents|session-import|webhooks))\b/g
+      )) {
         found.add(`${name} → ${match[1]}`)
       }
     }
