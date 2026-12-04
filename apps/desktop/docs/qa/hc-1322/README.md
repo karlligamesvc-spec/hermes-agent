@@ -142,3 +142,14 @@
 - `createdBy` 的取值靠读引擎代码（`tools/skill_usage.py`、`agent/learning_graph.py`）和引擎已有测试确认，没在真实引擎上读过 graph。
 - 没在 Windows 上测。
 - ⌘K 搜索行和 `/journey` 进技能页、星图这两个原有出口只读了代码（见 PR 出口清单）。
+
+## 截图
+
+截图来自渲染预览（真实组件 + 假数据），不是打包产物；打包验收等下一次 Desktop 候选包。
+
+- [1-add-menu-learn-entry.jpg](screenshots/1-add-menu-learn-entry.jpg)：产品模式，回复做完以后点输入框左边的「+」：「把这套做法学下来」和下面那行小字，排在「生成」后面。
+- [2-add-menu-learn-entry-busy.jpg](screenshots/2-add-menu-learn-entry-busy.jpg)：正在回复时同一个菜单，这一行是灰的，鼠标停上去显示「它还在做，等做完再学」。
+- [3-thread-learn-request-bubble.jpg](screenshots/3-thread-learn-request-bubble.jpg)：线程里用户消息是引擎的 `/learn` 指令（以 `[/learn] ` 开头的英文），显示成「把这套做法学下来」，后面是助手的回复。
+- [4-settings-memory-learned-methods.jpg](screenshots/4-settings-memory-learned-methods.jpg)：设置 › 记忆，「它记得什么」下面的「学会的做法」列出两条：「家常菜选题三步法」（你让它学的）和「口播稿压到 30 秒」（它自己总结的）；假数据里随 APEX 带的做法、装的做法和记忆卡片都没列出来。
+- [5-learned-method-delete-confirm.jpg](screenshots/5-learned-method-delete-confirm.jpg)：点「口播稿压到 30 秒」的「删除」后的确认框。
+- [6-settings-memory-learned-methods-empty.jpg](screenshots/6-settings-memory-learned-methods-empty.jpg)：一条都没有时的「学会的做法」。
