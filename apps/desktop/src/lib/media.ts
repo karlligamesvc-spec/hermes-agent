@@ -147,6 +147,23 @@ export function mediaMarkdownHref(path: string): string {
   return `#media:${markdownHrefComponent(path)}`
 }
 
+/**
+ * ApexNodes hc-1320: upstream's helper (#84361), for 产物's local open. Escape only the
+ * URL-structural characters in a filesystem path so the WHATWG parser (and Node's
+ * `fileURLToPath` in the main process) keeps the whole path: a raw `#`/`?` is parsed as
+ * fragment/query and truncates the path, and a raw `%` that isn't a valid hex escape
+ * makes decoding throw. Spaces, unicode and Windows drive letters stay literal.
+ */
+export function pathToLocalFileUrl(path: string): string {
+  if (/^file:/i.test(path)) {
+    return path
+  }
+
+  const escaped = path.replace(/%/g, '%25').replace(/#/g, '%23').replace(/\?/g, '%3F')
+
+  return `file://${escaped}`
+}
+
 export function isInlineMediaSrc(path: string): boolean {
   return /^(?:https?|data):/i.test(path)
 }
