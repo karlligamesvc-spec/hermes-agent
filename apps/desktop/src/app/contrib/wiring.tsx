@@ -311,6 +311,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
     profilesOpen,
     profileStatsOpen,
     resetOverlayReturnRoute,
+    sessionImportOpen,
     settingsOpen,
     starmapOpen,
     toggleCommandCenter,
@@ -1375,7 +1376,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
         </Suspense></AccountWorkspace>
       )}
 
-      {currentView === 'session-import' && (
+      {sessionImportOpen && (
         <SessionImportView
           key={`${activeConnectionId}:${activeGatewayProfile}`}
           onClose={closeOverlayToPreviousRoute}
@@ -1416,7 +1417,6 @@ export function ContribWiring({ children }: { children: ReactNode }) {
           <ProfilesView onClose={closeOverlayToPreviousRoute} />
         </Suspense>
       )}
-
       {profileStatsOpen && (
         <Suspense fallback={null}>
           <AccountWorkspace><ProfileStatsView onClose={closeOverlayToPreviousRoute} onOpenSettings={() => navigate(SETTINGS_ROUTE)} /></AccountWorkspace>

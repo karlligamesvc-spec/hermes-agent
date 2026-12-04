@@ -20,6 +20,8 @@ export interface SingleThreadCopy {
   /** The activity line's accessible name. */
   activity: string
   hideProcess: string
+  /** hc-1324: `/journey` (`/learning`, `/memory-graph`) typed in single-thread mode: no memory graph opens. */
+  journeySlashHint: string
   /** `/model` or `/moa` typed in single-thread mode: nothing runs. */
   modelSlashHint: string
   showProcess: string
@@ -37,6 +39,7 @@ export function waitingLine(copy: SingleThreadCopy, ask: WaitingAsk): string {
 const en: SingleThreadCopy = {
   activity: 'What APEX is doing',
   hideProcess: 'Hide the process',
+  journeySlashHint: 'See what’s remembered in Settings › Memory.',
   modelSlashHint: 'No model to pick: APEX sorts that out for each job.',
   showProcess: 'See the process',
   waitingForYou: 'Waiting for you',
@@ -46,6 +49,7 @@ const en: SingleThreadCopy = {
 const zh: SingleThreadCopy = {
   activity: 'APEX 在做的事',
   hideProcess: '收起过程',
+  journeySlashHint: '记住的内容在「设置 › 记忆」里看。',
   modelSlashHint: '不用选模型，APEX 会按要做的事自己安排。',
   showProcess: '看过程',
   waitingForYou: '等你决定',
@@ -55,6 +59,7 @@ const zh: SingleThreadCopy = {
 const zhHant: SingleThreadCopy = {
   activity: 'APEX 在做的事',
   hideProcess: '收起過程',
+  journeySlashHint: '記住的內容在「設定 › 記憶」裡看。',
   modelSlashHint: '不用選模型，APEX 會按要做的事自己安排。',
   showProcess: '看過程',
   waitingForYou: '等你決定',
