@@ -39,7 +39,9 @@ _RETRY_HINT = "   💡 Try /new to start a fresh conversation, or /compress to r
 # overflow (request ≈ window) never lands below half.
 _UNEXPLAINED_REJECTION_FRACTION = 0.5
 
-_MINIMAX_ANTHROPIC_URLS = ("https://api.minimax.io/anthropic", "https://api.minimaxi.com/anthropic")
+_MINIMAX_ANTHROPIC_URLS = (
+    "https://api.minimax.io/anthropic", "https://api.minimaxi.com/anthropic", "https://api.minimax.cn/anthropic",
+)
 
 
 @dataclass
