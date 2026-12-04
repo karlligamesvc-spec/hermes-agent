@@ -41,7 +41,7 @@
   },
   "/settings?tab=config:memory": {
     "location": "/settings?tab=config:memory",
-    "page": "记忆登录 APEX 账号后，这里会列出它记得的事，每条都能改、删、加。",
+    "page": "记忆登录 APEX 账号后，这里会列出它记得的事，每条都能改、删、加。学会的做法你让它学下来的，和它自己总结的做法，都只存在这台电脑上：这台电脑上的助手会照着做，云端的微信、飞书助手看不到。现在读不到，稍后再来看。",
     "rail": "config:personalization *config:memory config:voice notifications config:appearance im usage config:model providers about"
   },
   "/settings?tab=config:voice": {

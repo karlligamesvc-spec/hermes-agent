@@ -10,7 +10,8 @@
  *   message goes out. `/new` alone opens a segment and sends nothing — the
  *   thread never forks (the same guard Bot Mode puts on its canonical chat);
  *   the composer clears as for a sent message (hc-1226), and keeps `/new`
- *   only when no segment could open.
+ *   only when no segment could open. hc-1322: `/learn` never opens one; it
+ *   learns from the segment as it stands.
  * - On the empty thread (no thread yet): the message goes out and the session
  *   it creates is claimed as the thread (titled {@link MAIN_THREAD_TITLE}).
  * - Anywhere else (an earlier conversation; the thread still being looked up,
@@ -52,6 +53,7 @@ import { $activeSessionId, $busy, $gatewayState, $messages, $selectedStoredSessi
 import { isSingleThreadMode } from '@/store/single-thread'
 import { $currentBotProfile, $multiBotMode, isMultiBotMode } from '@/store/single-thread-bots'
 
+import { isLearnCommand } from './learn/learn-request'
 import {
   isRestartRequest,
   isSlashBranch,
@@ -257,6 +259,24 @@ function waitForThread(draft: ComposerDraft, message: string): ComposerMiddlewar
   return COMPOSER_SEND_TAKEN
 }
 
+/**
+ * Which new segment a send in the thread opens first, if any. hc-1322: none for `/learn`
+ * (「把这套做法学下来」 or typed): it learns from the conversation as it stands, and a new
+ * segment's summary keeps no 做法 ({@link SEGMENT_FOCUS}), so folding first would leave
+ * nothing to learn from.
+ */
+function newSegmentReason(text: string): null | SegmentReason {
+  if (isRestartRequest(text)) {
+    return 'restart'
+  }
+
+  if (isLearnCommand(text)) {
+    return null
+  }
+
+  return segmentBoundary(lastActivitySeconds($messages.get()), Date.now() / 1000)
+}
+
 /** The middleware itself. `request` is read at call time so it always reaches the live socket. */
 export async function singleThreadSend(
   draft: ComposerDraft,
@@ -318,9 +338,7 @@ export async function singleThreadSend(
     return COMPOSER_SEND_DONE
   }
 
-  const reason: null | SegmentReason = isRestartRequest(draft.text)
-    ? 'restart'
-    : segmentBoundary(lastActivitySeconds($messages.get()), Date.now() / 1000)
+  const reason = newSegmentReason(draft.text)
 
   if (reason) {
     await startThreadSegment(gateway, reason)
