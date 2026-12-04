@@ -63,28 +63,30 @@ function LearnedMethodsList() {
       {listing.status === 'ready' ? (
         <div className="p5-card p5-rows mt-3.5">
           {listing.methods.length === 0 && (
-            <ListRow title={<span className="font-normal text-(--ui-text-tertiary)">{copy.empty}</span>} />
+            // wide: one column, so the line runs the card's whole width.
+            <ListRow title={<span className="font-normal text-(--ui-text-tertiary)">{copy.empty}</span>} wide />
           )}
+          {/* Not ListRow: its second column keeps 13.5-20rem for a settings control, which
+              squeezed a 做法's description into half the card. The text takes the row, 删除 its end. */}
           {listing.methods.map(method => (
-            <div data-learned-method={method.id} key={method.id}>
-              <ListRow
-                action={
-                  <Button
-                    onClick={() => {
-                      setTarget(method)
-                      setConfirming(true)
-                    }}
-                    size="xs"
-                    type="button"
-                    variant="ghost"
-                  >
-                    {copy.remove}
-                  </Button>
-                }
-                description={method.description || undefined}
-                hint={copy.origin[method.origin]}
-                title={<span className="wrap-anywhere">{method.name}</span>}
-              />
+            <div className="flex min-h-15 items-center gap-3 py-3.5" data-learned-method={method.id} key={method.id}>
+              <div className="min-w-0 flex-1">
+                <div className="p5-row-title wrap-anywhere">{method.name}</div>
+                {method.description && <div className="p5-row-desc">{method.description}</div>}
+                <div className="p5-row-hint">{copy.origin[method.origin]}</div>
+              </div>
+              <Button
+                className="shrink-0"
+                onClick={() => {
+                  setTarget(method)
+                  setConfirming(true)
+                }}
+                size="xs"
+                type="button"
+                variant="ghost"
+              >
+                {copy.remove}
+              </Button>
             </div>
           ))}
         </div>

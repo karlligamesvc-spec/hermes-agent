@@ -68,7 +68,7 @@ const en: LearnedMethodsCopy = {
 const zh: LearnedMethodsCopy = {
   entry: {
     label: '把这套做法学下来',
-    hint: '整理成以后能照着做的步骤，存在这台电脑上',
+    hint: '整理成照着做的步骤，存在这台电脑上',
     busy: '它还在做，等做完再学',
     nothingYet: '先让它做完一件事，再来学'
   },
@@ -91,7 +91,7 @@ const zh: LearnedMethodsCopy = {
 const zhHant: LearnedMethodsCopy = {
   entry: {
     label: '把這套做法學下來',
-    hint: '整理成以後能照著做的步驟，存在這台電腦上',
+    hint: '整理成照著做的步驟，存在這台電腦上',
     busy: '它還在做，等做完再學',
     nothingYet: '先讓它做完一件事，再來學'
   },

@@ -153,3 +153,11 @@
 - [4-settings-memory-learned-methods.jpg](screenshots/4-settings-memory-learned-methods.jpg)：设置 › 记忆，「它记得什么」下面的「学会的做法」列出两条：「家常菜选题三步法」（你让它学的）和「口播稿压到 30 秒」（它自己总结的）；假数据里随 APEX 带的做法、装的做法和记忆卡片都没列出来。
 - [5-learned-method-delete-confirm.jpg](screenshots/5-learned-method-delete-confirm.jpg)：点「口播稿压到 30 秒」的「删除」后的确认框。
 - [6-settings-memory-learned-methods-empty.jpg](screenshots/6-settings-memory-learned-methods-empty.jpg)：一条都没有时的「学会的做法」。
+
+截图暴露、已在本票修掉的两处（第 1、4、5、6 张是修完后重拍的）：
+
+- 「+」菜单那行小字原来是「整理成以后能照着做的步骤，存在这台电脑上」，在菜单宽度里折成两行，「脑上」单独落到第二行。改成「整理成照着做的步骤，存在这台电脑上」（繁体同改），一行放下。
+- 「学会的做法」原来用设置页的 `ListRow`：它在 40rem 以上是两列网格，右列固定留 13.5–20rem 给控件，描述和空状态只能用卡片左半边，空状态还在「输入框」中间断行。做法行改成文字占满、「删除」靠右；空状态改成 `wide` 行。新测试「gives a 做法 and the empty line the card’s whole width」：做法行退回 `ListRow`、或空状态去掉 `wide`，都会变红。
+
+截图里看到、不是本票引入的：设置里打开确认框时，遮罩在设置面板下面，只有面板外变暗（设置里的确认框都这样）。
+

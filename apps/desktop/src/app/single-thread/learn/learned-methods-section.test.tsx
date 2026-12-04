@@ -157,6 +157,25 @@ describe('学会的做法 on Settings › 记忆, single-thread product mode', (
     expect(screen.getByText(COPY.empty)).toBeTruthy()
   })
 
+  // Settings' `.p5-row` is a two-column grid at 40rem and up, the second column (13.5-20rem) kept for a
+  // control even when there is none; a 做法's description and the empty line wrapped at half the card
+  // there (hc-1322 screenshots). `data-wide` rows are one column.
+  it('gives a 做法 and the empty line the card’s whole width', async () => {
+    await renderSection()
+
+    expect(rowOf(ASKED.id).textContent).toContain('按开头、高潮、结尾剪，配字幕。')
+    expect(rowOf(ASKED.id).closest('.p5-row')).toBeNull()
+    expect(rowOf(ASKED.id).querySelector('.p5-row')).toBeNull()
+
+    cleanup()
+    hermes.getStarmapGraph.mockResolvedValue(graph(...SHIPPED))
+    await renderSection()
+
+    const row = screen.getByText(COPY.empty).closest<HTMLElement>('.p5-row')
+
+    expect(row?.dataset.wide).toBe('true')
+  })
+
   it('says it cannot read them when the engine does not answer', async () => {
     hermes.getStarmapGraph.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:9119'))
     await renderSection()
