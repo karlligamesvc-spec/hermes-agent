@@ -213,8 +213,13 @@ jobs:
           HERMES_TEST_WORKERS: ${{ matrix.marker == 'windows' && '2' || '' }}
           # The slowest desktop_update PowerShell files run past the 300 s default here (they pass
           # test by test, then get killed); the Windows E2E job below already allows 900 s.
+          # ApexNodes hc-1318: macOS 600 s. This lane restores no test_durations.json, so the runner's
+          # 3x-last-duration headroom never applies and every file gets the flat cap. v0.23.6's
+          # tests/hermes_cli/test_plugin_identity_property.py (18 property cases, 87 s on a 16-core Mac)
+          # passed in 150 s and 248 s on the 3-core runner, then was killed at 300 s with 16 of 18 cases
+          # passed (run 47402327212; about 340 s at that pace).
           # Numeric on every lane: the runner parses it with float(), so an empty value would crash.
-          HERMES_TEST_FILE_TIMEOUT: ${{ matrix.marker == 'windows' && '900' || '300' }}
+          HERMES_TEST_FILE_TIMEOUT: ${{ matrix.marker == 'windows' && '900' || matrix.marker == 'macos' && '600' || '300' }}
           HERMES_TEST_SLICE: ${{ matrix.slice || '' }}
           # Belt-and-suspenders with tests/conftest.py's env blanking: no
           # test may reach a real provider API.
