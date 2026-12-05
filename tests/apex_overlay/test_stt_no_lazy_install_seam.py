@@ -1,6 +1,6 @@
 """Seam-test + behavior test for apex_overlay.stt_no_lazy_install (hc-401 SEAM B).
 
-Pins ``tools.transcription_tools._try_lazy_install_stt`` so an upstream rename
+Pins ``speech.transcription.transcriber._try_lazy_install_stt`` so an upstream rename
 turns a silently-disarmed guard (a managed container OOM-ing on faster-whisper
 lazy-install) into a loud CI failure.
 
@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import inspect
 
+import pytest
+
 from apex_overlay import stt_no_lazy_install
 
 
@@ -25,11 +27,11 @@ from apex_overlay import stt_no_lazy_install
 # ---------------------------------------------------------------------------
 
 def test_seam_target_try_lazy_install_stt_exists():
-    import tools.transcription_tools as tt
+    from speech.transcription import transcriber as tt
 
     fn = getattr(tt, stt_no_lazy_install._TARGET_FN, None)
     assert fn is not None, (
-        "tools.transcription_tools._try_lazy_install_stt is gone — the managed-"
+        "speech.transcription.transcriber._try_lazy_install_stt is gone — the managed-"
         "runtime STT guard can no longer neuter the lazy-install. Update "
         "apex_overlay.stt_no_lazy_install._TARGET_FN and the wrapper."
     )
@@ -40,7 +42,7 @@ def test_seam_target_try_lazy_install_stt_exists():
 
 
 def test_apply_wraps_and_is_idempotent():
-    import tools.transcription_tools as tt
+    from speech.transcription import transcriber as tt
 
     stt_no_lazy_install._APPLIED = False
     assert stt_no_lazy_install.apply() is True
@@ -58,7 +60,7 @@ def test_apply_wraps_and_is_idempotent():
 
 def test_managed_runtime_returns_false_without_calling_upstream(monkeypatch):
     """HERMES_MANAGED_RUNTIME=1 → wrapper returns False and never calls upstream."""
-    import tools.transcription_tools as tt
+    from speech.transcription import transcriber as tt
 
     calls = {"n": 0}
 
@@ -112,21 +114,56 @@ def test_is_managed_runtime_helper(monkeypatch):
 
 def test_end_to_end_installed_on_module(monkeypatch):
     """After apply(), the module-level function honors the managed gate."""
-    import tools.transcription_tools as tt
+    from speech.transcription import transcriber as tt
 
     stt_no_lazy_install._APPLIED = False
     stt_no_lazy_install.apply()
 
     monkeypatch.setenv("HERMES_MANAGED_RUNTIME", "1")
-    # Managed → False. We assert it does not import/attempt lazy_deps by patching
-    # ensure to blow up if reached.
-    from tools import lazy_deps
+    # Managed → False, and pm (where v0.23.6 installs) is never asked. Upstream catches whatever the
+    # install raises, so the call is recorded rather than made to raise.
+    import pm
 
-    def _boom(*a, **k):
-        raise AssertionError("lazy_deps.ensure must not be called on managed runtime")
-
-    monkeypatch.setattr(lazy_deps, "ensure", _boom)
+    asked = []
+    monkeypatch.setattr(pm, "ensure_import", lambda *a, **k: asked.append(a))
     assert tt._try_lazy_install_stt() is False
+    assert asked == []
+
+
+@pytest.mark.parametrize("path", ["transcribe", "warm"])
+def test_neither_upstream_action_path_installs_faster_whisper_on_a_managed_runtime(monkeypatch, path):
+    """v0.23.6 has two callers of the install (``transcriber._transcribe_local`` and ``lease.warm_stt_provider``),
+    and both look the function up in ``speech.transcription.transcriber``, where the seam wraps it. The install
+    itself is ``pm.ensure_import("stt-whisper")``; it is recorded, then refused, so no path goes on to load a model."""
+    import pm
+    from speech.transcription import lease
+    from speech.transcription import transcriber as tt
+
+    asked: list[tuple] = []
+
+    def _record(*args, **_kwargs):
+        asked.append(args)
+        raise RuntimeError("recorded, not installed")  # upstream logs it and reports not installed
+
+    monkeypatch.setattr(pm, "ensure_import", _record)
+    monkeypatch.setattr(tt, "_HAS_FASTER_WHISPER", False)
+    monkeypatch.setattr(tt, "_try_lazy_install_stt", tt._try_lazy_install_stt)  # undone after the test
+    monkeypatch.setattr(stt_no_lazy_install, "_APPLIED", False)
+    assert stt_no_lazy_install.apply() is True
+
+    def run():
+        if path == "transcribe":
+            return tt._transcribe_local("/no/such.wav", "base")["error"]
+        return lease.warm_stt_provider({}, provider="local")["error"]
+
+    monkeypatch.setenv("HERMES_MANAGED_RUNTIME", "1")
+    assert run() == "faster-whisper not installed"
+    assert asked == []
+
+    # The same path off a managed runtime does reach pm: the recorder sits where upstream installs.
+    monkeypatch.delenv("HERMES_MANAGED_RUNTIME")
+    assert run() == "faster-whisper not installed"
+    assert asked == [("stt-whisper",)]
 
 
 def test_plugin_register_applies_seam():

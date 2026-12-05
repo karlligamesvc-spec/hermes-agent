@@ -55,7 +55,7 @@ _cache: dict[str, dict[str, str]] = {}
 
 def _without_machine_lines(prompt: str) -> str:
     """Its OS, the wall clock and its Python tools. The tools line is there only when the probe has something to
-    say (tools/env_probe.py), so it goes whole, with the blank line after it."""
+    say (agent/environment_probe.py), so it goes whole, with the blank line after it."""
     prompt = re.sub(r"(?m)^Host: .*$", "Host: <pinned>", prompt)
     prompt = re.sub(r"(?m)^Conversation started: .*$", "Conversation started: <pinned>", prompt)
     return re.sub(r"(?m)^Python toolchain: .*\n+", "", prompt)

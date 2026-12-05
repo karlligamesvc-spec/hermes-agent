@@ -62,7 +62,8 @@ _announced: set[str] = set()
 
 def launch_values() -> dict[str, str]:
     """The IM names as this process had them when the seam was first applied (plugin discovery, at
-    boot). ``reload.env`` later deletes a declared name its ``.env`` lacks from ``os.environ``."""
+    boot). Up to v0.23.5 ``reload.env`` deleted a declared name its ``.env`` lacks from ``os.environ``;
+    since v0.23.6 it keeps a value the process was launched with, and this copy does not depend on that."""
     global _launch
     with _lock:
         if _launch is None:

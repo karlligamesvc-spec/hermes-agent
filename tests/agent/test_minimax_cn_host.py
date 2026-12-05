@@ -138,13 +138,13 @@ def test_overflow_reported_as_an_amount_keeps_the_window(host):
 
 @pytest.mark.parametrize("host", CN_HOSTS)
 def test_tts_refuses_a_china_host_for_the_global_key(monkeypatch, host):
-    from tools import tts_tool_providers
+    from speech.synthesis import providers as tts_providers
 
-    monkeypatch.setattr(tts_tool_providers, "_origin",
+    monkeypatch.setattr(tts_providers, "_origin",
                         lambda: SimpleNamespace(_resolve_provider_key=lambda env_var, _provider: f"key-{env_var}"))
     endpoint = f"https://{host}/v1/t2a_v2"
 
     with pytest.raises(ValueError, match="points to the 'cn' MiniMax endpoint"):
-        tts_tool_providers._resolve_minimax_tts_runtime({"minimax": {"region": "global", "base_url": endpoint}})
-    runtime = tts_tool_providers._resolve_minimax_tts_runtime({"minimax": {"region": "cn", "base_url": endpoint}})
+        tts_providers._resolve_minimax_tts_runtime({"minimax": {"region": "global", "base_url": endpoint}})
+    runtime = tts_providers._resolve_minimax_tts_runtime({"minimax": {"region": "cn", "base_url": endpoint}})
     assert (runtime.region, runtime.endpoint, runtime.credential_source) == ("cn", endpoint, "MINIMAX_CN_API_KEY")

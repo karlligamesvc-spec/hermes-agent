@@ -113,7 +113,7 @@ def _callable_names(agent: AIAgent) -> set[str]:
 @pytest.fixture
 def seams(root, monkeypatch):
     """A real agent's prompt and tools with the given seams registered; registrations undone after."""
-    import model_tools
+    from tools import schemas as tool_schemas
 
     (root / "apex").mkdir()
     (root / "apex" / "memory-ledger-prompt.md").write_text(LEDGER, encoding="utf-8")
@@ -123,7 +123,7 @@ def seams(root, monkeypatch):
     )
 
     def build(*modules, session_id="s"):
-        model_tools._clear_tool_defs_cache()
+        tool_schemas._clear_tool_defs_cache()
         monkeypatch.setattr(plugins, "_plugin_manager", _manager(*modules))
         agent = _real_agent(session_id)
         return agent, build_system_prompt(agent)
@@ -133,7 +133,7 @@ def seams(root, monkeypatch):
     finally:
         registry.deregister(memory_ledger.TOOL_NAME)
         registry.deregister(assistant_name.TOOL_NAME)
-        model_tools._clear_tool_defs_cache()
+        tool_schemas._clear_tool_defs_cache()
 
 
 def test_switch_off_matches_what_main_built_before_this_seam(seams):
@@ -164,7 +164,7 @@ def test_switch_off_the_seam_changes_no_tool(seams):
 
 
 def test_switch_off_registers_nothing(root):
-    from toolsets import resolve_toolset
+    from tools.toolsets import resolve_toolset
 
     listed = sorted(resolve_toolset(assistant_name.TOOLSET))
     manager = _manager(assistant_name)
@@ -183,7 +183,7 @@ def test_switch_on_a_new_session_carries_the_name_and_the_tool(multi_bot, seams)
 
 
 def test_the_tool_name_has_no_close_core_tool_to_be_repaired_into():
-    from toolsets import _HERMES_CORE_TOOLS
+    from tools.toolsets import _HERMES_CORE_TOOLS
 
     assert difflib.get_close_matches(assistant_name.TOOL_NAME, list(_HERMES_CORE_TOOLS), cutoff=0.7) == []
 

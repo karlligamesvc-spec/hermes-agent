@@ -16,8 +16,9 @@ import json
 
 import pytest
 
-from tools import approval as A
-from tools import approval_context, approval_hold
+from approval import gate as A
+from tools import approval_hold
+from approval import context as approval_context
 
 SESSION = "hold-test-session"
 DANGEROUS = "rm -rf build"
@@ -151,7 +152,7 @@ def test_a_grant_ends_the_hold(gateway):
 
 
 def test_denied_hold_asks_again_despite_session_approval_and_skips_the_guardian(gateway, monkeypatch):
-    from tools import approval_smart
+    from approval import smart as approval_smart
     guardian = []
     monkeypatch.setattr(approval_smart, "_smart_approve", lambda c, d: guardian.append(c) or "approve")
     monkeypatch.setattr(approval_context, "_get_approval_mode", lambda: "smart")
@@ -245,15 +246,16 @@ def test_protected_instruction_writes_read_and_feed_the_hold(gateway, monkeypatc
     assert len(gateway.cards) == 3  # no new card while the earlier one went unanswered
 
 
-def test_model_tools_pre_dispatch_applies_the_hold(gateway):
-    import model_tools
+def test_tool_call_pre_dispatch_applies_the_hold(gateway):
+    from tools import calls as tool_calls
+    from tools.context import CallIds
     _terminal(DANGEROUS)
-    ids = model_tools._CallIds("task", "sess", "call-1", "turn-1", None)
-    _, blocked = model_tools._pre_dispatch_guards("browser_exec", {"code": "print(1)"}, True, ids, [])
+    ids = CallIds("task", "sess", "call-1", "turn-1", None)
+    _, blocked = tool_calls._pre_dispatch_guards("browser_exec", {"code": "print(1)"}, True, ids, [])
     assert blocked is not None and blocked[1] == "approval_hold"
     assert json.loads(blocked[0])["error"].startswith("BLOCKED")
-    _, other_turn = model_tools._pre_dispatch_guards(
-        "browser_exec", {"code": "print(1)"}, True, model_tools._CallIds("task", "sess", "call-2", "turn-2", None), [])
+    _, other_turn = tool_calls._pre_dispatch_guards(
+        "browser_exec", {"code": "print(1)"}, True, CallIds("task", "sess", "call-2", "turn-2", None), [])
     assert other_turn is None
 
 

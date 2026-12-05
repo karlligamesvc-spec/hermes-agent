@@ -744,7 +744,7 @@ export interface ApprovalPurpose {
 }
 
 /** What an approval request is for. The engine's own description says which kind it is
- *  (tools/approval.py `_EXECUTE_CODE_DESCRIPTION`, tools/file_tools_write_guards.py). */
+ *  (approval/gate.py `_EXECUTE_CODE_DESCRIPTION`, tools/file_tools_write_guards.py). */
 export function approvalPurpose(command: string, description: string): ApprovalPurpose {
   const said = description.trim()
 

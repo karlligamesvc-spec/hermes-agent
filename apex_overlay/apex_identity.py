@@ -16,7 +16,7 @@ open-source engine:
   print through ``hermes_cli._startup_fast.print_fast_version_info``, which asks
   :func:`desktop_version_reply` first (hooked in place: ``hermes --version`` prints before any plugin
   loads);
-* the realtime voice persona ("You are Hermes, a calm and friendly voice assistant", tools/voice_live.py,
+* the realtime voice persona ("You are Hermes, a calm and friendly voice assistant", speech/voice/live.py,
   hooked in place: the web server that starts a voice session never loads plugins).
 
 Two surfaces say APEX. Desktop's single-thread mode (``APEX_SINGLE_THREAD_ACTIVE=1``, settled by Desktop's

@@ -1,8 +1,12 @@
 {
-  "_comment": "ApexNodes hc-911 (v0.22.2), hc-1203 (v0.23.0), hc-1317 (v0.23.5): the NousResearch/hermes-agent release this fork last merged. An upstream-sync PR updates tag and commit; diff-based CI gates (code health, supply-chain scan, catalog admission) then also compare against this release, so only what is new against BOTH the fork base and upstream is judged (scripts/ci/upstream_sync_baseline.py). health_allow lists the reviewed union-growth exceptions of THIS sync (upstream growth plus the fork's existing patch in one unit); they apply only while a PR changes this record, so the next sync starts with an empty list.",
-  "tag": "v0.23.5",
-  "commit": "a428f5344f777ccafe389c79d5b09384abef1437",
+  "_comment": "ApexNodes hc-911 (v0.22.2), hc-1203 (v0.23.0), hc-1317 (v0.23.5), hc-1318 (v0.23.6): the NousResearch/hermes-agent release this fork last merged. An upstream-sync PR updates tag and commit; diff-based CI gates (code health, supply-chain scan, catalog admission) then also compare against this release, so only what is new against BOTH the fork base and upstream is judged (scripts/ci/upstream_sync_baseline.py). health_allow lists the reviewed union-growth exceptions of THIS sync (upstream growth plus the fork's existing patch in one unit); they apply only while a PR changes this record, so the next sync starts with an empty list.",
+  "tag": "v0.23.6",
+  "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
   "health_allow": [
-    {"path": "hermes_cli/main_provider_setup.py", "rule": "CC", "scope": "_upsert_custom_provider", "why": "upstream's #77471 (a new entry's literal key goes to .env as key_env, one branch) ported into the fork's _upsert_custom_provider (its candidate-config split of _save_custom_provider with replace_api_key, carried since the v0.23.0 sync); CC 26 -> 27"}
+    {"path": "agent/tool_executor.py", "rule": "FILE_LINES", "scope": "<module>", "why": "v0.23.6 grew upstream's file from 1997 to exactly 2000 lines; the fork's hc-1068 patch (a same-tool generate_video batch waits its tool's own deadline, marked ApexNodes) is the 3 lines over"},
+    {"path": "tests/gateway/test_status.py", "rule": "FILE_LINES", "scope": "<module>", "why": "v0.23.6 added 33 lines to upstream's file (1834 -> 1867); the fork's hc-615/hc-617 connection-failure streak tests (152 lines) were already in it (1986 on the fork base, under the cap)"},
+    {"path": "plugins/platforms/feishu/_i18n.py", "rule": "HX004", "scope": "_language_setting", "why": "the official Feishu plugin, vendored unchanged (apex_overlay/bundled_im_plugins.VENDORED): it reads HERMES_LANGUAGE, a display setting, and on the unscoped default-profile path falls back to the process env, as core's agent/i18n.py does"},
+    {"path": "plugins/platforms/weixin/_i18n.py", "rule": "HX004", "scope": "_language_setting", "why": "the official Weixin plugin, vendored unchanged (apex_overlay/bundled_im_plugins.VENDORED): the same HERMES_LANGUAGE read as the Feishu plugin and core's agent/i18n.py"},
+    {"path": "tests/plugins/platforms/feishu/test_feishu.py", "rule": "FILE_LINES", "scope": "<module>", "why": "the official Feishu plugin's tests, vendored with it (one ApexNodes line); they replace core's tests/gateway/test_feishu.py (2530 lines on the fork base), which v0.23.6 removed with the adapter"}
   ]
 }

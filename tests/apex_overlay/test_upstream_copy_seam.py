@@ -2,19 +2,25 @@
 
 test_upstream_copy_exits.py pins every exit's words per surface against goldens from clean main. These tests
 pin the rest: that every catalog line with upstream wording was looked at (said APEX's way, or left upstream's
-for a reason written down here); that the APEX lines never say what they replace and never ask for a value
-the caller does not pass; that a moved upstream sentence is reported, not guessed; that applying twice
-changes nothing; and that nothing is registered or patched off an APEX surface.
+for a reason written down here), in core's catalogs and in a bundled platform plugin's own; that the APEX lines
+never say what they replace and never ask for a value the caller does not pass; that the Feishu cards, whose
+lines live in the plugin (since v0.23.6), say APEX once the gateway creates the adapter; that a moved upstream
+sentence is reported, not guessed; that applying twice changes nothing; and that nothing is registered or
+patched off an APEX surface.
 """
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
+import json
 import logging
 import re
 import string
+import sys
 import types
 from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -22,6 +28,8 @@ from agent import i18n_layers, onboarding, prompt_builder, system_prompt
 from agent.i18n import t
 from apex_overlay import apex_identity, cn_im_messages, single_thread_prompt, upstream_copy
 from apex_overlay.apex_identity import CLOUD, DESKTOP
+# Imported before any apply(): the seam then wraps create_adapter at once, and _clean can put it back.
+from gateway.platform_registry import PlatformEntry, PlatformRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("hc1116_probe", Path(__file__).with_name("upstream_copy_probe.py"))
@@ -31,7 +39,7 @@ _spec.loader.exec_module(probe)
 # Catalog keys with upstream wording that stay upstream's on APEX surfaces, and why. A new upstream key with
 # such wording fails test_every_upstream_line_is_said_the_apex_way_or_left_for_a_reason until it is decided.
 TELEGRAM = "Telegram topics only; APEX connects no Telegram bot"
-NOUS = "Nous account commands (/login, /credits, /topup, /subscription); whether APEX hides them in IM is Kael's call"
+NOUS = "Nous account commands (/login, /billing with its topup and upgrade); whether APEX hides them in IM is Kael's call"
 UPDATE = "IM /update runs the engine's own updater on the host; whether APEX turns it off is Kael's call"
 LEFT_UPSTREAM: dict[str, str] = {
     **{key: TELEGRAM for key in (
@@ -54,7 +62,8 @@ LEFT_UPSTREAM: dict[str, str] = {
     )},
     **{key: NOUS for key in (
         "gateway.credits.not_logged_in", "gateway.topup.header", "gateway.login.free_tier_remaining",
-        "slash.login.description", "slash.subscription.description", "slash.topup.description",
+        "gateway.nous_grant.expiring", "slash.billing.description",
+        "slash.login.description",
     )},
     **{key: UPDATE for key in (
         "gateway.update.failed_notice", "gateway.update.finished", "gateway.update.finished_success",
@@ -83,9 +92,10 @@ LEFT_UPSTREAM: dict[str, str] = {
     "gateway.verbose.mode_log": "/verbose log mode names a file path, not the product",
     "gateway.skills.diff_truncated": "skill-write approval diff; names a file path, not the product",
     "slash.help.description": "/help's own line inside /help, not a pointer to it",
+    "gateway.commands.usage": "/help's own usage line, seen only by someone who typed /help",
+    "gateway.help.more_use_commands": "inside /help's own list: how to page it, not a pointer to it",
     "slash.hermes.description": "/hermes is a developer command",
     "slash.plan.description": "names the .hermes/plans/ folder, not the product",
-    "slash.reload-skills.description": "names the ~/.hermes/skills/ folder, not the product",
     "slash.statusbar.description": "matched only by the word 'model'; CLI status bar",
     "slash.wake.description": "the 'Hey Hermes' wake word is the CLI voice mode; APEX has none",
 }
@@ -110,6 +120,7 @@ def _clean(monkeypatch, tmp_path):
     monkeypatch.setitem(system_prompt.PLATFORM_HINTS, "desktop", prompt_builder.PLATFORM_HINTS["desktop"])
     monkeypatch.setattr(cn_im_messages, "_HC228_ZH_LITERALS", list(cn_im_messages._HC228_ZH_LITERALS))
     monkeypatch.setattr(upstream_copy, "_registered", {})
+    monkeypatch.setattr(PlatformRegistry, "create_adapter", PlatformRegistry.create_adapter)
     packs = list(i18n_layers.registered_packs())
     yield
     for entry in i18n_layers.registered_packs():
@@ -131,7 +142,9 @@ def _apex_packs():
 # ---- the census -----------------------------------------------------------------------------------------------
 
 def test_every_upstream_line_is_said_the_apex_way_or_left_for_a_reason():
-    keys = set(probe.upstream_keys())
+    plugin_keys = {key for keys in probe.plugin_upstream_keys().values() for key in keys}
+    assert plugin_keys, "the Feishu plugin's cards name Hermes upstream; a census that finds none reads nothing"
+    keys = set(probe.upstream_keys()) | plugin_keys
     said = set(upstream_copy.MESSAGES["zh"])
     assert said == set(upstream_copy.MESSAGES["en"])
     assert not said & set(LEFT_UPSTREAM), "a key is both rewritten and left upstream's"
@@ -145,10 +158,33 @@ def test_every_upstream_line_is_said_the_apex_way_or_left_for_a_reason():
 @pytest.mark.parametrize("lang", list(upstream_copy.MESSAGES))
 def test_apex_lines_never_say_what_they_replace_or_ask_for_more(where, lang):
     bundled = i18n_layers.parse_locale_file(ROOT / "locales" / f"{lang}.yaml")
+    plugins = [messages.get(lang, {}) for messages in probe.plugin_catalogs().values()]
     for key, text in upstream_copy.messages_for(where, lang).items():
         assert not FORBIDDEN.search(text), f"{where}/{lang}/{key}: {text}"
-        # A field upstream does not have would raise KeyError at the caller's format().
-        assert _fields(text) <= _fields(bundled[key]), f"{where}/{lang}/{key}"
+        # A field upstream does not have would raise KeyError at the caller's format() (core), or show up as
+        # a bare {field} on the card (a plugin's t() hands back the line unformatted). Each catalog that
+        # carries the key is checked: the line goes into all of them.
+        upstream = [catalog[key] for catalog in (bundled, *plugins) if key in catalog]
+        assert upstream, f"{lang}/{key} is in no catalog"
+        for line in upstream:
+            assert _fields(text) <= _fields(line), f"{where}/{lang}/{key}"
+
+
+def test_every_command_an_apex_line_names_still_runs():
+    """A line that sends the user to a command must name one the engine runs. v0.23.6 retired /platform (it
+    only answers that it is retired now); the pack's pause notice followed upstream to /platforms."""
+    from hermes_cli.commands import RETIRED_COMMANDS, normalize_command_name, resolve_command
+
+    named: dict[str, str] = {}
+    for where in (DESKTOP, CLOUD):
+        for lang in upstream_copy.MESSAGES:
+            for key, text in upstream_copy.messages_for(where, lang).items():
+                for name in re.findall(r"(?<![\w~.:/{])/([a-z][a-z0-9_-]*)", text):
+                    named.setdefault(name, key)
+    assert {"platforms", "new", "retry"} <= set(named), sorted(named)
+    dead = sorted(f"/{name} ({key})" for name, key in named.items()
+                  if resolve_command(name) is None or normalize_command_name(name) in RETIRED_COMMANDS)
+    assert not dead, dead
 
 
 def test_desktop_and_cloud_differ_only_where_the_way_on_differs():
@@ -189,6 +225,14 @@ def test_a_moved_cn_im_row_keeps_upstream_words_and_says_so(caplog):
     assert fake._HC228_ZH_LITERALS == [("No home channel.", "没有主频道。")]
 
 
+def test_a_registry_without_create_adapter_is_reported(monkeypatch, caplog):
+    _on(monkeypatch, CLOUD)
+    fake = types.SimpleNamespace(PlatformRegistry=type("PlatformRegistry", (), {}))
+    with caplog.at_level(logging.ERROR, logger="apex_overlay.upstream_copy"):
+        assert upstream_copy._install_plugin_catalogs(fake) is False
+    assert "Feishu cards keep Hermes" in caplog.text
+
+
 # ---- applying ---------------------------------------------------------------------------------------------------
 
 def test_the_plugin_applies_the_seam():
@@ -201,10 +245,11 @@ def test_the_plugin_applies_the_seam():
 def test_off_an_apex_surface_nothing_is_registered_or_patched(monkeypatch, environment):
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
-    note, steer = onboarding.PLAIN_INTRO_NOTE, system_prompt.STEER_CHANNEL_NOTE
+    note, steer, create = onboarding.PLAIN_INTRO_NOTE, system_prompt.STEER_CHANNEL_NOTE, PlatformRegistry.create_adapter
     assert upstream_copy.apply() is True
     assert _apex_packs() == []
     assert (onboarding.PLAIN_INTRO_NOTE, system_prompt.STEER_CHANNEL_NOTE) == (note, steer)
+    assert PlatformRegistry.create_adapter is create
     assert t("gateway.help.header", lang="zh") == "📖 **Hermes 命令**\n"
 
 
@@ -213,10 +258,13 @@ def test_applying_twice_changes_nothing_more(monkeypatch, where):
     _on(monkeypatch, where)
     assert upstream_copy.apply() is True
     first = (onboarding.PLAIN_INTRO_NOTE, onboarding.profile_build_directive(), system_prompt.STEER_CHANNEL_NOTE,
-             system_prompt.PLATFORM_HINTS["desktop"], list(cn_im_messages._HC228_ZH_LITERALS))
+             system_prompt.PLATFORM_HINTS["desktop"], list(cn_im_messages._HC228_ZH_LITERALS),
+             PlatformRegistry.create_adapter)
+    assert getattr(PlatformRegistry.create_adapter, upstream_copy._MARK, False)
     assert upstream_copy.apply() is True
     assert (onboarding.PLAIN_INTRO_NOTE, onboarding.profile_build_directive(), system_prompt.STEER_CHANNEL_NOTE,
-            system_prompt.PLATFORM_HINTS["desktop"], list(cn_im_messages._HC228_ZH_LITERALS)) == first
+            system_prompt.PLATFORM_HINTS["desktop"], list(cn_im_messages._HC228_ZH_LITERALS),
+            PlatformRegistry.create_adapter) == first
     assert sorted(entry.lang for entry in _apex_packs()) == ["en", "zh"]
     assert "/help" not in onboarding.PLAIN_INTRO_NOTE + onboarding.profile_build_directive()
 
@@ -248,3 +296,90 @@ def test_wechat_still_gets_the_no_home_channel_notice_in_chinese_from_apex_engli
     # Upstream's own English (a gateway that started before the pack) still maps, to the APEX name.
     upstream = english.replace("APEX", "Hermes")
     assert cn_im_messages._hc228_localize("weixin", upstream) == localized
+
+
+# ---- the Feishu cards: lines in the plugin's own catalog -------------------------------------------------------
+
+# (clarify card, approval card) titles as a Feishu user reads them.
+FEISHU_CARDS_UPSTREAM = {"zh": ("❓ Hermes 需要你的输入", "⚠️ Hermes 想要运行一条需要你确认的命令"),
+                         "en": ("❓ Hermes needs your input", "⚠️ Hermes wants to run a command that needs your OK")}
+FEISHU_CARDS_APEX = {"zh": ("❓ APEX 需要你的输入", "⚠️ APEX 想运行一条需要你确认的命令"),
+                     "en": ("❓ APEX needs your input", "⚠️ APEX wants to run a command that needs your OK")}
+
+
+@pytest.fixture
+def feishu_adapter_class():
+    """The Feishu adapter class as production loads it: plugin discovery imports the bundled plugin as
+    ``hermes_plugins.platforms__feishu`` (``…__home_<digest>`` for a home after the first, as Desktop's
+    multiplexed gateway has), its catalog ``_i18n`` beside the adapter. What the pass registered is dropped
+    afterwards, so the next test loads a fresh copy (with upstream's lines)."""
+    from hermes_cli.plugins import PluginManager
+    from gateway.platform_registry import platform_registry
+    from tools.registry import registry
+
+    tools = set(registry._tools)
+    scoped = {scope: set(names) for scope, names in registry._scoped_tools.items()}
+    platforms, modules = platform_registry.registered_names(), set(sys.modules)
+    PluginManager().discover_and_load()
+    entry = platform_registry.get("feishu")  # runs the deferred loader, as the gateway's first lookup does
+    assert entry is not None and entry.adapter_factory.__module__.startswith("hermes_plugins.platforms__feishu")
+    yield entry.adapter_factory
+    for name in set(registry._tools) - tools:
+        registry._tools.pop(name, None)
+    for scope, names in list(registry._scoped_tools.items()):
+        for name in set(names) - scoped.get(scope, set()):
+            names.pop(name, None)
+    for name in platform_registry.registered_names() - platforms:
+        platform_registry.unregister(name)
+    for name in set(sys.modules) - modules:
+        if name.startswith("hermes_plugins."):
+            sys.modules.pop(name, None)
+
+
+def _gateway_creates(adapter_class):
+    """What the gateway does for each platform it runs (gateway/run_adapters.py), on a registry holding only
+    Feishu's entry: its check_fn stands in for the plugin's, which would install lark-oapi where it is missing."""
+    from gateway.config import PlatformConfig
+
+    registry = PlatformRegistry()
+    registry.register(PlatformEntry(name="feishu", label="Feishu / Lark", adapter_factory=adapter_class,
+                                    check_fn=lambda: True))
+    adapter = registry.create_adapter("feishu", PlatformConfig(enabled=True))
+    assert type(adapter) is adapter_class
+    return adapter
+
+
+def _card_titles(adapter, monkeypatch, lang: str) -> tuple[str, str]:
+    """The clarify card's and the approval card's titles, built by the plugin's own card code."""
+    monkeypatch.setenv("HERMES_LANGUAGE", lang)
+    clarify = type(adapter)._clarify_card("Which one?", "blue")["header"]["title"]["content"]
+    adapter._client = MagicMock()
+    sent = types.SimpleNamespace(success=lambda: True, data=types.SimpleNamespace(message_id="om_1"))
+    with patch.object(adapter, "_feishu_send_with_retry", new_callable=AsyncMock, return_value=sent) as send:
+        assert asyncio.run(adapter.send_exec_approval(chat_id="oc_1", command="ls", session_key="s")).success
+    approval = json.loads(send.call_args.kwargs["payload"])["header"]["title"]["content"]
+    return clarify, approval
+
+
+@pytest.mark.parametrize("where", [DESKTOP, CLOUD])
+def test_feishu_cards_say_apex_once_the_gateway_creates_the_adapter(monkeypatch, feishu_adapter_class, where):
+    before = _gateway_creates(feishu_adapter_class)
+    assert {lang: _card_titles(before, monkeypatch, lang) for lang in ("zh", "en")} == FEISHU_CARDS_UPSTREAM
+    _on(monkeypatch, where)
+    assert upstream_copy.apply() is True
+
+    adapter = _gateway_creates(feishu_adapter_class)
+    assert {lang: _card_titles(adapter, monkeypatch, lang) for lang in ("zh", "en")} == FEISHU_CARDS_APEX
+    # Another language keeps the plugin's own line: the APEX lines are zh and en only, as in core.
+    assert "Hermes" in _card_titles(adapter, monkeypatch, "de")[0]
+    # Nothing else of the plugin's zh and en keeps upstream wording (the catalog the adapter's own t() reads).
+    catalog = sys.modules[sys.modules[type(adapter).__module__].t.__module__]._MESSAGES
+    kept = [f"{lang}:{key}" for lang in ("zh", "en") for key, text in catalog[lang].items()
+            if probe.UPSTREAM_WORDS.search(text) and key not in LEFT_UPSTREAM]
+    assert kept == []
+
+
+def test_off_an_apex_surface_feishu_cards_keep_upstream_words(monkeypatch, feishu_adapter_class):
+    assert upstream_copy.apply() is True
+    adapter = _gateway_creates(feishu_adapter_class)
+    assert {lang: _card_titles(adapter, monkeypatch, lang) for lang in ("zh", "en")} == FEISHU_CARDS_UPSTREAM

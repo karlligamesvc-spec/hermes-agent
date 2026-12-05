@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import pytest
 
-from tools import approval as A
-from tools import approval_context, approval_hold, approval_turn_grant
+from approval import gate as A
+from tools import approval_hold, approval_turn_grant
+from approval import context as approval_context
 from tools.approval_readonly import is_readonly_script
 
 SESSION = "readonly-session"

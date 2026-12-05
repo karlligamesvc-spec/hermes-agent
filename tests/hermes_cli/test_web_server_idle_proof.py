@@ -41,7 +41,7 @@ def test_idle_proof_reads_the_real_cron_and_human_input_ledgers():
     """The probe must see a running cron job (invisible to the renderer) and a pending approval
     or open clarify request in the live process ledgers, not a renderer-published flag."""
     from cron import scheduler
-    from tools import approval
+    from approval import gate as approval
     from tui_gateway import server_requests
 
     assert idle_proof()["idle"] is True
@@ -55,7 +55,7 @@ def test_idle_proof_reads_the_real_cron_and_human_input_ledgers():
         with scheduler._running_lock:
             scheduler._running_job_ids.discard(scheduler._inflight_key("idle-proof-live-job"))
 
-    from tools.approval_gateway_wait import _ApprovalEntry
+    from approval.gateway_wait import _ApprovalEntry
 
     entry = _ApprovalEntry({"request_id": "idle-proof-approval"})
     with approval._lock:
@@ -85,7 +85,7 @@ def test_a_running_background_command_keeps_the_backend_busy(tmp_path):
     fence refuses, so the Desktop's reap or eviction keeps the engine instead of stopping it under
     the command. Once the command is gone the backend is idle again."""
     from hermes_cli.backend_retirement import RetirementFence
-    from tools.process_registry import process_registry
+    from terminal_backends.process_registry import process_registry
 
     assert idle_proof()["idle"] is True
 

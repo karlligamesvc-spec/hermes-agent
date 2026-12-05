@@ -16,8 +16,9 @@ from types import SimpleNamespace
 import pytest
 
 from agent.runtime_cwd import reset_session_cwd, set_session_cwd
-from tools import approval as A
-from tools import approval_context, approval_hold, approval_turn_grant
+from approval import gate as A
+from tools import approval_hold, approval_turn_grant
+from approval import context as approval_context
 from tests.tools import _child_env_fixtures
 
 child_env = _child_env_fixtures.child_env
@@ -176,7 +177,7 @@ def test_terminal_tool_passes_its_start_folder(child_env, monkeypatch):
     """The real terminal tool: the in-folder delete runs and removes the folder; the inputs-folder
     delete asks, is refused, and nothing outside is touched."""
     from tools import terminal_tool as tt
-    from tools.terminal_tool_lifecycle import cleanup_vm
+    from terminal_backends.lifecycle import cleanup_vm
 
     folders = _layout(child_env)
     gateway = _Gateway()

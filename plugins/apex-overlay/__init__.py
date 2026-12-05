@@ -165,6 +165,12 @@ _TOOL_SEAMS = (
         "error). The skill index keeps listing hermes-agent although skills.disabled names it "
         "and skill_view refuses to load it.",
     ),
+    (
+        "bundled_im_plugins",
+        "apex-overlay: hc-1318 bundled IM toolset scope seam did not apply (see prior error). "
+        "feishu_doc defaults on for every platform, so WeChat, QQ and cron chats of an assistant "
+        "with Feishu credentials get the Feishu document tools.",
+    ),
 )
 
 

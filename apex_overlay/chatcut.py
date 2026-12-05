@@ -155,11 +155,11 @@ def _follow_change() -> None:
         invalidate_check_fn_cache()
     except Exception:
         logger.warning("apex-overlay: could not re-check tool lists after the ChatCut answer changed", exc_info=True)
-    if "tools.mcp_tool_discovery" not in sys.modules:
+    if "tools.mcp.discovery" not in sys.modules:
         return  # MCP never started in this process: the next discovery reads the new answer
     try:
-        from tools.mcp_oauth import suppress_interactive_oauth
-        from tools.mcp_tool_discovery import reconcile_mcp_servers_with_config
+        from tools.mcp.oauth import suppress_interactive_oauth
+        from tools.mcp.discovery import reconcile_mcp_servers_with_config
 
         with suppress_interactive_oauth():
             reconcile_mcp_servers_with_config()
@@ -302,7 +302,7 @@ def ask_on_card(agent: Any, question: str, yes: str, no: str) -> Optional[str]:
 
 
 def hide_unless_entitled(load: Callable[[], dict]) -> Callable[[], dict]:
-    """``tools.mcp_tool_config._load_mcp_config`` without our entry while this account may not use ChatCut, so
+    """``tools.mcp.config._load_mcp_config`` without our entry while this account may not use ChatCut, so
     the engine neither connects to the proxy (which would refuse it) nor lists it. A developer's own ``chatcut``
     server is left alone."""
     @functools.wraps(load)
@@ -364,8 +364,8 @@ def apply(ctx: Any) -> bool:
         return False
     chatcut_files.register(ctx)
     gated = [post_import.when_imported(name, patch) for name, patch in (
-        ("tools.mcp_tool_config", _install_config),
-        ("tools.mcp_tool_registration", _install_check),
+        ("tools.mcp.config", _install_config),
+        ("tools.mcp.registration", _install_check),
         ("agent.inline_tool_executors", chatcut_files.install_inline),
     )]
     return all(gated)

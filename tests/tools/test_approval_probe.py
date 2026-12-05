@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import pytest
 
-from tools import approval as A
-from tools import approval_context
-from tools.approval_detection import detect_dangerous_command
+from approval import gate as A
+from approval import context as approval_context
+from approval.detection.patterns import detect_dangerous_command
 from tools.approval_probe import is_probe_script, is_readonly_probe, probe_code_from_command
 
 PROBES = [

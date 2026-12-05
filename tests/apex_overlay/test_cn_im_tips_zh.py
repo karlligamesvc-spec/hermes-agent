@@ -9,8 +9,8 @@ come from catalog keys (``gateway.onboarding.*``).
 * Busy tips: composed into the busy-ack by the real ``_compose_busy_ack_message`` and delivered
   through the overlay's ``_send_with_retry`` wrapper, as ``_send_busy_reply`` does.
 * Tool-progress tip: queued by the real ``_progress_onboarding_hint``. It goes out as a progress
-  bubble (``adapter.send`` / ``edit_message``), which the overlay never sees; of the CN-IM
-  platforms only DingTalk can edit messages, so only DingTalk receives it.
+  bubble (``adapter.send`` / ``edit_message``), which the overlay never sees. WeChat and QQ cannot
+  edit messages (``SUPPORTS_MESSAGE_EDITING = False``); DingTalk, which could, is retired (hc-1300).
 * Under ``en`` the overlay still maps the busy tips to Chinese on CN-IM, from the same keys.
 """
 
@@ -34,7 +34,8 @@ from apex_overlay import cn_im_messages
 from gateway.platforms.base import Platform, SessionSource
 from gateway.platforms.event import MessageEvent, MessageType
 
-_CN_IM = ("wecom", "weixin", "dingtalk", "wecom_callback", "qqbot")
+# WeCom and DingTalk left core in v0.23.6 and are retired here (hc-1300, hc-1318).
+_CN_IM = ("weixin", "qqbot")
 # hint mode -> the flags _handle_active_session_busy_message passes to _compose_busy_ack_message
 _MODE_FLAGS = {
     "queue": {"is_steer_mode": False, "is_queue_mode": True, "is_redirect_mode": False},

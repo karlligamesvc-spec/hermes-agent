@@ -2,8 +2,8 @@
 
 v0.23.0 removed agent-browser with its installer (``tools/browser_tool_install.py`` is now a stub), so the seam
 moved to the launcher the tool really uses. These tests run that path:
-``tools.browser_launcher.chromium_ready`` -> ``hermes_cli.browser_runtime.chromium_executable`` ->
-``tools.browser_launcher._maybe_autoinstall_chromium``. pm's Chromium, the image's baked browser and the user's
+``browser.launcher.chromium_ready`` -> ``hermes_cli.browser_runtime.chromium_executable`` ->
+``browser.launcher._maybe_autoinstall_chromium``. pm's Chromium, the image's baked browser and the user's
 config are pinned per test; the COS download is a file in tmp_path.
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ def launcher(monkeypatch, tmp_path):
     Records pm downloads and COS downloads; monkeypatch restores every upstream function afterwards."""
     import pm
     from hermes_cli import browser_runtime
-    from tools import browser_launcher
+    from browser import launcher as browser_launcher
 
     monkeypatch.setattr(browser_runtime, "chromium_executable", _upstream(browser_runtime.chromium_executable))
     monkeypatch.setattr(browser_launcher, "_maybe_autoinstall_chromium",
@@ -55,7 +55,8 @@ def test_the_hooks_live_in_the_v023_launcher():
     """Fails when upstream moves them again: the seam would bind nothing and the Desktop browser would come
     from pm's download host."""
     from hermes_cli import browser_runtime
-    from tools import browser_launcher, browser_tool_install
+    from tools import browser_tool_install
+    from browser import launcher as browser_launcher
 
     assert callable(browser_launcher._maybe_autoinstall_chromium)
     assert callable(browser_launcher.chromium_ready)

@@ -345,8 +345,9 @@ def test_register_imports_no_gateway_module_and_seams_land_before_the_startup_lo
 
     loaded = sorted(m for m in sys.modules if m == "gateway" or m.startswith("gateway."))
     assert loaded == [], f"register() imported {loaded}"
-    # The other modules whose import runs plugin discovery (the hc-989 audit found these three).
-    triggers = sorted({"model_tools", "run_agent", "cli"} & set(sys.modules))
+    # The other modules whose import runs plugin discovery (the hc-989 audit found these three; v0.23.6 moved
+    # the tool loading from model_tools into tools.schemas, which model_tools now only re-exports).
+    triggers = sorted({"model_tools", "tools.schemas", "run_agent", "cli"} & set(sys.modules))
     assert triggers == [], f"register() imported {triggers}"
     from apex_overlay import post_import
     assert set(post_import.pending_modules()) == {
@@ -384,7 +385,7 @@ def test_register_imports_no_gateway_module_and_seams_land_before_the_startup_lo
     from gateway.config import Platform, PlatformConfig
     runner = GatewayRunner.__new__(GatewayRunner)
     background = []
-    runner.config = types.SimpleNamespace(platforms={Platform.FEISHU: PlatformConfig(enabled=True)})
+    runner.config = types.SimpleNamespace(platforms={Platform("feishu"): PlatformConfig(enabled=True)})
     runner._failed_platforms = {}
     runner._background_tasks = set()
     runner._update_platform_runtime_status = lambda *a, **k: None

@@ -1,7 +1,7 @@
 """hc-1275: the assistant's own plugin, skill and MCP installs ask the user first.
 
 ``apex_overlay.install_approval`` adds four rules to
-``tools.approval_detection.DANGEROUS_PATTERNS_COMPILED``: three install families and the settings
+``approval.detection.patterns.DANGEROUS_PATTERNS_COMPILED``: three install families and the settings
 that switch the same things (and approvals) on or off. Every test here applies the seam to a
 private copy of that list (the ``applied`` fixture), so nothing leaks into later test files.
 """
@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import pytest
 
-from tools import approval_context
-import tools.approval_detection as detection
+from approval import context as approval_context
+from approval.detection import patterns as detection
 from apex_overlay import install_approval
-from tools.approval import check_all_command_guards
+from approval.gate import check_all_command_guards
 
 PLUGIN = install_approval.PLUGIN_DESCRIPTION
 SKILL = install_approval.SKILL_DESCRIPTION
@@ -145,7 +145,7 @@ UPSTREAM_POLICY = "hermes config set approval settings"
 
 
 def test_upstreams_own_policy_rule_stays_and_ours_answers_first(applied):
-    """hc-1317: v0.23.5 asks before a change to the approval policy itself (tools/approval_config_set.py).
+    """hc-1317: v0.23.5 asks before a change to the approval policy itself (approval/detection/config_set.py).
     The settings rule sits just ahead of it, so the card keeps APEX's sentence for every spelling ours
     knows; upstream's rule stays and still asks for one only it knows."""
     descriptions = [description for _, description in applied]

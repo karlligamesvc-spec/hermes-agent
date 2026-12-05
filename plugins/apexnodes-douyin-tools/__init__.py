@@ -91,7 +91,7 @@ _NO_SPEECH_NOTE = (
 
 
 # hc-929:豆包分句/字词级时间轴(segments)不进结果面正文。字词级时间轴每分钟人声约 2 万
-# 字符,整段内联会让长视频的结果越过运行时单条 100K 字符的落盘阈值(tools/budget_config.py),
+# 字符,整段内联会让长视频的结果越过运行时单条 100K 字符的落盘阈值(tools/results.py),
 # 连 transcript 一起被换成 1.5K 预览;字幕/锚点本来就由脚本读时间轴。所以两条腿统一:全量写
 # <转写文件名>.segments.json,结果面只带 segments_path + segments_summary。
 _SEGMENTS_WRITE_FAILED_NOTE = (

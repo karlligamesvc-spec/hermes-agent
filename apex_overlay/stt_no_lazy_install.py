@@ -3,8 +3,11 @@ lazy-install on the *managed* runtime, as a zero-in-place overlay seam.
 
 What this replaces
 ==================
-``tools/transcription_tools.py:_try_lazy_install_stt()`` lazy-installs
-``faster_whisper`` on first use (via ``tools.lazy_deps.ensure(...)``). On a
+``_try_lazy_install_stt()`` (defined in ``speech/transcription/local.py``) lazy-installs
+``faster_whisper`` on first use (via ``pm.ensure_import("stt-whisper")``). Both of its
+callers, ``speech/transcription/transcriber.py:_transcribe_local`` and
+``speech/transcription/lease.py:warm_stt_provider``, look it up in
+``speech.transcription.transcriber``, so that is where this seam wraps it. On a
 768MB-budgeted managed container that download + CPU inference is exactly the
 kind of work that OOM-kills the gateway (hc-205/hc-212). Managed/hosted agents
 must transcribe through the platform media pipeline (the ASR Scheduler picks,
@@ -24,22 +27,19 @@ to the original upstream implementation. The cloud image sets
 ``HERMES_MANAGED_RUNTIME=1``; desktop images (built from this same fork) don't,
 so desktop keeps upstream lazy-install behavior unchanged.
 
-Relationship to ``HERMES_DISABLE_LAZY_INSTALLS`` (not redundant)
-===============================================================
-The fork Dockerfile sets ``HERMES_DISABLE_LAZY_INSTALLS=1`` unconditionally on
-BOTH the cloud and desktop images. That global flag is honored by
-``tools.lazy_deps`` — but it only *seals the base venv*: when a durable
-lazy-install target exists (the managed container's ``/opt/data`` volume is
-exactly such a target), ``lazy_deps`` **redirects the install there and still
-proceeds** (see ``tools/lazy_deps.py`` — the seal returns
-``_lazy_install_target() is not None``). So on a managed container with a data
-volume, ``HERMES_DISABLE_LAZY_INSTALLS=1`` alone would NOT stop faster-whisper
-from installing (into the volume) and OOM-killing the gateway. This seam is
-therefore the real guarantee, not defense-in-depth: it forces
-``_try_lazy_install_stt`` to return ``False`` outright on managed runtimes,
-before ``lazy_deps`` is consulted at all. Gating on ``HERMES_MANAGED_RUNTIME``
-(rather than reusing the global seal) keeps the intent explicit (managed-only)
-and keeps desktop STT behavior at the upstream default at the seam level.
+Why the image's lazy-install policy does not cover it (the real guarantee)
+==========================================================================
+pm decides lazy installs (``pm.install.lazy_installs_allowed``): it refuses while
+``HERMES_DISABLE_LAZY_INSTALLS`` is set, and otherwise follows
+``security.allow_lazy_installs`` (default true). Since upstream 72df5aa60e
+(2026-09) the image no longer sets that variable: it installs opt-in
+dependencies into PM generations on the data volume, and the cloud profile does
+not turn ``allow_lazy_installs`` off. So on a managed container nothing but this
+seam stops faster-whisper from installing (into the volume) and OOM-killing the
+gateway: it forces ``_try_lazy_install_stt`` to return ``False`` outright on
+managed runtimes, before pm is consulted at all. Gating on
+``HERMES_MANAGED_RUNTIME`` keeps the intent explicit (managed-only) and keeps
+desktop STT behavior at the upstream default at the seam level.
 
 The wrapper is idempotent (``_MARK`` sentinel on the installed function) and
 fail-safe — it never raises into the host, and if the managed-env check itself
@@ -56,7 +56,7 @@ import os
 
 logger = logging.getLogger(__name__)
 
-_TARGET_MODULE = "tools.transcription_tools"
+_TARGET_MODULE = "speech.transcription.transcriber"
 _TARGET_FN = "_try_lazy_install_stt"
 
 # Truthy spellings for the managed-runtime env flag. Mirrors apex_overlay.region

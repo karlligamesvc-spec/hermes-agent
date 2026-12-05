@@ -93,9 +93,8 @@ _TARGET_TURN_METHOD = "_handle_message_with_agent"
 # Platforms that get the ack by default (the no-edit IM tier + qqbot). Mirrors
 # the original patch: _TIER_LOW CN entries + qqbot. Config can still override
 # per-platform either way.
-_ACK_DEFAULT_ON_PLATFORMS = frozenset(
-    {"weixin", "wecom", "wecom_callback", "dingtalk", "qqbot"}
-)
+# WeCom and DingTalk left core in v0.23.6 and are retired here (hc-1300, hc-1318).
+_ACK_DEFAULT_ON_PLATFORMS = frozenset({"weixin", "qqbot"})
 
 _DEFAULT_ACK_TEXT = "⏳ 收到，正在处理中…"  # "⏳ 收到，正在处理中…"
 _DEFAULT_COOLDOWN_SECONDS = 30.0

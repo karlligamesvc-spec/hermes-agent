@@ -43,9 +43,6 @@ def _plain() -> str:
 
 ADAPTER_CLASSES = [
     ("plugins.platforms.weixin.adapter", "WeixinAdapter"),
-    ("plugins.platforms.wecom.adapter", "WeComAdapter"),
-    ("plugins.platforms.wecom.callback_adapter", "WecomCallbackAdapter"),
-    ("plugins.platforms.dingtalk.adapter", "DingTalkAdapter"),
     ("plugins.platforms.qqbot.adapter", "QQAdapter"),
     ("plugins.platforms.feishu.adapter", "FeishuAdapter"),
 ]
@@ -109,7 +106,7 @@ def test_seam_target_base_init_signature():
         f"BasePlatformAdapter.__init__ params changed to {params!r}; the seam reads self.platform "
         f"after the original constructor ran."
     )
-    assert _StandIn(Platform.WECOM).platform is Platform.WECOM
+    assert _StandIn(Platform("weixin")).platform is Platform("weixin")
 
 
 @pytest.mark.parametrize("module_name, class_name", ADAPTER_CLASSES, ids=[name for _, name in ADAPTER_CLASSES])
@@ -149,10 +146,10 @@ def test_plugin_register_applies_the_seam():
 # ---------------------------------------------------------------------------
 
 def test_a_filtered_platform_adapter_class_is_wrapped_once(seam):
-    _StandIn(Platform.WEIXIN)
+    _StandIn(Platform("weixin"))
     wrapped = _StandIn.__dict__["send"]
     assert getattr(wrapped, cn_im_banners._MARK, False)
-    _StandIn(Platform.DINGTALK)
+    _StandIn(Platform("qqbot"))
     assert _StandIn.__dict__["send"] is wrapped
 
 
@@ -165,36 +162,36 @@ def test_other_platforms_adapter_classes_are_left_alone(seam):
 
 def test_the_platform_is_checked_on_every_call(seam):
     """One class serving a filtered and an unfiltered platform filters only the former."""
-    wecom, telegram = _StandIn(Platform.WECOM), _StandIn(Platform.TELEGRAM)
+    weixin, telegram = _StandIn(Platform("weixin")), _StandIn(Platform.TELEGRAM)
     text = f"{MODEL_DEBUG_HEADER}\n\n正文"
-    _send(wecom, text)
+    _send(weixin, text)
     _send(telegram, text)
-    assert wecom.sent == ["正文"]
+    assert weixin.sent == ["正文"]
     assert telegram.sent == [text]
 
 
 def test_reset_notice_reaches_the_adapter_as_the_plain_sentence(seam):
-    adapter = _StandIn(Platform.FEISHU)
+    adapter = _StandIn(Platform("feishu"))
     _send(adapter, f"{SESSION_RESET_BANNER}\n\n{MODEL_DEBUG_HEADER}")
     assert adapter.sent == [_plain()]
 
 
 def test_a_message_left_empty_never_reaches_the_adapter(seam):
-    adapter = _StandIn(Platform.DINGTALK)
+    adapter = _StandIn(Platform("weixin"))
     result = _send(adapter, MODEL_DEBUG_HEADER)
     assert result.success is True and result.message_id is None
     assert adapter.sent == []
 
 
 def test_banner_then_reply_delivers_the_sentence_and_the_reply(seam):
-    adapter = _StandIn(Platform.QQBOT)
+    adapter = _StandIn(Platform("qqbot"))
     _send(adapter, f"{SESSION_RESET_BANNER}\n\n下面是新会话的配置信息。")
     assert adapter.sent == [f"{_plain()}\n\n下面是新会话的配置信息。"]
 
 
 @pytest.mark.parametrize("content", ["你好！很高兴为你服务。", "", None])
 def test_other_content_reaches_the_adapter_unchanged(content, seam):
-    adapter = _StandIn(Platform.WECOM_CALLBACK)
+    adapter = _StandIn(Platform("feishu"))
     _send(adapter, content)
     assert adapter.sent == [content]
 
@@ -214,7 +211,7 @@ def test_filter_error_sends_unfiltered(seam, monkeypatch):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(cn_im_banners, "strip_runtime_banners", broken)
-    adapter = _StandIn(Platform.WEIXIN)
+    adapter = _StandIn(Platform("weixin"))
     _send(adapter, SESSION_RESET_BANNER)
     assert adapter.sent == [SESSION_RESET_BANNER]
 

@@ -107,7 +107,7 @@ class AgentHarness(abc.ABC):
         # codex in ~/.local/bin etc. Without this, the availability probe reports
         # the CLI missing even though _scrubbed_env()'s augmented PATH could
         # launch it — the "Claude Code 未接入" false negative (hc-544).
-        from tools.environments.local import augmented_user_path
+        from terminal_backends.local import augmented_user_path
 
         return shutil.which(self.spec.command, path=augmented_user_path())
 
@@ -213,7 +213,7 @@ class AgentHarness(abc.ABC):
         external CLI reads its own credential store, mirroring
         ``copilot_acp_client._build_subprocess_env``.
         """
-        from tools.environments.local import hermes_subprocess_env
+        from terminal_backends.local import hermes_subprocess_env
         from hermes_constants import apply_subprocess_home_env, get_real_home
 
         env = hermes_subprocess_env(inherit_credentials=False)

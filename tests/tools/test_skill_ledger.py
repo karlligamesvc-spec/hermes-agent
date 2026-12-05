@@ -32,7 +32,8 @@ Original body.
 def ledger_env(tmp_path, monkeypatch):
     """Isolated HERMES_HOME + skills dir for skill_manage and the ledger."""
     from agent import skill_utils
-    from tools import skill_ledger, skill_manager_tool, skill_usage, write_approval
+    from tools import skill_ledger, skill_manager_tool, skill_usage
+    from approval import write_approval
 
     home = tmp_path / "home"
     skills_dir = home / "skills"
