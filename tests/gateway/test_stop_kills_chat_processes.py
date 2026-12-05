@@ -74,3 +74,67 @@ async def test_stop_kills_a_process_a_subagent_handed_back_to_this_chat(monkeypa
     finally:
         for proc in (mine, other):
             process_registry.kill_process(proc.id)
+
+
+@pytest.mark.asyncio
+async def test_stop_kills_the_child_of_a_shell_that_ignores_sigterm(monkeypatch):
+    """The interactive ``bash -lic`` wrapper ignores SIGTERM, so the tree kill SIGKILLs it before the
+    child it started; the child is reparented away from the gateway by the time its own SIGKILL comes.
+    ``/stop`` still ends it and says so (CI caught "No active task to stop." when the wrapper was still
+    starting up at ``/stop``, so its first snapshot missed the child). Here both ignore SIGTERM, which
+    makes that order certain: the child is only ever ended by the SIGKILL that follows the shell's."""
+    import os
+    import signal
+
+    import psutil
+
+    from terminal_backends.process_registry import ProcessRegistry
+    from tests.waiting import wait_until
+
+    monkeypatch.setattr(ProcessRegistry, "_daemon_term_grace_seconds", staticmethod(lambda: 0.2))
+    monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "u1")
+    adapter = _Adapter()
+    runner = GatewayRunner(config=GatewayConfig(platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="x")}))
+    runner.adapters = {Platform.TELEGRAM: adapter}
+    source = SessionSource(platform=Platform.TELEGRAM, chat_id="ignores-term", chat_type="dm", user_id="u1",
+                           user_name="tester")
+    event = MessageEvent(text="/stop", message_type=MessageType.TEXT, source=source)
+    key = adapter._event_session_key(event)
+    # The shell's own trap is not enough: zsh does not pass an ignored SIGTERM on to its children.
+    proc = process_registry.spawn_local("""trap '' TERM; sh -c "trap '' TERM; exec sleep 300" & wait""",
+                                        session_key=key)
+
+    def dead(p) -> bool:
+        try:
+            return p.status() == psutil.STATUS_ZOMBIE
+        except psutil.NoSuchProcess:
+            return True
+
+    def sleep_child():
+        try:
+            return next((c for c in shell.children() if c.name() == "sleep"), None)
+        except psutil.NoSuchProcess:
+            return None
+
+    shell = psutil.Process(proc.pid)
+    child = wait_until(sleep_child, what="the shell started sleep")
+    sigkills: list[tuple[int, bool]] = []
+    guarded_kill = os.kill
+
+    def kill_recording_sigkills(pid, sig, *args, **kwargs):
+        if sig == signal.SIGKILL:
+            sigkills.append((pid, os.getpid() in {p.pid for p in psutil.Process(pid).parents()}))
+        guarded_kill(pid, sig, *args, **kwargs)
+        if sig == signal.SIGKILL and pid == shell.pid:
+            wait_until(lambda: dead(shell), what="the SIGKILLed shell exited")  # the child is reparented now
+
+    monkeypatch.setattr(os, "kill", kill_recording_sigkills)
+    try:
+        reply = await runner._handle_stop_command(event)
+        assert "background process" in str(reply), reply
+        assert _status(key) == ["exited"]
+        # Landing: the shell was SIGKILLed while ours, then the child after it had left this test's tree.
+        assert sigkills == [(shell.pid, True), (child.pid, False)]
+        wait_until(lambda: dead(child), what="the orphaned sleep killed")
+    finally:
+        process_registry.kill_process(proc.id)
