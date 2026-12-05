@@ -20,6 +20,7 @@ in a domain it does not live in.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -27,6 +28,7 @@ import pytest
 
 import hermes_cli.gateway as gw
 import hermes_cli.profiles
+import hermes_cli.update_cmd_fleet as fleet
 from hermes_cli.gateway import (
     _locate_launchd_gateway_service,
     _probe_launchd_domain_for_label,
@@ -241,13 +243,13 @@ def _fleet(monkeypatch, tmp_path, *, current, labels, located,
     maps label -> bool for the current-profile ``launchctl list`` gate and
     defaults to "located in some domain". Returns a SimpleNamespace of
     recorder lists: rec.kickstarts, rec.drains, rec.current_restarts, rec.waits, locates,
-    registered_checks.
+    registered_checks, left_pending_asked.
     """
     from types import SimpleNamespace
 
     rec = SimpleNamespace(
         kickstarts=[], drains=[], current_restarts=[], waits=[],
-        locates=[], registered_checks=[], current_verifies=[],
+        locates=[], registered_checks=[], current_verifies=[], left_pending_asked=[],
     )
 
     plist = tmp_path / f"{current}.plist"
@@ -314,6 +316,18 @@ def _fleet(monkeypatch, tmp_path, *, current, labels, located,
     monkeypatch.setattr(
         gw, "wait_for_launchd_gateway_supervision", fake_verify_current
     )
+
+    # A sibling whose drain did not finish is left running when the real process table says
+    # that PID is still the gateway that was signalled (_restart_left_pending: os.kill(pid, 0),
+    # its start time, the loop-liveness probe). The PIDs here are fake, but on a shared runner
+    # the same number can be a live process of the runner user, which then reads as a gateway
+    # still holding its restart, and the kickstart these cases assert never happens. Answer
+    # "not left pending" here; the left-pending decision has its own tests.
+    def fake_left_pending(pid, *_args, **_kwargs):
+        rec.left_pending_asked.append(pid)
+        return False
+
+    monkeypatch.setattr(fleet, "_restart_left_pending", fake_left_pending)
     return rec
 
 
@@ -358,6 +372,40 @@ class TestRestartMacosLaunchdGateways:
         assert failed == []
         # Siblings were drained before the hard kickstart.
         assert set(rec.drains) == {100, 300}
+
+    def test_sibling_whose_pid_is_a_live_process_is_still_kickstarted(
+        self, monkeypatch, tmp_path
+    ):
+        """The fleet's PIDs are fake but the host's process table is real: when
+        the number belongs to a live process of ours, _fleet() must still keep
+        the left-pending check from leaving that sibling running. Our own PID
+        is live on every host."""
+        from gateway.status import get_process_start_time
+        from hermes_cli.update_cmd_drain_report import restart_left_pending
+
+        live = os.getpid()
+        current = "ai.hermes.gateway-merit-ops"
+        rec = _fleet(
+            monkeypatch,
+            tmp_path,
+            current=current,
+            labels=["ai.hermes.gateway", current],
+            located={
+                "ai.hermes.gateway": (f"gui/{UID}", live),
+                current: (f"gui/{UID}", 200),
+            },
+        )
+        restarted: list[str] = []
+        failed: list[str] = []
+
+        _restart_macos_launchd_gateways(restarted, failed, drain_budget=0.0)
+
+        assert rec.kickstarts == [f"gui/{UID}/ai.hermes.gateway"]
+        assert restarted == [current, "ai.hermes.gateway"]
+        assert failed == []
+        # Landing: the run asked about the live PID, and unanswered the real check says pending.
+        assert rec.left_pending_asked == [live]
+        assert restart_left_pending(live, None, start_time=get_process_start_time(live)) is True
 
     def test_current_profile_without_plist_makes_no_launchctl_calls(
         self, monkeypatch, tmp_path

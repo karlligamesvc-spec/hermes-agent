@@ -50,6 +50,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -79,14 +80,39 @@ def _sweep_killed_run_roots(root: str) -> None:
 
 
 def _rmtree_force(path: str) -> None:
-    def _chmod_retry(fn, p, _exc):
+    """Delete an attempt's temp root, including what a test left unreadable or read-only.
+
+    A file killed by the file timeout never runs its own ``finally``, so a folder it made mode 000
+    stays that way. ``rmtree`` reports such a path with the call that failed, and on the fd-based
+    walk (Linux, macOS) that call is ``os.open`` or ``os.close``, which cannot take a bare path:
+    calling it again raised TypeError out of ``_run_one_file_once`` and the file read "runner
+    crashed" instead of its timeout. So the failed call is never repeated. The failed path is made
+    ours again and removed once: a folder with this same handler, a file or a symlink by unlink (a
+    symlink is never followed). An entry that still fails because its folder is read-only goes when
+    that folder's own rmdir fails and the folder is handled the same way. Only the failed path itself
+    is changed, so nothing outside the tree is.
+    """
+    tried: set[str] = set()
+
+    def _unlock_and_remove(_func, failed, _exc_info) -> None:
+        target = os.fspath(failed)
+        if target in tried:  # still failing after it was unlocked: leave it, never loop
+            return
+        tried.add(target)
         try:
-            os.chmod(os.path.dirname(p) if fn is os.rmdir or fn is os.listdir else p, 0o700)
-            os.chmod(p, 0o700)
-            fn(p)
+            mode = os.lstat(target).st_mode
+            if stat.S_ISLNK(mode):
+                os.unlink(target)
+            elif stat.S_ISDIR(mode):
+                os.chmod(target, 0o700)
+                shutil.rmtree(target, onerror=_unlock_and_remove)
+            else:
+                os.chmod(target, 0o700)  # Windows cannot unlink a read-only file
+                os.unlink(target)
         except OSError:
             pass
-    shutil.rmtree(path, onerror=_chmod_retry)
+
+    shutil.rmtree(path, onerror=_unlock_and_remove)
 
 def _runner_scratch_root() -> str:
     """Per-run temp roots live on DISK, never the system temp dir: a full-suite run writes

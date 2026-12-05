@@ -23,6 +23,9 @@ import hermes_yaml as yaml
 REPO = Path(__file__).resolve().parents[2]
 CHECKS_NIX = REPO / "nix/checks.nix"
 MSIX_TOOLING = "apps/desktop/scripts/windows-bundle-tools.mjs"
+# tests-os.yml's per-file timeout: Windows, then macOS, then the default; every branch numeric.
+_FILE_TIMEOUT_EXPR = re.compile(
+    r"\$\{\{ matrix\.marker == 'windows' && '([0-9]+)' \|\| matrix\.marker == 'macos' && '([0-9]+)' \|\| '([0-9]+)' \}\}")
 
 
 def _nix_skips() -> list[str]:
@@ -79,10 +82,21 @@ def test_windows_only_python_lane_fits_the_standard_runner():
     pinned = re.search(r"marker == 'windows' && '([0-9]+)'", workers)
     assert pinned and pinned[1] == "2", workers
     env = next(s["env"] for s in job["steps"] if "HERMES_TEST_FILE_TIMEOUT" in (s.get("env") or {}))
-    # scripts/run_tests_parallel.py float()s it: both branches must be numbers, never ''.
-    timeouts = re.fullmatch(r"\$\{\{ matrix\.marker == 'windows' && '([0-9]+)' \|\| '([0-9]+)' \}\}",
-                            env["HERMES_TEST_FILE_TIMEOUT"])
+    # scripts/run_tests_parallel.py float()s it: every branch must be a number, never ''.
+    timeouts = _FILE_TIMEOUT_EXPR.fullmatch(env["HERMES_TEST_FILE_TIMEOUT"])
     assert timeouts and timeouts[1] == "900", env["HERMES_TEST_FILE_TIMEOUT"]
+
+
+def test_macos_lane_file_timeout_outlasts_the_slowest_property_file():
+    # hc-1318: the macOS lane restores no test_durations.json, so the runner's 3x-last-duration headroom never
+    # applies there. v0.23.6's tests/hermes_cli/test_plugin_identity_property.py passed in 150 s and 248 s on the
+    # 3-core runner, then was killed at the flat 300 s with 16 of 18 cases passed (run 47402327212).
+    doc = yaml.safe_load((REPO / ".github/workflows/tests-os.yml").read_text(encoding="utf-8"))
+    job = next(j for j in doc["jobs"].values() if "matrix" in (j.get("strategy") or {}))
+    assert [e.get("marker") for e in job["strategy"]["matrix"]["include"]].count("macos") == 2
+    env = next(s["env"] for s in job["steps"] if "HERMES_TEST_FILE_TIMEOUT" in (s.get("env") or {}))
+    timeouts = _FILE_TIMEOUT_EXPR.fullmatch(env["HERMES_TEST_FILE_TIMEOUT"])
+    assert timeouts and int(timeouts[2]) >= 600, env["HERMES_TEST_FILE_TIMEOUT"]
 
 
 AGENT_NIX = REPO / "nix/hermes-agent.nix"

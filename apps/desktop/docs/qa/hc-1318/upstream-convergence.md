@@ -99,6 +99,18 @@ fork 侧另有守卫钉住：`tests/apex_overlay/test_upstream_defaults_gate.py`
 - 改成 10 片（`slice_count` 的默认值）。按这次 8 片合计约 210 分钟算，每片平均约 21 分钟。
 - 本机跑读工作流的测试（`tests/ci/` 里 7 个、`test_ci_workflow_venv_activation.py`、`test_run_tests_parallel.py`）：改前改后都是 274 过、71 跳、15 败，15 条失败完全相同，都在 `test_update_ci_routing.py`（本机重放工作流步骤的环境问题）。
 
+## macOS 单文件上限（300 → 600 秒）
+
+- macOS 那条线（`.github/workflows/tests-os.yml`）不读用时缓存。运行器本来会把上限放宽到「上次用时的 3 倍」，这条线上用不到，每个文件都按固定上限 300 秒算。
+- v0.23.6 新带的 `tests/hermes_cli/test_plugin_identity_property.py`（18 个属性用例）在 16 核的 Mac 上要 87 秒；在 3 核的 runner 上，通过的两次分别用了 150 秒和 248 秒。run 47402327212 里它跑过 16 个用例后，在 300 秒时被杀掉，照这个速度跑完约需 340 秒。
+- 前一次 run 47360308683 第 2 次重跑时，同一个文件超时被杀，留下权限为 000 的目录，导致运行器清理时崩溃（hc-1327 已修）。
+- 改成 macOS 600 秒、Windows 照旧 900 秒、其余 300 秒。
+- `tests/apex_overlay/test_desktop_baseline_ci_gates.py` 改为按三分支表达式解析，每个分支仍须是数字，Windows 仍须是 900 秒。新加的 `test_macos_lane_file_timeout_outlasts_the_slowest_property_file` 要求 macOS 不少于 600 秒。
+- 反向验证：
+  - 把 macOS 改回 300 秒，新测试变红；
+  - 退回原来的两分支写法，两条测试都变红。
+- 读这个工作流的 CI 测试，改前改后的失败相同，都是上面那 15 条。
+
 ## code health
 
 `python -m scripts.code_health --base 64340c04d0 --upstream-base a6d60eda2a`（fork main 对上游 v0.23.6）：0 阻断，2 条提示。两条提示（`pm/client.py`、`pm/worker.py` 的 HX012 裸线程）在与上游逐字节相同的文件里，不改。

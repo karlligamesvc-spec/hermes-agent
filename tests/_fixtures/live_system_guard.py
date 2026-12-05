@@ -135,6 +135,32 @@ def _live_system_guard(request, monkeypatch):
         except Exception:
             return False
 
+    # Descendants this test orphaned itself. Teardown code kills a parent before the children it
+    # snapshotted (``_terminate_host_pid`` SIGKILLs a ``bash -lic`` wrapper that ignored SIGTERM,
+    # then its ``sleep``), so a child is reparented to init or a subreaper before its own signal
+    # arrives: the parent walk above no longer reaches this test, the kill was refused, and a
+    # ``/stop`` that really ended its process read "No active task to stop." Before passing a
+    # signal to a process of ours, remember its descendants by psutil identity (PID + creation
+    # time, the check psutil makes before it signals): they stay ours once orphaned, a recycled
+    # PID never matches, and a process this test never had below it is still refused.
+    _former_descendants: set = set()
+
+    def _remember_descendants(pid: int) -> None:
+        if _psutil is None or pid <= 0 or pid == test_pid:
+            return
+        try:
+            _former_descendants.update(_psutil.Process(pid).children(recursive=True))
+        except Exception:
+            pass
+
+    def _was_own_descendant(pid: int) -> bool:
+        if not _former_descendants or pid <= 0:
+            return False
+        try:
+            return _psutil.Process(pid) in _former_descendants
+        except Exception:
+            return False
+
     real_kill = _os.kill
 
     def _guarded_kill(pid, sig, *args, **kwargs):
@@ -145,7 +171,10 @@ def _live_system_guard(request, monkeypatch):
         # test_entire_tree_is_sigkilled_not_just_parent.
         if int(sig) == 0:
             return real_kill(pid, sig, *args, **kwargs)
-        if _is_own_subtree(int(pid)) or _is_zombie(int(pid)):
+        if _is_own_subtree(int(pid)):
+            _remember_descendants(int(pid))
+            return real_kill(pid, sig, *args, **kwargs)
+        if _is_zombie(int(pid)) or _was_own_descendant(int(pid)):
             return real_kill(pid, sig, *args, **kwargs)
         raise RuntimeError(
             f"tests/conftest.py live-system guard: blocked os.kill("
@@ -173,7 +202,13 @@ def _live_system_guard(request, monkeypatch):
             # Signal 0 is a pure liveness probe — never destructive.
             if int(sig) == 0:
                 return real_killpg(pgid, sig, *args, **kwargs)
-            if int(pgid) == own_pgid or _is_own_subtree(int(pgid)):
+            if int(pgid) == own_pgid:
+                return real_killpg(pgid, sig, *args, **kwargs)
+            if _is_own_subtree(int(pgid)):
+                _remember_descendants(int(pgid))
+                return real_killpg(pgid, sig, *args, **kwargs)
+            # A group whose leader this test orphaned (the leader's PID is the PGID).
+            if _was_own_descendant(int(pgid)):
                 return real_killpg(pgid, sig, *args, **kwargs)
             raise RuntimeError(
                 f"tests/conftest.py live-system guard: blocked "
