@@ -114,6 +114,16 @@ def test_context_and_catalog_lookups_know_the_host(host):
 
 
 @pytest.mark.parametrize("host", CN_HOSTS)
+def test_model_names_keep_their_dots_on_both_hosts(host):
+    """A non-MiniMax provider name: the host alone decides (``"minimax" in host`` already covers both)."""
+    from agent.vision_message_prep import VisionMessagePrepMixin
+
+    agent = SimpleNamespace(provider="custom", base_url=f"https://{host}/anthropic")
+
+    assert VisionMessagePrepMixin._anthropic_preserve_dots(agent) is True
+
+
+@pytest.mark.parametrize("host", CN_HOSTS)
 def test_trajectory_compressor_names_the_china_provider(host):
     from trajectory_compressor import TrajectoryCompressor
 
