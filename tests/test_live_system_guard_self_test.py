@@ -27,6 +27,8 @@ import types
 
 import pytest
 
+from tests.waiting import wait_until
+
 # A guaranteed-foreign PID: PID 1 (init).  Owned by root, not us, and
 # always exists. A sane guard refuses to signal it.
 FOREIGN_PID = 1
@@ -117,6 +119,73 @@ def test_os_kill_blocks_negative_one():
 def test_os_killpg_blocks_foreign_pgid():
     with pytest.raises(RuntimeError, match="live-system guard"):
         os.killpg(FOREIGN_PID, signal.SIGTERM)
+
+
+# ──────────────────── processes this test orphaned ─────────────
+#
+# Tree kills SIGKILL a parent before the children they snapshotted (the process
+# registry does, after its ``bash -lic`` wrapper ignored SIGTERM), so each child is
+# reparented to init before its own signal comes. Such a child is still ours. Being
+# an orphan is not: the live gateway is one too (its parent is launchd or systemd).
+
+
+def _readline_pid(proc: subprocess.Popen):
+    import psutil
+
+    return psutil.Process(int(proc.stdout.readline()))
+
+
+def _outside_this_test(proc) -> bool:
+    return proc.is_running() and os.getpid() not in {p.pid for p in proc.parents()}
+
+
+def _reap_strays(*procs) -> None:
+    """SIGKILL what is still running through ``kill(1)``: the guard under test may refuse ``os.kill``.
+    ``is_running()`` compares PID and creation time, so a recycled PID is never signalled."""
+    for proc in procs:
+        if proc.is_running():
+            subprocess.run(["kill", "-9", str(proc.pid)], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, check=False)
+
+
+@pytest.mark.platforms("posix")
+def test_os_kill_allows_a_child_this_test_orphaned_and_no_other_orphan():
+    killed = subprocess.Popen(["sh", "-c", "sleep 300 & echo $!; wait"], stdout=subprocess.PIPE, text=True)
+    exited = subprocess.Popen(["sh", "-c", "sleep 300 & echo $!"], stdout=subprocess.PIPE, text=True)
+    ours, other = _readline_pid(killed), _readline_pid(exited)
+    try:
+        os.kill(killed.pid, signal.SIGKILL)
+        killed.wait(timeout=10)
+        exited.wait(timeout=10)
+        # Landing: both sleeps are alive and no longer below this test, where the parent walk fails.
+        wait_until(lambda: _outside_this_test(ours) and _outside_this_test(other),
+                   what="both sleeps reparented away from this test")
+        os.kill(ours.pid, signal.SIGKILL)  # orphaned by this test's own SIGKILL of its parent
+        with pytest.raises(RuntimeError, match="live-system guard"):
+            os.kill(other.pid, signal.SIGTERM)  # orphaned by its parent's own exit
+    finally:
+        _reap_strays(ours, other)
+        for proc in (killed, exited):
+            proc.stdout.close()
+
+
+@pytest.mark.platforms("posix")
+def test_os_killpg_allows_a_group_whose_leader_this_test_orphaned():
+    code = ("import subprocess, time\n"
+            "leader = subprocess.Popen(['sleep', '300'], start_new_session=True)\n"
+            "print(leader.pid, flush=True)\n"
+            "time.sleep(300)\n")
+    parent = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    leader = _readline_pid(parent)
+    try:
+        assert os.getpgid(leader.pid) == leader.pid
+        os.kill(parent.pid, signal.SIGKILL)
+        parent.wait(timeout=10)
+        wait_until(lambda: _outside_this_test(leader), what="the group leader reparented away from this test")
+        os.killpg(leader.pid, signal.SIGKILL)
+    finally:
+        _reap_strays(leader)
+        parent.stdout.close()
 
 
 # ──────────────────── subprocess regex bypasses ────────────────
