@@ -273,6 +273,36 @@ describe('hc-1014 composer middleware: segments of the thread', () => {
     expect(SEGMENT_FOCUS[reason].startsWith(SEGMENT_SUMMARY_MARKER)).toBe(true)
   })
 
+  // hc-1322: 「把这套做法学下来」 sends `/learn` to learn from the conversation as it stands. A segment
+  // opened first would fold it into a summary that, by design, keeps no 做法 (「不记做法」 above).
+  describe('/learn never opens a segment: it learns from the conversation as it stands', () => {
+    const newDay = () => [message('m1', now() - 26 * 3600)]
+    const idle = () => [message('m1', now() - 7 * 3600)]
+
+    it.each([
+      ['/learn', 'a new day', newDay],
+      ['/learn', 'six idle hours', idle],
+      ['/learn 把剪辑那套也记下来', 'a new day', newDay],
+      [' /LEARN ', 'six idle hours', idle]
+    ])('%s after %s goes straight out', async (text, _when, history) => {
+      $messages.set(history())
+      const { calls, request } = gateway()
+
+      expect(await send(text, request)).toEqual(draft(text))
+      expect(compressCalls(calls)).toEqual([])
+    })
+
+    // Landing check: the same history does open a segment for anything else, `/learning` included.
+    it.each(['早', '/learning'])('%s after a new day still opens one', async text => {
+      $messages.set(newDay())
+      const { calls, request } = gateway()
+
+      await send(text, request)
+
+      expect(compressCalls(calls)).toHaveLength(1)
+    })
+  })
+
   it('the marker the engine looks for is the one every segment focus starts with', () => {
     expect(SEGMENT_SUMMARY_MARKER).toBe('【新的一段】')
 

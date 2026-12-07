@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { IM_ENTRY_ROUTE } from '@/app/routes'
+import { LearnEntryRow } from '@/app/single-thread/learn/learn-entry'
 import { composerPanelCard } from '@/components/chat/composer-dock'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
@@ -285,6 +286,8 @@ export function ContextMenu({ advanced, pickers, state }: ContextMenuProps) {
 
           <DropdownMenuSeparator />
 
+          {/* ApexNodes hc-1322: 「把这套做法学下来」, in single-thread product mode only. */}
+          <LearnEntryRow />
           {advanced ? (
             <AdvancedSubmenu
               advanced={{

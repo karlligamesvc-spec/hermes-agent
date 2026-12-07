@@ -41,7 +41,7 @@
   },
   "/settings?tab=config:memory": {
     "location": "/settings?tab=config:memory",
-    "page": "它记得什么电脑上和微信、飞书里的助手记得的是同一份。每条都能改、删、加。删掉就是真删：从下一段对话起它就不知道了，正在聊的这一段里它可能还记得。这个账号还没有记忆底账；登录后再打开这一页。",
+    "page": "它记得什么电脑上和微信、飞书里的助手记得的是同一份。每条都能改、删、加。删掉就是真删：从下一段对话起它就不知道了，正在聊的这一段里它可能还记得。这个账号还没有记忆底账；登录后再打开这一页。学会的做法你让它学下来的，和它自己总结的做法，都只存在这台电脑上：这台电脑上的助手会照着做，云端的微信、飞书助手看不到。现在读不到，稍后再来看。",
     "rail": "config:personalization *config:memory config:voice notifications config:appearance im activity usage account about"
   },
   "/settings?tab=config:voice": {
