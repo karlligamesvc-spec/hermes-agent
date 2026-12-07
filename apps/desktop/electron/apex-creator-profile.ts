@@ -76,7 +76,7 @@ export interface CreatorProfileResult {
 export interface CreatorProfileDeps {
   accessToken: () => string
   apiBase: () => string
-  getJson: (url: string, opts: { bearer: string }) => Promise<unknown>
+  getJson: (url: string, opts: { bearer: string; headers?: Record<string, string> }) => Promise<unknown>
   log: (line: string) => void
   postJson: (
     url: string,

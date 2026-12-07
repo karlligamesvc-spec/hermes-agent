@@ -16,6 +16,7 @@ import { PlatformAvatar } from '../messaging/platform-icon'
 import type { SetStatusbarItemGroup } from '../shell/statusbar-controls'
 
 import { ImEntryBindingDialog } from './binding-dialog'
+import { DouyinConnection } from './douyin-connection'
 
 interface ImEntryViewProps extends React.ComponentProps<'section'> {
   embedded?: boolean
@@ -177,6 +178,7 @@ export function ImEntryView({ embedded = false, setStatusbarItemGroup: _setStatu
             />
           ))}
         </div>}
+        <DouyinConnection />
       </div>
 
       {dialogChannel && (

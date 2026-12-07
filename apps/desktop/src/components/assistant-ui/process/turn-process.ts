@@ -10,6 +10,7 @@ import { runtimeTranslations, translateNow } from '@/i18n'
 import { chatcutStepKey, desktopOnlyStepCopy, memoryStepKey } from '@/i18n/desktop-only-steps'
 import type { StepCopy, StepFacts } from '@/i18n/types-process'
 import { connectorCalls } from '@/lib/connector-tools'
+import { isDouyinToolCall } from '@/lib/douyin'
 import { isJianyingDraftCall } from '@/lib/jianying-draft'
 import { isOnboardingEnabled } from '@/lib/onboarding-enabled'
 import { skillDisplayName } from '@/lib/skill-display-name'
@@ -187,7 +188,8 @@ export function processKind(part: TurnPart): 'activity' | 'card' | 'silent' {
     isCardTool(toolName) ||
     CONVERSATION_CARDS.has(toolName) ||
     isAgentDelivery(part) ||
-    isJianyingDraftCall(toolName, part.args)
+    isJianyingDraftCall(toolName, part.args) ||
+    isDouyinToolCall(toolName, part.args)
   ) {
     return 'card'
   }
@@ -208,6 +210,7 @@ function isStepPart(part: TurnPart): boolean {
   if (kind === 'card') {
     return (
       isJianyingDraftCall(toolName, part.args) ||
+      isDouyinToolCall(toolName, part.args) ||
       (isCardTool(toolName) && !CONVERSATION_CARDS.has(toolName) && !connectorCalls(toolName, part.args).length)
     )
   }

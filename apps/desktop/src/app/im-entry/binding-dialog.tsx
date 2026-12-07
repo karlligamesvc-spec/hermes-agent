@@ -206,8 +206,8 @@ function pollFailReason(result: {
 
 // Render a scan LINK as a QR image locally (the cloud returns the link string,
 // not an image URL). Resolves to '' on garbage so the dialog falls back to the
-// spinner instead of a broken <img>.
-function useQrDataUrl(link: string): string {
+// spinner instead of a broken <img>. hc-1329's Douyin dialog draws its page the same way.
+export function useQrDataUrl(link: string): string {
   const [dataUrl, setDataUrl] = useState('')
 
   useEffect(() => {

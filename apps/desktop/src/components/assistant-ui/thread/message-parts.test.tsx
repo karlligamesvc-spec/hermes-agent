@@ -241,3 +241,49 @@ describe('jianying_draft tool part', () => {
     expect(container.querySelector('[data-slot="aui_jianying-draft"]')).toBeNull()
   })
 })
+
+// hc-1329: what the engine read from the person's own 抖音 account is a card, live
+// and reloaded through the bridge; a refusal keeps the generic row and the
+// assistant's words. Every title and id is made up.
+const DOUYIN_WORKS = JSON.stringify({
+  status: 'ok',
+  kind: 'works',
+  read_on: '2026-12-07',
+  videos: [
+    {
+      id: '7300000000000000001',
+      published: '2026-11-11 20:15',
+      title: '第一条 vlog',
+      caption: '',
+      likes: 1200,
+      comments: 3,
+      shares: 1,
+      collects: 40,
+      link: 'https://www.douyin.com/video/7300000000000000001'
+    }
+  ],
+  has_more: false,
+  cursor: null,
+  note: '数据是从用户连接的抖音账号读到的'
+})
+
+describe('douyin tool parts', () => {
+  it.each([
+    ['live', 'douyin_my_works', { count: 20 }],
+    ['reloaded through the bridge', 'tool_call', { name: 'douyin_my_works', arguments: { count: 20 } }]
+  ])('draws the works table, %s, without the note to the model', async (_label, toolName, args) => {
+    const { container } = render(<JianyingHarness message={jianyingMessage(toolName, args, DOUYIN_WORKS)} />)
+
+    await waitFor(() => expect(container.querySelector('[data-slot="aui_douyin-videos"]')).not.toBeNull())
+    expect(container.querySelector('[data-slot="aui_douyin-row"]')?.textContent).toContain('第一条 vlog')
+    expect(container.textContent).not.toContain('数据是从用户连接的抖音账号读到的')
+  })
+
+  it('a refusal is the generic row, not a card', async () => {
+    const refusal = JSON.stringify({ status: 'refused', reason: 'own_only', code: 28001007, note: '…' })
+    const { container } = render(<JianyingHarness message={jianyingMessage('douyin_my_video_text', {}, refusal)} />)
+
+    await waitFor(() => expect(container.querySelector('[data-slot="aui_thread-viewport"]')).not.toBeNull())
+    expect(container.querySelector('[data-slot^="aui_douyin"]')).toBeNull()
+  })
+})

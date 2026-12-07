@@ -103,6 +103,10 @@ _SEAM_MODULES = (
     "bundled_im_plugins",
     # hc-1321 jobs from APEX's automation templates see their previous report; blank optional = default.
     "apex_blueprint_fill",
+    # hc-1329 the user's own Douyin account: three read tools (switch on, account open to it).
+    "douyin_read",
+    # hc-1329 the Douyin login folder: file tools refuse it, the terminal asks first.
+    "douyin_guard",
 )
 
 

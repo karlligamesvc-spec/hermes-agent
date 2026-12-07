@@ -39,6 +39,8 @@
  *     ChatCut skill out of every other manifest, so with it off the skill never arrives.
  *     hc-1221: `motion` says the engine carries the motion toolkit; only such builds get the
  *     explainer-video skill.
+ *     hc-1329: `douyin` is added only while that switch is on: the server sends the
+ *     douyin-my-account skill only to such a build on an account Douyin is open to.
  *   401 → expired/absent JWT; treated as "nothing to sync" (installed set stands),
  *     and main's apex-cloud-login.ts asks the user to sign in again (hc-1073).
  *
@@ -74,6 +76,7 @@ function trimTrailingSlash(value) {
 // server sends the explainer-video skill, whose renders run on it.
 const PLATFORM_SKILLS_CAPS = 'next-steps,next-steps-handoff,openfilm,motion'
 const CHATCUT_ACTIVE_ENV = 'APEX_CHATCUT_ACTIVE'
+const DOUYIN_ACTIVE_ENV = 'APEX_DOUYIN_ACTIVE'
 
 /**
  * Build the platform-skills URL for an apiBase, optionally advertising the
@@ -89,7 +92,8 @@ function platformSkillsUrl(apiBase, knownHash?, env: Record<string, string | und
   const known = typeof knownHash === 'string' ? knownHash.trim() : ''
   const query = known ? `&known_hash=${encodeURIComponent(known)}` : ''
 
-  const caps = env[CHATCUT_ACTIVE_ENV] === '1' ? `${PLATFORM_SKILLS_CAPS},chatcut` : PLATFORM_SKILLS_CAPS
+  const switched = [env[CHATCUT_ACTIVE_ENV] === '1' && 'chatcut', env[DOUYIN_ACTIVE_ENV] === '1' && 'douyin']
+  const caps = [PLATFORM_SKILLS_CAPS, ...switched.filter(Boolean)].join(',')
 
   return `${base}${PLATFORM_SKILLS_PATH}?caps=${caps}${query}`
 }
