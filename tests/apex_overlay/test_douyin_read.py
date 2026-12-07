@@ -275,8 +275,12 @@ def test_the_cli_gets_only_its_own_environment(world, monkeypatch):
     assert result(douyin_read.handle_works, {})["status"] == "ok"
     (call,) = world.calls()
     assert set(douyin_read.CliPaths.for_answer(douyin_read.answer()).env()) == ALLOWED_ENV
-    # macOS adds the first itself; this test suite's child fence the second (tests/_fixtures/child_lazy_install_fence.py).
-    assert set(call["env"]) - {"__CF_USER_TEXT_ENCODING", "HERMES_DISABLE_LAZY_INSTALLS"} == ALLOWED_ENV
+    # Added inside the stand-in, not passed to it: macOS adds the first itself; this test suite's child fence the second
+    # (tests/_fixtures/child_lazy_install_fence.py); the stand-in's own Python the third (PEP 538) on a machine without
+    # the zh_CN.UTF-8 locale, as on the Linux CI runners. Its value says it came from there and not from the engine.
+    added_inside = {"__CF_USER_TEXT_ENCODING", "HERMES_DISABLE_LAZY_INSTALLS", "LC_CTYPE"}
+    assert set(call["env"]) - added_inside == ALLOWED_ENV
+    assert call["env"].get("LC_CTYPE", "C.UTF-8") in {"C.UTF-8", "C.utf8", "UTF-8"}
     assert "sk-must-not-leak" not in json.dumps(call) and "proxy.example" not in json.dumps(call)
     assert call["env"]["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin"
     assert call["env"]["HOME"] == str(world.folder / "home")
