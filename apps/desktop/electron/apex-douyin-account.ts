@@ -7,11 +7,16 @@
  *
  * - Is Douyin open to this account here: `GET /api/v1/desktop/douyin` with the login JWT and
  *   this Desktop's version and platform (apex-nodes douyin_read_access.desktop_answer). Yes names
- *   the one CLI package this build may install, the checksums of the archive and of the
+ *   the CLI version this build may install, the size and SHA-256 of its archive and of the
  *   executable in it, and the folder this APEX account's Douyin login is kept in. Kept a minute.
- * - Installing that CLI: the archive from Douyin's own release directory, refused unless its size
- *   and SHA-256 match (downloadWithResume checks both); only the executable is taken out of it,
- *   and it must match too before it is moved into place.
+ *   The Scheduler never names an address.
+ * - Installing that CLI, only when the person clicks 连接: the archive comes from Douyin's own
+ *   release host, fixed here (CLI_ORIGIN), and a redirect is followed only within that host. Its
+ *   size and SHA-256 are checked before anything in it is read; then every entry in it must be a
+ *   regular file or a folder with a plain relative name (no link, device, absolute name or `..`),
+ *   the executable alone is taken out and checked, and it is written for this user only (0700).
+ *   Anything that does not match reads CLI_CHANGED: nothing is installed or run, no other CLI is
+ *   used in its place, and nothing here loosens a check. A new pin is a reviewed Scheduler change.
  * - Connecting: `auth login --begin` gives the page the Douyin app scans; the renderer draws it as
  *   a QR code and polls `auth login --complete` until the person has confirmed in the app. The
  *   login stays in the account's folder on this computer and never goes to APEX.
@@ -26,7 +31,8 @@
  * time per account: `run.lock` is created with `wx` here and with O_EXCL in the engine.
  *
  * Off means nothing: with the switch off, on anything but macOS, signed out, or while the
- * Scheduler says no, status is `available: false`, connect refuses, and Settings shows no Douyin.
+ * Scheduler says no, status is `available: false`, connect refuses, nothing is downloaded, and
+ * Settings shows no Douyin.
  *
  * Electron-free: unit-tested with `vitest --project electron`.
  */
@@ -34,15 +40,20 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import type { ClientRequest, IncomingMessage } from 'node:http'
+import https from 'node:https'
 import path from 'node:path'
+import { gunzipSync } from 'node:zlib'
 
-import { downloadWithResume } from './apex-bundle-download'
 import { desktopClientHeaders } from './apex-desktop-client'
 import { DOUYIN_ACTIVE_ENV } from './apex-douyin'
 
 export const DOUYIN_ANSWER_PATH = '/api/v1/desktop/douyin'
-/** Douyin's own release directory (the base address of its install.sh). */
-export const CLI_RELEASE_BASE = 'https://lf-aihub.douyinpic.com/obj/developer/douyin-open-cli/'
+/** Douyin's own release host (its install.sh downloads from here): the only place a CLI comes from. */
+export const CLI_ORIGIN = 'https://lf-aihub.douyinpic.com'
+const CLI_RELEASE_DIR = '/obj/developer/douyin-open-cli/'
+/** Douyin's name for the Apple-silicon Mac build, the one platform the Scheduler pins so far. */
+const CLI_TARGET = 'darwin-arm64'
 export const CLI_EXECUTABLE = 'douyin-open-cli'
 export const CONNECTED_FILE = 'connected.json'
 export const LOCK_NAME = 'run.lock'
@@ -59,19 +70,25 @@ const MAX_EXPIRY_MS = 15 * 60_000
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 const MAX_EXECUTABLE_BYTES = 128 * 1024 * 1024
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024
+const DOWNLOAD_TIMEOUT_MS = 60_000
+const MAX_REDIRECTS = 3
+/** Room beside the executable, unpacked, for the archive's other entries (Douyin's own docs). */
+const TAR_ROOM_BYTES = 4 * 1024 * 1024
+const TAR_BLOCK = 512
 /** The scan page is Douyin's own: these hosts and their subdomains, over https. */
 const LOGIN_HOSTS = ['douyin.com', 'amemv.com']
 
 const HEX64 = /^[0-9a-f]{64}$/
 const HEX32 = /^[0-9a-f]{32}$/
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/
+/** One part of an entry's name in the archive: letters, digits, `.`, `_` and `-`. */
+const NAME_PART = /^[A-Za-z0-9._-]+$/
 
+/** What the Scheduler pins: a version, and the size and SHA-256 of its archive and of the executable in it. */
 export interface DouyinCli {
   version: string
-  url: string
   sha256: string
   size: number
-  executable: string
   executableSha256: string
   executableSize: number
 }
@@ -105,7 +122,8 @@ export interface DouyinDeps {
   env: Record<string, string | undefined>
   platform: NodeJS.Platform
   runFile: RunFile
-  download: (o: { url: string; dest: string; sha256: string; size: number; log: (line: string) => void }) => Promise<unknown>
+  /** GET an archive, at most `maxBytes` of it (fetchFromReleaseHost). */
+  fetchArchive: (url: string, maxBytes: number) => Promise<Buffer>
   now: () => number
   sleep: (ms: number) => Promise<void>
   /** The Scheduler's answer for one login, kept a minute. */
@@ -122,7 +140,7 @@ export interface DouyinStatus {
 
 export interface DouyinConnectResult {
   ok: boolean
-  message?: 'BUSY' | 'INSTALL_FAILED' | 'LOGIN_FAILED' | 'UNAVAILABLE'
+  message?: 'BUSY' | 'CLI_CHANGED' | 'INSTALL_FAILED' | 'LOGIN_FAILED' | 'UNAVAILABLE'
   qrUrl?: string
   intervalMs?: number
   expiresInMs?: number
@@ -145,7 +163,6 @@ export interface DouyinPaths {
   root: string
   binary: string
   folder: string
-  downloads: string
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -160,23 +177,23 @@ function wholeUpTo(value: unknown, max: number): null | number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= max ? value : null
 }
 
-/** A CLI package of exactly the shape the Scheduler pins, from Douyin's own release directory; else null. */
+/** A pin of exactly the shape the Scheduler sends, else null. Only these five are read: never an address. */
 function parseCli(raw: unknown): DouyinCli | null {
   const cli = record(raw)
   const version = text(cli.version, VERSION)
-  const url = typeof cli.url === 'string' ? cli.url : ''
-  const archive = url.startsWith(CLI_RELEASE_BASE) ? url.slice(CLI_RELEASE_BASE.length) : ''
   const sha256 = text(cli.sha256, HEX64)
   const size = wholeUpTo(cli.size, MAX_ARCHIVE_BYTES)
   const executableSha256 = text(cli.executable_sha256, HEX64)
   const executableSize = wholeUpTo(cli.executable_size, MAX_EXECUTABLE_BYTES)
-  const named = version !== null && /^[a-z0-9.-]+\.tar\.gz$/.test(archive) && archive.startsWith(`${CLI_EXECUTABLE}-${version}-`)
 
-  if (!named || cli.executable !== CLI_EXECUTABLE || !sha256 || !size || !executableSha256 || !executableSize) {
-    return null
-  }
+  return version && sha256 && size && executableSha256 && executableSize
+    ? { version, sha256, size, executableSha256, executableSize }
+    : null
+}
 
-  return { version, url, sha256, size, executable: CLI_EXECUTABLE, executableSha256, executableSize }
+/** Where a pinned version's archive is: Douyin's release directory on its own host, the Apple-silicon build. */
+export function cliArchiveUrl(version: string): string {
+  return `${CLI_ORIGIN}${CLI_RELEASE_DIR}${CLI_EXECUTABLE}-${version}-${CLI_TARGET}.tar.gz`
 }
 
 /** The Scheduler's answer, or closed for anything not exactly of the shape it sends. Pure. */
@@ -194,8 +211,7 @@ export function douyinPaths(hermesHome: string, open: OpenAnswer): DouyinPaths {
   return {
     root,
     binary: path.join(root, 'cli', open.cli.version, CLI_EXECUTABLE),
-    folder: path.join(root, 'accounts', open.account),
-    downloads: path.join(root, 'downloads')
+    folder: path.join(root, 'accounts', open.account)
   }
 }
 
@@ -369,61 +385,267 @@ export async function runDouyinCli(deps: DouyinDeps, paths: DouyinPaths, args: s
   }
 }
 
+const sha256Of = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
 function executableMatches(file: string, cli: DouyinCli): boolean {
   try {
     const stat = fs.lstatSync(file)
 
-    if (!stat.isFile() || stat.size !== cli.executableSize) {
-      return false
-    }
-
-    return createHash('sha256').update(fs.readFileSync(file)).digest('hex') === cli.executableSha256
+    return stat.isFile() && stat.size === cli.executableSize && sha256Of(fs.readFileSync(file)) === cli.executableSha256
   } catch {
     return false
   }
 }
 
-/** The pinned CLI in place: kept when the one there matches, else downloaded, checked and moved in. */
-export async function installDouyinCli(deps: DouyinDeps, paths: DouyinPaths, cli: DouyinCli): Promise<boolean> {
-  if (executableMatches(paths.binary, cli)) {
-    return true
+/** Why an install stopped: not the bytes a person checked (or not from Douyin's release host), or no download. */
+export class CliRefused extends Error {
+  constructor(
+    readonly reason: 'CLI_CHANGED' | 'INSTALL_FAILED',
+    message: string
+  ) {
+    super(message)
   }
+}
 
-  const archive = path.join(paths.downloads, path.basename(new URL(cli.url).pathname))
-  const staging = path.join(paths.downloads, `staging-${process.pid}-${deps.now()}`)
+export type HttpsGet = (url: string, options: https.RequestOptions, onResponse: (res: IncomingMessage) => void) => ClientRequest
 
+function addressOf(url: string, base?: URL): null | URL {
   try {
-    await deps.download({ url: cli.url, dest: archive, sha256: cli.sha256, size: cli.size, log: deps.log })
-    fs.mkdirSync(staging, { recursive: true, mode: 0o700 })
+    return new URL(url, base)
+  } catch {
+    return null
+  }
+}
 
-    const untar = await deps.runFile('/usr/bin/tar', ['-xzf', archive, '-C', staging, cli.executable], {
-      cwd: staging,
-      env: { PATH: SYSTEM_PATH },
-      timeoutMs: RUN_TIMEOUT_MS
-    })
+/**
+ * GET from Douyin's release host and nowhere else: another host is never asked, a redirect is followed
+ * only within that host (checked again on every hop), and an answer longer than `maxBytes` is cut off.
+ * A missing archive (404, 410) reads as changed: Douyin no longer serves the pinned version.
+ */
+export function fetchFromReleaseHost(url: string, maxBytes: number, get: HttpsGet = https.get, hops = 0): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const target = addressOf(url)
 
-    const extracted = path.join(staging, cli.executable)
+    if (target?.origin !== CLI_ORIGIN) {
+      reject(new CliRefused('CLI_CHANGED', `not Douyin's release host: ${target?.origin ?? 'no address'}`))
 
-    if (untar.code !== 0 || !executableMatches(extracted, cli)) {
-      deps.log('[douyin] the CLI in the archive does not match its pin; not installed')
-
-      return false
+      return
     }
 
-    fs.chmodSync(extracted, 0o755)
-    fs.mkdirSync(path.dirname(paths.binary), { recursive: true })
-    fs.renameSync(extracted, paths.binary)
-    deps.log(`[douyin] installed ${CLI_EXECUTABLE} ${cli.version}`)
+    const fail = (error: unknown) =>
+      reject(error instanceof CliRefused ? error : new CliRefused('INSTALL_FAILED', messageOf(error)))
 
-    return true
-  } catch (error) {
-    deps.log(`[douyin] install failed: ${error instanceof Error ? error.message : String(error)}`)
+    const req = get(target.href, { timeout: DOWNLOAD_TIMEOUT_MS }, res => {
+      const status = res.statusCode ?? 0
+      const next = status >= 300 && status < 400 ? addressOf(String(res.headers.location ?? ''), target) : null
 
-    return false
-  } finally {
-    fs.rmSync(staging, { recursive: true, force: true })
-    fs.rmSync(archive, { force: true })
+      if (status !== 200) {
+        res.resume()
+
+        if (next && hops < MAX_REDIRECTS) {
+          fetchFromReleaseHost(next.href, maxBytes, get, hops + 1).then(resolve, fail)
+        } else {
+          fail(new CliRefused(status === 404 || status === 410 ? 'CLI_CHANGED' : 'INSTALL_FAILED', `status ${status}`))
+        }
+
+        return
+      }
+
+      const chunks: Buffer[] = []
+      let bytes = 0
+      res.on('data', (chunk: Buffer) => {
+        bytes += chunk.length
+
+        if (bytes > maxBytes) {
+          req.destroy(new CliRefused('CLI_CHANGED', `longer than its pin of ${maxBytes} bytes`))
+        } else {
+          chunks.push(chunk)
+        }
+      })
+      res.on('error', fail)
+      res.on('end', () => bytes <= maxBytes && resolve(Buffer.concat(chunks)))
+    })
+
+    req.on('timeout', () => req.destroy(new CliRefused('INSTALL_FAILED', `no answer in ${DOWNLOAD_TIMEOUT_MS} ms`)))
+    req.on('error', fail)
+  })
+}
+
+interface TarEntry {
+  name: string
+  type: 'dir' | 'file'
+  size: number
+}
+
+function field(block: Buffer, from: number, to: number): string {
+  const bytes = block.subarray(from, to)
+  const end = bytes.indexOf(0)
+
+  return bytes.subarray(0, end === -1 ? bytes.length : end).toString('latin1')
+}
+
+function octal(block: Buffer, from: number, to: number): number {
+  const digits = field(block, from, to).trim()
+
+  return /^[0-7]{1,12}$/.test(digits) ? Number.parseInt(digits, 8) : Number.NaN
+}
+
+/** The header's own checksum: every byte summed, its checksum field counted as spaces. */
+function checksumHolds(block: Buffer): boolean {
+  let sum = 0
+
+  for (let at = 0; at < TAR_BLOCK; at += 1) {
+    sum += at >= 148 && at < 156 ? 0x20 : block[at]
   }
+
+  return sum === octal(block, 148, 156)
+}
+
+/** A relative name without `.`, `..` or empty parts (a leading `./` and a folder's closing `/` allowed); else null. */
+function plainName(raw: string, type: TarEntry['type']): null | string {
+  const relative = raw.startsWith('./') ? raw.slice(2) : raw
+  const name = type === 'dir' && relative.endsWith('/') ? relative.slice(0, -1) : relative
+
+  if (type === 'dir' && name === '') {
+    return name // the archive's own folder, `./`
+  }
+
+  return name.split('/').every(part => NAME_PART.test(part) && part !== '.' && part !== '..') ? name : null
+}
+
+/** One header of the shape Douyin's archive has (POSIX or GNU ustar, a regular file or a folder); else null. */
+function tarEntry(block: Buffer): null | TarEntry {
+  const magic = block.toString('latin1', 257, 265)
+  const posix = magic === 'ustar\u000000'
+
+  if ((!posix && magic !== 'ustar  \u0000') || !checksumHolds(block)) {
+    return null
+  }
+
+  const flag = block.toString('latin1', 156, 157)
+  const type = flag === '0' || flag === '\u0000' ? 'file' : flag === '5' ? 'dir' : null
+  const size = octal(block, 124, 136)
+  const prefix = posix ? field(block, 345, 500) : ''
+  const raw = prefix ? `${prefix}/${field(block, 0, 100)}` : field(block, 0, 100)
+  const name = type ? plainName(raw, type) : null
+
+  if (!type || name === null || !Number.isSafeInteger(size) || field(block, 157, 257) !== '' || (type === 'dir' && size !== 0)) {
+    return null
+  }
+
+  return { name, type, size }
+}
+
+/**
+ * The executable in a gzip'd tar of the shape Douyin's release has, or null: one link, device, other special entry,
+ * absolute name or `..` anywhere refuses the whole archive, as does the executable twice, missing, or a tar cut short.
+ * Nothing is written here: only the executable's bytes come back, to be checked against their pin.
+ */
+export function executableFromArchive(archive: Buffer, executableSize: number): Buffer | null {
+  let tar: Buffer
+
+  try {
+    tar = gunzipSync(archive, { maxOutputLength: executableSize + TAR_ROOM_BYTES })
+  } catch {
+    return null
+  }
+
+  let found: Buffer | null = null
+  let at = 0
+
+  while (at + TAR_BLOCK <= tar.length) {
+    const block = tar.subarray(at, at + TAR_BLOCK)
+
+    if (block.every(byte => byte === 0)) {
+      return found // the end of the archive
+    }
+
+    const entry = tarEntry(block)
+    const body = at + TAR_BLOCK
+    const next = body + Math.ceil((entry?.size ?? 0) / TAR_BLOCK) * TAR_BLOCK
+    const isExecutable = entry?.type === 'file' && entry.name === CLI_EXECUTABLE
+
+    if (!entry || next > tar.length || (isExecutable && found)) {
+      return null
+    }
+
+    found = isExecutable ? tar.subarray(body, body + entry.size) : found
+    at = next
+  }
+
+  return null // no end block: cut short
+}
+
+/** Written beside its place under a new name (`wx`), for this user only (0700, its folders too), then moved in. */
+function placeExecutable(deps: Pick<DouyinDeps, 'now'>, paths: DouyinPaths, executable: Buffer): void {
+  const versionDir = path.dirname(paths.binary)
+
+  for (const dir of [paths.root, path.dirname(versionDir), versionDir]) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    fs.chmodSync(dir, 0o700)
+  }
+
+  const part = `${paths.binary}.${process.pid}-${deps.now()}.part`
+
+  try {
+    fs.writeFileSync(part, executable, { flag: 'wx', mode: 0o700 })
+    fs.chmodSync(part, 0o700)
+    fs.renameSync(part, paths.binary)
+  } finally {
+    fs.rmSync(part, { force: true })
+  }
+}
+
+export type InstallOutcome = 'CLI_CHANGED' | 'INSTALL_FAILED' | 'installed'
+
+/**
+ * The pinned CLI in place: kept when the one there matches its pin; else fetched from Douyin's release
+ * host, checked whole, opened, and its executable checked and moved in. Only connect calls this, after
+ * the switch and the Scheduler said yes: nothing else here downloads.
+ */
+export async function installDouyinCli(deps: DouyinDeps, paths: DouyinPaths, cli: DouyinCli): Promise<InstallOutcome> {
+  if (executableMatches(paths.binary, cli)) {
+    return 'installed'
+  }
+
+  let archive: Buffer
+
+  try {
+    archive = await deps.fetchArchive(cliArchiveUrl(cli.version), cli.size)
+  } catch (error) {
+    const reason = error instanceof CliRefused ? error.reason : 'INSTALL_FAILED'
+    deps.log(`[douyin] download stopped (${reason}): ${messageOf(error)}`)
+
+    return reason
+  }
+
+  // The whole archive first: past this check the bytes are the ones a person checked, or nothing in them is read.
+  if (archive.length !== cli.size || sha256Of(archive) !== cli.sha256) {
+    deps.log(`[douyin] the archive (${archive.length} bytes) does not match its pin; not opened`)
+
+    return 'CLI_CHANGED'
+  }
+
+  const executable = executableFromArchive(archive, cli.executableSize)
+
+  if (!executable || executable.length !== cli.executableSize || sha256Of(executable) !== cli.executableSha256) {
+    deps.log('[douyin] the CLI in the archive does not match its pin; not installed')
+
+    return 'CLI_CHANGED'
+  }
+
+  try {
+    placeExecutable(deps, paths, executable)
+  } catch (error) {
+    deps.log(`[douyin] install failed: ${messageOf(error)}`)
+
+    return 'INSTALL_FAILED'
+  }
+
+  deps.log(`[douyin] installed ${CLI_EXECUTABLE} ${cli.version}`)
+
+  return 'installed'
 }
 
 export async function douyinStatus(deps: DouyinDeps): Promise<DouyinStatus> {
@@ -437,6 +659,11 @@ export async function douyinStatus(deps: DouyinDeps): Promise<DouyinStatus> {
 
   if (!fs.existsSync(path.join(paths.folder, CONNECTED_FILE))) {
     return { available: true, connected: false, expired: false }
+  }
+
+  if (!fs.existsSync(paths.binary)) {
+    // Connected with another CLI version, and the Scheduler pins a new one: connecting again installs it.
+    return { available: true, connected: false, expired: true }
   }
 
   const reply = await runDouyinCli(deps, paths, ['auth', 'status'])
@@ -470,8 +697,10 @@ export async function douyinConnect(deps: DouyinDeps): Promise<DouyinConnectResu
 
   const paths = douyinPaths(deps.hermesHome, open)
 
-  if (!(await installDouyinCli(deps, paths, open.cli))) {
-    return { ok: false, message: 'INSTALL_FAILED' }
+  const installed = await installDouyinCli(deps, paths, open.cli)
+
+  if (installed !== 'installed') {
+    return { ok: false, message: installed }
   }
 
   const reply = await runDouyinCli(deps, paths, ['auth', 'login', '--begin'])
@@ -588,7 +817,7 @@ export function douyinDeps(
     env: process.env,
     platform: process.platform,
     runFile: spawnFile,
-    download: o => downloadWithResume(o),
+    fetchArchive: fetchFromReleaseHost,
     now: Date.now,
     sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
     cache: { answer: DOUYIN_CLOSED, at: 0, key: '' }

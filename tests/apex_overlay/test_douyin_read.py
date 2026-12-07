@@ -10,17 +10,20 @@ A local fake stands in for the Scheduler's ``/tools/v1/check`` and a small scrip
    own six variables, holds the account's lock, and keeps the account's folders private.
 4. What the model reads: rows and paging, the text of an own video, and a plain status for every way a
    read can fail, never Douyin's share-link ids or request details.
+5. Never in the cloud: nothing the cloud image is built from fetches Douyin's CLI or sets the switch.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import textwrap
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -29,8 +32,9 @@ from apex_overlay import douyin_read
 APEX_KEY = "apex-agent-key-SECRET"
 VERSION = "1.0.12"
 ACCOUNT = "0123456789abcdef0123456789abcdef"
-OPEN = {"enabled": True, "cli": {"version": VERSION, "url": "https://x/y.tar.gz", "sha256": "0" * 64},
-        "account": ACCOUNT}
+# The shape the Scheduler sends: a version and checksums, never an address (Desktop fixes Douyin's host).
+OPEN = {"enabled": True, "cli": {"version": VERSION, "sha256": "0" * 64, "size": 1, "executable_sha256": "1" * 64,
+                                 "executable_size": 2}, "account": ACCOUNT}
 CLOSED = {"enabled": False, "cli": None, "account": None}
 ALLOWED_ENV = {"PATH", "LANG", "HOME", "TMPDIR", "DOUYIN_OPEN_CLI_CONFIG_DIR", "DOUYIN_OPEN_CLI_AUTH_DIR"}
 
@@ -423,3 +427,48 @@ def test_a_result_never_carries_the_share_links_device_ids(world):
     world.answer({"video list": page("AwemeList", [record(7001)])})
     text = douyin_read.handle_works({})
     assert "did=" not in text and "iid=" not in text and "u_code" not in text and "iesdouyin" not in text
+
+
+# ---------------------------------------------------------------------------
+# 5. Never in the cloud
+# ---------------------------------------------------------------------------
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def _cloud_image_files() -> list[Path]:
+    """What a cloud image is built from: every tracked Dockerfile, and the docker/ folder the root one copies in."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--", "Dockerfile", "*.Dockerfile", "**/Dockerfile", "**/*.Dockerfile", "docker"],
+        cwd=REPO, capture_output=True, check=True, stdin=subprocess.DEVNULL, timeout=60,
+    ).stdout.decode()
+    return [REPO / name for name in listed.split("\0") if name]
+
+
+def _build_lines(path: Path) -> list[str]:
+    """A build file's lines as Docker or the shell reads them: comment lines dropped, continuations joined."""
+    lines, pending = [], ""
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.endswith("\\"):
+            pending += line[:-1] + " "
+            continue
+        lines.append(pending + line)
+        pending = ""
+    return lines + ([pending] if pending else [])
+
+
+def test_the_cloud_image_neither_fetches_douyins_cli_nor_turns_its_tools_on():
+    """The three tools register only with the switch (section 2); this pins that no cloud image sets it, and that
+    no build step fetches Douyin's CLI: a cloud container never has either."""
+    files = _cloud_image_files()
+    assert REPO / "Dockerfile" in files and REPO / "docker/entrypoint.sh" in files
+    found = [
+        f"{path.relative_to(REPO)}: {line}"
+        for path in files
+        for line in _build_lines(path)
+        if douyin_read.SWITCH_ENV in line or douyin_read.EXECUTABLE in line or "douyinpic.com" in line
+    ]
+    assert found == []

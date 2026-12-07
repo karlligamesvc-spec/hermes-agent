@@ -130,6 +130,20 @@ describe('connecting', () => {
     expect(connect).toHaveBeenCalledTimes(2)
   })
 
+  it('a CLI that no longer matches what was checked says why, and offers closing instead of trying again', async () => {
+    const connect = vi.fn<DouyinBridge['connect']>(async () => ({ ok: false, message: 'CLI_CHANGED' as const }))
+
+    renderSection(bridge({ connect }))
+    fireEvent.click(await screen.findByRole('button', { name: '连接' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText('抖音那边的工具更新了，和我们核对过的版本对不上。为了安全，不会安装没核对过的版本，所以暂时连不上；核对好新版本后就能用。')).toBeTruthy()
+    expect(within(alert).queryByRole('button', { name: '再试一次' })).toBeNull()
+    fireEvent.click(within(alert).getByRole('button', { name: '关闭' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(connect).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ['declined in the app', 'denied' as const, '你在抖音 App 里没有同意授权。'],
     ['a code that lapsed', 'expired' as const, '二维码过期了，重新生成一个。']

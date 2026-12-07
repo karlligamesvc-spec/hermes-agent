@@ -23,11 +23,13 @@
 | 连接区：未连接 | 「抖音（只读）」，说明能读什么、只读、登录只留在这台电脑；「连接」 | `screenshots/05-settings-not-connected-zh.jpg` |
 | 扫码 | 二维码（抖音给的授权页，本机画成二维码），「等你在手机上确认…」，说明授权的是只读权限 | `screenshots/06-settings-scan-dialog-zh.jpg` |
 | 已连接 / 已过期 | 「已连接」+「断开」；「连接已过期，请重新连接」+「重新连接」 | `screenshots/07-settings-connected-zh.jpg`、`screenshots/08-settings-expired-zh.jpg` |
+| CLI 对不上 | 扫码框里说「抖音那边的工具更新了，和我们核对过的版本对不上……暂时连不上」，只有「关闭」，没有「再试一次」 | 没截图；文案和按钮由 `douyin-connection.test.tsx` 钉着 |
 
 ## 规则
 
 - 只有这些都满足才出现抖音（连接区、三个工具、技能）：开关 `desktop_features.douyin` 打开（或本机 `APEXNODES_DOUYIN=1`）；macOS（服务端只给 Apple 芯片 Mac 固定了 CLI 包）；已登录；服务端说这个账号开了 `douyin_read`。少一项就什么都不显示，工具也不注册。
 - 卡片上的按钮只替用户发一句话（「读一下我这条抖音作品的文案：…」「继续读我更早的抖音作品。」），助手不能接话时按钮变灰。卡片自己不调用工具。
+- 只有点「连接」才下载 CLI，而且只从抖音自己的发布地址 `https://lf-aihub.douyinpic.com` 下（写死在主进程里，服务端只给版本号和校验值）。先核对整个包的大小和 sha256，再只取出可执行文件，核对后装进本机账号目录，只有当前用户能读写。对不上就说明原因，不装别的版本；服务端换了钉住的版本以后，以前连过的电脑显示「连接已过期」。
 - 行里的链接只认 `https://www.douyin.com/video/<作品 ID>`；分享短链带设备号，一律不显示。
 - 登录文件只在本机 `<Hermes 根目录>/apex/douyin/accounts/<账号>/`；助手的文件工具读不了这个目录，终端里直接跑 CLI 或碰这个目录要先问用户。
 

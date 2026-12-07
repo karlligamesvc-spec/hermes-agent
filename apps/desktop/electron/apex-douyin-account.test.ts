@@ -2,26 +2,31 @@
  * hc-1329: connecting the person's own 抖音 account on this computer (apex-douyin-account.ts).
  *
  * Douyin's CLI never runs here. `runFile` is a fake that answers each command in the shape CLI 1.0.12
- * answered it when measured (2026-12-06/07; shapes only, no real data); the install tests run the real
- * `/usr/bin/tar` on an archive made here around a stand-in executable, and spawnFile runs node itself.
+ * answered it when measured (2026-12-06/07; shapes only, no real data); the install tests use archives
+ * written here byte by byte around a stand-in executable, downloads go to a stand-in for https.get, and
+ * spawnFile runs node itself.
  * Every test works in its own temporary Hermes home.
  *
  * Run with: npx vitest run electron/apex-douyin-account.test.ts --project electron
  */
 
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
+import type { ClientRequest, IncomingMessage } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import { PassThrough } from 'node:stream'
+import { gunzipSync, gzipSync } from 'node:zlib'
 
 import { afterEach, describe, test } from 'vitest'
 
 import { DOUYIN_ACTIVE_ENV } from './apex-douyin'
 import {
   CLI_EXECUTABLE,
-  CLI_RELEASE_BASE,
+  cliArchiveUrl,
+  CliRefused,
   CONNECTED_FILE,
   DOUYIN_ANSWER_PATH,
   DOUYIN_CLOSED,
@@ -32,6 +37,9 @@ import {
   douyinDisconnect,
   douyinPoll,
   douyinStatus,
+  executableFromArchive,
+  fetchFromReleaseHost,
+  type HttpsGet,
   installDouyinCli,
   isDouyinLoginAddress,
   LOCK_NAME,
@@ -44,7 +52,8 @@ import {
 } from './apex-douyin-account'
 
 const ACCOUNT = '0123456789abcdef0123456789abcdef'
-const ARCHIVE = 'douyin-open-cli-1.0.12-darwin-arm64.tar.gz'
+/** Where 1.0.12 is, written out: the address is Desktop's own, never the Scheduler's. */
+const RELEASE_URL = 'https://lf-aihub.douyinpic.com/obj/developer/douyin-open-cli/douyin-open-cli-1.0.12-darwin-arm64.tar.gz'
 const STAND_IN = Buffer.from("#!/bin/sh\n# a stand-in for douyin-open-cli: never Douyin's own\nexit 0\n")
 const NOW = 1_800_000_000_000
 
@@ -54,10 +63,8 @@ const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 function pinned(overrides: Record<string, unknown> = {}) {
   return {
     version: '1.0.12',
-    url: `${CLI_RELEASE_BASE}${ARCHIVE}`,
     sha256: 'f'.repeat(64),
     size: 9_579_530,
-    executable: CLI_EXECUTABLE,
     executable_sha256: sha(STAND_IN),
     executable_size: STAND_IN.length,
     ...overrides
@@ -143,7 +150,7 @@ function world(overrides: Partial<DouyinDeps> = {}, answer: unknown = OPEN): Wor
 
       return reply
     },
-    download: async () => {
+    fetchArchive: async () => {
       throw new Error('no download expected')
     },
     now: () => clock.now,
@@ -188,14 +195,19 @@ describe("the Scheduler's answer", () => {
       account: ACCOUNT,
       cli: {
         version: '1.0.12',
-        url: `${CLI_RELEASE_BASE}${ARCHIVE}`,
         sha256: 'f'.repeat(64),
         size: 9_579_530,
-        executable: CLI_EXECUTABLE,
         executableSha256: sha(STAND_IN),
         executableSize: STAND_IN.length
       }
     })
+  })
+
+  test('an address or another executable in it is never read: the archive’s address is Desktop’s own', () => {
+    const named = { ...OPEN, cli: pinned({ url: 'https://cdn.example/douyin-open-cli.tar.gz', executable: 'sh' }) }
+
+    assert.deepEqual(parseDouyinAnswer(named), parseDouyinAnswer(OPEN))
+    assert.equal(cliArchiveUrl('1.0.12'), RELEASE_URL)
   })
 
   test.each([
@@ -207,14 +219,9 @@ describe("the Scheduler's answer", () => {
     ['an account in capitals', { ...OPEN, account: ACCOUNT.toUpperCase() }],
     ['an account of another length', { ...OPEN, account: `${ACCOUNT}00` }],
     ['no CLI', { ...OPEN, cli: null }],
-    ['an address outside Douyin’s release directory', { ...OPEN, cli: pinned({ url: `https://cdn.example/${ARCHIVE}` }) }],
-    ['plain http', { ...OPEN, cli: pinned({ url: `${CLI_RELEASE_BASE.replace('https', 'http')}${ARCHIVE}` }) }],
-    ['a way out of the directory', { ...OPEN, cli: pinned({ url: `${CLI_RELEASE_BASE}../${ARCHIVE}` }) }],
-    ['an archive of another version', { ...OPEN, cli: pinned({ url: `${CLI_RELEASE_BASE}douyin-open-cli-1.0.13-darwin-arm64.tar.gz` }) }],
-    ['an archive of another program', { ...OPEN, cli: pinned({ url: `${CLI_RELEASE_BASE}other-1.0.12-darwin-arm64.tar.gz` }) }],
-    ['a zip', { ...OPEN, cli: pinned({ url: `${CLI_RELEASE_BASE}douyin-open-cli-1.0.12-darwin-arm64.zip` }) }],
     ['a version that is not three numbers', { ...OPEN, cli: pinned({ version: '1.0' }) }],
-    ['another executable', { ...OPEN, cli: pinned({ executable: 'sh' }) }],
+    ['a version with a way out of the directory', { ...OPEN, cli: pinned({ version: '../1.0.12' }) }],
+    ['no archive checksum', { ...OPEN, cli: pinned({ sha256: undefined }) }],
     ['an archive checksum that is not hex', { ...OPEN, cli: pinned({ sha256: 'z'.repeat(64) }) }],
     ['an executable checksum of another length', { ...OPEN, cli: pinned({ executable_sha256: 'a'.repeat(63) }) }],
     ['a size of zero', { ...OPEN, cli: pinned({ size: 0 }) }],
@@ -337,7 +344,7 @@ describe('one CLI run', () => {
     placeCli(w)
     w.replies.set('auth status', ok({ logged_in: true }))
 
-    const reply = await runDouyinCli(w.deps, { root: w.root, binary: w.binary, folder: w.folder, downloads: '' }, ['auth', 'status'])
+    const reply = await runDouyinCli(w.deps, { root: w.root, binary: w.binary, folder: w.folder }, ['auth', 'status'])
 
     assert.deepEqual(reply, { ok: true, data: { logged_in: true } })
     assert.equal(w.runs.length, 1)
@@ -363,7 +370,7 @@ describe('one CLI run', () => {
 
   test('without the executable nothing runs', async () => {
     const w = world()
-    const paths = { root: w.root, binary: w.binary, folder: w.folder, downloads: '' }
+    const paths = { root: w.root, binary: w.binary, folder: w.folder }
 
     assert.deepEqual(await runDouyinCli(w.deps, paths, ['auth', 'status']), { ok: false, error: { code: 'AUTH_CLI_MISSING' } })
     assert.deepEqual(w.runs, [])
@@ -377,7 +384,7 @@ describe('one CLI run', () => {
     const w = world()
     placeCli(w)
     w.replies.set('auth status', result)
-    const paths = { root: w.root, binary: w.binary, folder: w.folder, downloads: '' }
+    const paths = { root: w.root, binary: w.binary, folder: w.folder }
 
     assert.deepEqual(await runDouyinCli(w.deps, paths, ['auth', 'status']), { ok: false, error: { code } })
     assert.equal(fs.existsSync(path.join(w.folder, LOCK_NAME)), false)
@@ -386,7 +393,7 @@ describe('one CLI run', () => {
   test('a run that cannot start reads as START_FAILED, and the lock is released', async () => {
     const w = world()
     placeCli(w)
-    const paths = { root: w.root, binary: w.binary, folder: w.folder, downloads: '' }
+    const paths = { root: w.root, binary: w.binary, folder: w.folder }
 
     assert.deepEqual(await runDouyinCli(w.deps, paths, ['auth', 'status']), { ok: false, error: { code: 'START_FAILED' } })
     assert.equal(fs.existsSync(path.join(w.folder, LOCK_NAME)), false)
@@ -398,7 +405,7 @@ describe('one CLI run', () => {
     w.replies.set('auth status', ok({ logged_in: true }))
     fs.mkdirSync(w.folder, { recursive: true })
     fs.writeFileSync(path.join(w.folder, LOCK_NAME), '999\n')
-    const paths = { root: w.root, binary: w.binary, folder: w.folder, downloads: '' }
+    const paths = { root: w.root, binary: w.binary, folder: w.folder }
 
     assert.deepEqual(await runDouyinCli(w.deps, paths, ['auth', 'status']), { ok: false, error: { code: 'BUSY' } })
     assert.deepEqual(w.runs, [])
@@ -415,7 +422,7 @@ describe('one CLI run', () => {
     fs.writeFileSync(lock, '999\n')
     const old = new Date(Date.now() - 180_000)
     fs.utimesSync(lock, old, old)
-    const paths = { root: w.root, binary: w.binary, folder: w.folder, downloads: '' }
+    const paths = { root: w.root, binary: w.binary, folder: w.folder }
 
     assert.deepEqual(await runDouyinCli(w.deps, paths, ['auth', 'status']), { ok: true, data: { logged_in: true } })
     assert.equal(w.runs.length, 1)
@@ -423,83 +430,345 @@ describe('one CLI run', () => {
   })
 })
 
-/** A real archive around `bytes`, named as Douyin names it, with another file beside it. */
-function archiveAround(bytes: Buffer, name = CLI_EXECUTABLE): string {
-  const source = tempDir('apex-douyin-src-')
-  fs.writeFileSync(path.join(source, name), bytes, { mode: 0o755 })
-  fs.writeFileSync(path.join(source, 'README.md'), 'not the executable')
-  const archive = path.join(tempDir('apex-douyin-pkg-'), ARCHIVE)
-  execFileSync('tar', ['-czf', archive, '-C', source, name, 'README.md'])
-
-  return archive
+interface Entry {
+  name: string
+  body?: Buffer
+  /** The header's type: '0' a file (the default), '5' a folder, '1' a hard link, '2' a symlink, … */
+  type?: string
+  link?: string
+  /** POSIX headers only: the name's leading folders. */
+  prefix?: string
 }
 
-function downloadsFrom(archive: string, asked: unknown[]): DouyinDeps['download'] {
-  return async o => {
-    asked.push({ url: o.url, sha256: o.sha256, size: o.size, name: path.basename(o.dest) })
-    fs.mkdirSync(path.dirname(o.dest), { recursive: true })
-    fs.copyFileSync(archive, o.dest)
+/** One 512-byte tar header with its checksum. GNU's magic by default, as Douyin's 1.0.12 archive has. */
+function tarHeader(entry: Entry, size: number, magic: 'gnu' | 'posix'): Buffer {
+  const block = Buffer.alloc(512)
+  block.write(entry.name, 0, 100, 'latin1')
+  block.write('0000755\0', 100, 'latin1')
+  block.write('0000765\0', 108, 'latin1')
+  block.write('0000024\0', 116, 'latin1')
+  block.write(`${size.toString(8).padStart(11, '0')}\0`, 124, 'latin1')
+  block.write('15100000000\0', 136, 'latin1')
+  block.write(entry.type ?? '0', 156, 'latin1')
+  block.write(entry.link ?? '', 157, 100, 'latin1')
+  block.write(magic === 'gnu' ? 'ustar  \0' : 'ustar\u000000', 257, 'latin1')
+  block.write(magic === 'posix' ? (entry.prefix ?? '') : '', 345, 155, 'latin1')
+  block.fill(0x20, 148, 156)
+  const sum = block.reduce((total, byte) => total + byte, 0)
+  block.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148, 'latin1')
+
+  return block
+}
+
+/** A tar written here byte by byte, so no tool's own habits (extended attributes, `./`) end up in it. */
+function tarOf(entries: Entry[], magic: 'gnu' | 'posix' = 'gnu'): Buffer {
+  const parts = entries.flatMap(entry => {
+    const body = entry.body ?? Buffer.alloc(0)
+
+    return [tarHeader(entry, body.length, magic), body, Buffer.alloc((512 - (body.length % 512)) % 512)]
+  })
+
+  return Buffer.concat([...parts, Buffer.alloc(1024)])
+}
+
+const tarGz = (entries: Entry[], magic: 'gnu' | 'posix' = 'gnu') => gzipSync(tarOf(entries, magic))
+
+/** The shape of Douyin's 1.0.12 archive: the executable, then its own docs in folders. */
+function release(executable: Buffer = STAND_IN, extra: Entry[] = []): Buffer {
+  return tarGz([
+    { name: CLI_EXECUTABLE, body: executable },
+    { name: 'skills/douyin-open-cli/SKILL.md', body: Buffer.from('# not the executable\n') },
+    { name: 'skills/douyin-open-cli/references/', type: '5' },
+    { name: 'skills/douyin-open-cli/references/cli.md', body: Buffer.from('docs\n') },
+    ...extra
+  ])
+}
+
+/** The pin the Scheduler would send for this archive, its executable the stand-in. */
+function pinTo(archive: Buffer, overrides: Record<string, unknown> = {}) {
+  return parseDouyinAnswer({ ...OPEN, cli: pinned({ sha256: sha(archive), size: archive.length, ...overrides }) }).cli!
+}
+
+interface Asked {
+  url: string
+  maxBytes: number
+}
+
+function serving(archive: Buffer, asked: Asked[] = []): DouyinDeps['fetchArchive'] {
+  return async (url, maxBytes) => {
+    asked.push({ url, maxBytes })
+
+    return archive
   }
 }
 
-describe('installing the CLI', () => {
-  const cli = parseDouyinAnswer(OPEN).cli!
+const pathsOf = (w: World) => ({ root: w.root, binary: w.binary, folder: w.folder })
 
+/** The first header's time changed after its checksum was written: only the checksum can tell. */
+function withTimeChanged(tar: Buffer): Buffer {
+  const changed = Buffer.from(tar)
+  changed[137] = changed[137] === 0x37 ? 0x36 : changed[137] + 1
+
+  return changed
+}
+
+/** One character of a checksum changed. */
+const offByOne = (hex: string) => `${hex.slice(0, -1)}${hex.endsWith('0') ? '1' : '0'}`
+
+describe('what comes out of the archive', () => {
+  test('from an archive of the release’s shape, only the executable’s bytes', () => {
+    assert.deepEqual(executableFromArchive(release(), STAND_IN.length), STAND_IN)
+  })
+
+  test('POSIX headers, a leading ./ and the archive’s own folder read the same', () => {
+    const archive = tarGz(
+      [
+        { name: './', type: '5' },
+        { name: `./${CLI_EXECUTABLE}`, body: STAND_IN },
+        { name: 'SKILL.md', prefix: 'skills/douyin-open-cli', body: Buffer.from('docs\n') }
+      ],
+      'posix'
+    )
+
+    assert.deepEqual(executableFromArchive(archive, STAND_IN.length), STAND_IN)
+  })
+
+  test.each([
+    ['a way out with ../', { name: '../escape', body: Buffer.from('x') }],
+    ['a way out further in', { name: 'skills/../../escape', body: Buffer.from('x') }],
+    ['an absolute name', { name: '/tmp/escape', body: Buffer.from('x') }],
+    ['a symlink', { name: 'skills/link', type: '2', link: '/etc/passwd' }],
+    ['a hard link', { name: 'skills/hard', type: '1', link: CLI_EXECUTABLE }],
+    ['a device', { name: 'skills/device', type: '3' }],
+    ['a pipe', { name: 'skills/pipe', type: '6' }],
+    ['an extended header', { name: 'PaxHeader/x', type: 'x', body: Buffer.from('30 path=../../escape\n') }],
+    ['a GNU long name', { name: '././@LongLink', type: 'L', body: Buffer.from('../escape\0') }],
+    ['a name with backslashes', { name: 'skills\\..\\..\\escape', body: Buffer.from('x') }],
+    ['the executable a second time', { name: CLI_EXECUTABLE, body: STAND_IN }],
+    ['a folder with a body', { name: 'skills/folder/', type: '5', body: Buffer.from('x') }]
+  ])('%s anywhere refuses the whole archive', (_label, entry) => {
+    assert.equal(executableFromArchive(release(STAND_IN, [entry]), STAND_IN.length), null)
+  })
+
+  test.each([
+    ['no executable', () => tarGz([{ name: 'other-cli', body: STAND_IN }])],
+    ['the executable as a folder', () => tarGz([{ name: `${CLI_EXECUTABLE}/`, type: '5' }])],
+    ['a header that does not add up', () => gzipSync(withTimeChanged(tarOf([{ name: CLI_EXECUTABLE, body: STAND_IN }])))],
+    ['a tar cut short', () => gzipSync(gunzipSync(release()).subarray(0, 1024))],
+    ['not gzip', () => Buffer.from('not an archive')],
+    ['more unpacked than the pin leaves room for', () => tarGz([{ name: CLI_EXECUTABLE, body: Buffer.alloc(STAND_IN.length + 5 * 1024 * 1024) }])]
+  ])('%s: nothing comes out', (_label, make) => {
+    // Its length, not its bytes: megabytes that got through fail in one line instead of in a diff.
+    assert.equal(executableFromArchive(make(), STAND_IN.length)?.length, undefined)
+  })
+})
+
+describe('installing the CLI', () => {
   test('one already in place that matches its pin is kept, and nothing is downloaded', async () => {
     const w = world()
     placeCli(w)
-    const paths = { root: w.root, binary: w.binary, folder: w.folder, downloads: path.join(w.root, 'downloads') }
 
-    assert.equal(await installDouyinCli(w.deps, paths, cli), true)
+    assert.equal(await installDouyinCli(w.deps, pathsOf(w), pinTo(release())), 'installed')
     assert.deepEqual(w.runs, [])
   })
 
-  test.skipIf(!posix)('the archive is fetched against its pin, and only the matching executable is moved in', async () => {
-    const asked: unknown[] = []
-    const w = world({ download: downloadsFrom(archiveAround(STAND_IN), asked), runFile: spawnFile })
-    const paths = { root: w.root, binary: w.binary, folder: w.folder, downloads: path.join(w.root, 'downloads') }
+  test.skipIf(!posix)('the archive comes from Douyin’s release directory, and only its executable is written, for this user only', async () => {
+    const archive = release()
+    const asked: Asked[] = []
+    const w = world({ fetchArchive: serving(archive, asked) })
     placeCli(w, Buffer.from('changed since it was installed'))
 
-    assert.equal(await installDouyinCli(w.deps, paths, cli), true)
-    assert.deepEqual(asked, [{ url: cli.url, sha256: cli.sha256, size: cli.size, name: ARCHIVE }])
+    assert.equal(await installDouyinCli(w.deps, pathsOf(w), pinTo(archive)), 'installed')
+    assert.deepEqual(asked, [{ url: RELEASE_URL, maxBytes: archive.length }])
     assert.deepEqual(fs.readFileSync(w.binary), STAND_IN)
-    assert.equal(mode(w.binary), 0o755)
-    assert.deepEqual(fs.readdirSync(paths.downloads), [], 'no archive, staging folder or README is left')
-    assert.deepEqual(fs.readdirSync(path.dirname(w.binary)), [CLI_EXECUTABLE])
+    assert.deepEqual(fs.readdirSync(path.dirname(w.binary)), [CLI_EXECUTABLE], 'no part file, docs or archive left')
+    assert.deepEqual(fs.readdirSync(w.root), ['cli'])
+
+    for (const file of [w.binary, path.dirname(w.binary), path.join(w.root, 'cli'), w.root]) {
+      assert.equal(mode(file), 0o700, file)
+    }
   })
 
-  test.skipIf(!posix)('an executable that does not match its pin is not installed', async () => {
-    const w = world({ download: downloadsFrom(archiveAround(Buffer.from('#!/bin/sh\necho other\n')), []), runFile: spawnFile })
-    const paths = { root: w.root, binary: w.binary, folder: w.folder, downloads: path.join(w.root, 'downloads') }
+  test.each([
+    ['its checksum one character off', (archive: Buffer) => ({ sha256: offByOne(sha(archive)) })],
+    ['one byte fewer than its pin', (archive: Buffer) => ({ size: archive.length + 1 })],
+    ['one byte more than its pin', (archive: Buffer) => ({ size: archive.length - 1 })]
+  ])('an archive with %s is refused before anything in it is read', async (_label, off) => {
+    const archive = release()
+    const w = world({ fetchArchive: serving(archive) })
 
-    assert.equal(await installDouyinCli(w.deps, paths, cli), false)
+    assert.equal(await installDouyinCli(w.deps, pathsOf(w), pinTo(archive, off(archive))), 'CLI_CHANGED')
+    assert.equal(fs.existsSync(w.root), false, 'nothing written, not even a folder')
+    assert.match(w.lines.join('\n'), /does not match its pin; not opened/)
+  })
+
+  test.each([
+    ['a way out with ../', { name: '../escape', body: Buffer.from('x') }],
+    ['an absolute name', { name: '/tmp/escape', body: Buffer.from('x') }],
+    ['a symlink', { name: 'skills/link', type: '2', link: '/bin/sh' }],
+    ['a hard link', { name: 'skills/hard', type: '1', link: CLI_EXECUTABLE }]
+  ])('an archive pinned as it is but holding %s is refused whole, and nothing is written', async (_label, entry) => {
+    const archive = release(STAND_IN, [entry])
+    const w = world({ fetchArchive: serving(archive) })
+
+    assert.equal(await installDouyinCli(w.deps, pathsOf(w), pinTo(archive)), 'CLI_CHANGED')
+    assert.equal(fs.existsSync(w.root), false)
+    assert.match(w.lines.join('\n'), /the CLI in the archive does not match its pin/)
+  })
+
+  test('an executable that does not match its pin is not installed', async () => {
+    const archive = release(Buffer.from('#!/bin/sh\necho other\n'))
+    const w = world({ fetchArchive: serving(archive) })
+
+    assert.equal(await installDouyinCli(w.deps, pathsOf(w), pinTo(archive)), 'CLI_CHANGED')
     assert.equal(fs.existsSync(w.binary), false)
-    assert.deepEqual(fs.readdirSync(paths.downloads), [])
-    assert.match(w.lines.join('\n'), /does not match its pin/)
   })
 
-  test.skipIf(!posix)('an archive without the executable is not installed', async () => {
-    const w = world({ download: downloadsFrom(archiveAround(STAND_IN, 'other-cli'), []), runFile: spawnFile })
-    const paths = { root: w.root, binary: w.binary, folder: w.folder, downloads: path.join(w.root, 'downloads') }
-
-    assert.equal(await installDouyinCli(w.deps, paths, cli), false)
-    assert.equal(fs.existsSync(w.binary), false)
-    assert.deepEqual(fs.readdirSync(paths.downloads), [])
-  })
-
-  test('a download that fails installs nothing and is logged', async () => {
+  test.each([
+    ['a refusal by the release host', new CliRefused('CLI_CHANGED', 'status 404'), 'CLI_CHANGED'],
+    ['a failed download', new CliRefused('INSTALL_FAILED', 'offline'), 'INSTALL_FAILED'],
+    ['anything else thrown', new Error('boom'), 'INSTALL_FAILED']
+  ])('%s installs nothing and reads as %s', async (_label, error, outcome) => {
     const w = world({
-      download: async () => {
-        throw new Error('sha256 mismatch')
+      fetchArchive: async () => {
+        throw error
       }
     })
 
-    const paths = { root: w.root, binary: w.binary, folder: w.folder, downloads: path.join(w.root, 'downloads') }
-
-    assert.equal(await installDouyinCli(w.deps, paths, cli), false)
-    assert.equal(fs.existsSync(w.binary), false)
+    assert.equal(await installDouyinCli(w.deps, pathsOf(w), pinTo(release())), outcome)
+    assert.equal(fs.existsSync(w.root), false)
     assert.deepEqual(w.runs, [])
-    assert.match(w.lines.join('\n'), /install failed: sha256 mismatch/)
+    assert.match(w.lines.join('\n'), /download stopped/)
+  })
+})
+
+interface Reply {
+  status: number
+  location?: string
+  body?: string
+}
+
+/** A stand-in for https.get: answers each address from `replies` (none: a network error) and keeps what was asked. */
+function fakeGet(replies: Record<string, Reply>, asked: string[]): HttpsGet {
+  return (url, _options, onResponse) => {
+    asked.push(url)
+    const req = new EventEmitter() as unknown as ClientRequest
+
+    req.destroy = (error?: Error) => {
+      setImmediate(() => req.emit('error', error ?? new Error('destroyed')))
+
+      return req
+    }
+
+    setImmediate(() => {
+      const reply = replies[url]
+
+      if (!reply) {
+        req.emit('error', new Error('connect ECONNREFUSED'))
+
+        return
+      }
+
+      const stream = new PassThrough()
+      const headers = reply.location ? { location: reply.location } : {}
+      onResponse(Object.assign(stream, { statusCode: reply.status, headers }) as unknown as IncomingMessage)
+      stream.end(Buffer.from(reply.body ?? ''))
+    })
+
+    return req
+  }
+}
+
+const refusedFor = (reason: string) => (error: unknown) => error instanceof CliRefused && error.reason === reason
+
+describe('fetching from Douyin’s release host', () => {
+  test('the archive’s own address is asked and answered', async () => {
+    const asked: string[] = []
+    const body = await fetchFromReleaseHost(RELEASE_URL, 5, fakeGet({ [RELEASE_URL]: { status: 200, body: 'bytes' } }, asked))
+
+    assert.equal(body.toString(), 'bytes')
+    assert.deepEqual(asked, [RELEASE_URL])
+  })
+
+  test.each([
+    ['another host', 'https://cdn.example/douyin-open-cli-1.0.12-darwin-arm64.tar.gz'],
+    ['plain http on Douyin’s host', RELEASE_URL.replace('https:', 'http:')],
+    ['another port on Douyin’s host', RELEASE_URL.replace('.com/', '.com:8443/')],
+    ['a host that only begins the same', RELEASE_URL.replace('.com/', '.com.example/')],
+    ['not an address', 'lf-aihub.douyinpic.com/obj/x.tar.gz']
+  ])('%s is never asked', async (_label, url) => {
+    const asked: string[] = []
+
+    await assert.rejects(fetchFromReleaseHost(url, 5, fakeGet({}, asked)), refusedFor('CLI_CHANGED'))
+    assert.deepEqual(asked, [])
+  })
+
+  test('a redirect to another host stops the download, and that host is never asked', async () => {
+    const elsewhere = 'https://cdn.example/douyin-open-cli-1.0.12-darwin-arm64.tar.gz'
+    const asked: string[] = []
+
+    const get = fakeGet(
+      { [RELEASE_URL]: { status: 302, location: elsewhere }, [elsewhere]: { status: 200, body: 'other bytes' } },
+      asked
+    )
+
+    await assert.rejects(fetchFromReleaseHost(RELEASE_URL, 100, get), refusedFor('CLI_CHANGED'))
+    assert.deepEqual(asked, [RELEASE_URL])
+  })
+
+  test('a redirect within Douyin’s host is followed, three at most', async () => {
+    const moved = 'https://lf-aihub.douyinpic.com/obj/developer/douyin-open-cli/moved.tar.gz'
+    const asked: string[] = []
+
+    const get = fakeGet(
+      { [RELEASE_URL]: { status: 302, location: '/obj/developer/douyin-open-cli/moved.tar.gz' }, [moved]: { status: 200, body: 'bytes' } },
+      asked
+    )
+
+    assert.equal((await fetchFromReleaseHost(RELEASE_URL, 5, get)).toString(), 'bytes')
+    assert.deepEqual(asked, [RELEASE_URL, moved])
+
+    const loop: string[] = []
+
+    await assert.rejects(
+      fetchFromReleaseHost(RELEASE_URL, 5, fakeGet({ [RELEASE_URL]: { status: 302, location: RELEASE_URL } }, loop)),
+      refusedFor('INSTALL_FAILED')
+    )
+    assert.equal(loop.length, 4)
+  })
+
+  test.each([
+    [404, 'CLI_CHANGED'],
+    [410, 'CLI_CHANGED'],
+    [403, 'INSTALL_FAILED'],
+    [500, 'INSTALL_FAILED']
+  ])('an answer of %s reads as %s', async (status, reason) => {
+    await assert.rejects(fetchFromReleaseHost(RELEASE_URL, 5, fakeGet({ [RELEASE_URL]: { status } }, [])), refusedFor(reason))
+  })
+
+  test('an answer longer than its pin is cut off, as changed', async () => {
+    const get = fakeGet({ [RELEASE_URL]: { status: 200, body: 'too long' } }, [])
+
+    await assert.rejects(fetchFromReleaseHost(RELEASE_URL, 4, get), refusedFor('CLI_CHANGED'))
+  })
+
+  test('a network failure reads as failed', async () => {
+    await assert.rejects(fetchFromReleaseHost(RELEASE_URL, 4, fakeGet({}, [])), refusedFor('INSTALL_FAILED'))
+  })
+})
+
+describe('only connecting downloads', () => {
+  test('status, waiting and disconnecting never do, even with Douyin open and no CLI here', async () => {
+    const asked: Asked[] = []
+    const w = world({ fetchArchive: serving(release(), asked) })
+    markConnected(w)
+
+    await douyinStatus(w.deps)
+    await douyinPoll(w.deps)
+    await douyinDisconnect(w.deps)
+
+    assert.deepEqual(asked, [])
+    assert.deepEqual(w.runs, [])
   })
 })
 
@@ -564,13 +833,50 @@ describe('connecting', () => {
 
   test('without the CLI and with a failed download, nothing runs', async () => {
     const w = world({
-      download: async () => {
-        throw new Error('offline')
+      fetchArchive: async () => {
+        throw new CliRefused('INSTALL_FAILED', 'offline')
       }
     })
 
     assert.deepEqual(await douyinConnect(w.deps), { ok: false, message: 'INSTALL_FAILED' })
     assert.deepEqual(w.runs, [])
+  })
+
+  test('a CLI that no longer matches its pin reads as CLI_CHANGED, and nothing runs', async () => {
+    const w = world({ fetchArchive: serving(release(Buffer.from('#!/bin/sh\necho changed\n'))) })
+
+    assert.deepEqual(await douyinConnect(w.deps), { ok: false, message: 'CLI_CHANGED' })
+    assert.deepEqual(w.runs, [])
+    assert.equal(fs.existsSync(w.binary), false)
+  })
+
+  test('an address in the Scheduler’s answer is never asked', async () => {
+    const archive = release()
+    const asked: Asked[] = []
+    const cli = pinned({ sha256: sha(archive), size: archive.length, url: 'https://cdn.example/douyin-open-cli.tar.gz' })
+    const w = world({ fetchArchive: serving(archive, asked) }, { ...OPEN, cli })
+    w.replies.set('auth login --begin', ok({ verification_url: 'https://api.amemv.com/x' }))
+
+    assert.equal((await douyinConnect(w.deps)).ok, true)
+    assert.deepEqual(
+      asked.map(one => one.url),
+      [RELEASE_URL]
+    )
+  })
+
+  test('after a refusal no other CLI is run in its place, and the next connect checks again', async () => {
+    const archive = release()
+    const asked: Asked[] = []
+    const w = world({ fetchArchive: serving(archive, asked) }, { ...OPEN, cli: pinned({ size: archive.length }) })
+    const older = path.join(w.root, 'cli', '1.0.11', CLI_EXECUTABLE)
+    fs.mkdirSync(path.dirname(older), { recursive: true })
+    fs.writeFileSync(older, STAND_IN, { mode: 0o700 })
+
+    assert.deepEqual(await douyinConnect(w.deps), { ok: false, message: 'CLI_CHANGED' })
+    assert.deepEqual(await douyinConnect(w.deps), { ok: false, message: 'CLI_CHANGED' })
+    assert.equal(asked.length, 2)
+    assert.deepEqual(w.runs, [])
+    assert.equal(fs.existsSync(w.binary), false)
   })
 })
 
@@ -622,6 +928,14 @@ describe('waiting for the scan', () => {
 })
 
 describe('status', () => {
+  test('connected with another CLI version: reads as expired, so connecting again installs the one pinned', async () => {
+    const w = world()
+    markConnected(w)
+
+    assert.deepEqual(await douyinStatus(w.deps), { available: true, connected: false, expired: true })
+    assert.deepEqual(w.runs, [])
+  })
+
   test('never connected here: Douyin is offered, and the CLI is not run', async () => {
     const w = world()
     placeCli(w)
@@ -724,6 +1038,7 @@ describe('wiring', () => {
     assert.equal(deps.env, process.env)
     assert.equal(deps.platform, process.platform)
     assert.equal(deps.runFile, spawnFile)
+    assert.equal(deps.fetchArchive, fetchFromReleaseHost)
     assert.equal(deps.hermesHome, '/h')
     assert.deepEqual(deps.cache, { answer: DOUYIN_CLOSED, at: 0, key: '' })
   })

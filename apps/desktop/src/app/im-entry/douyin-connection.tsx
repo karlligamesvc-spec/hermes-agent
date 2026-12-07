@@ -120,16 +120,20 @@ export function DouyinConnection() {
 
 const CONNECT_FAILURES: Record<NonNullable<DouyinConnectResult['message']>, DeviceCodeErrorReason> = {
   BUSY: 'rate_limited',
+  // Says why on its own (cliChanged): the state machine only needs to stop.
+  CLI_CHANGED: 'request_failed',
   INSTALL_FAILED: 'request_failed',
   LOGIN_FAILED: 'request_failed',
   UNAVAILABLE: 'service_unavailable'
 }
 
 /** The scan, start to end: one connect, then one poll per interval until a stop. */
-export function useDouyinScan(): { state: DeviceCodeState; retry: () => void } {
+export function useDouyinScan(): { state: DeviceCodeState; cliChanged: boolean; retry: () => void } {
   const [state, dispatch] = useReducer(deviceCodeReduce, undefined, initialDeviceCodeState)
+  const [cliChanged, setCliChanged] = useState(false)
 
   const start = useCallback(async () => {
+    setCliChanged(false)
     dispatch({ type: 'START' })
 
     try {
@@ -144,6 +148,7 @@ export function useDouyinScan(): { state: DeviceCodeState; retry: () => void } {
           expiresAt: Date.now() + (result.expiresInMs ?? 300_000)
         })
       } else {
+        setCliChanged(result.message === 'CLI_CHANGED')
         dispatch({ type: 'ISSUE_FAILED', reason: CONNECT_FAILURES[result.message ?? 'LOGIN_FAILED'] })
       }
     } catch {
@@ -199,12 +204,12 @@ export function useDouyinScan(): { state: DeviceCodeState; retry: () => void } {
     return () => window.clearTimeout(timer)
   }, [state.phase, state.expiresAt])
 
-  return { state, retry: () => void start() }
+  return { state, cliChanged, retry: () => void start() }
 }
 
 function DouyinScanDialog({ onClose, onConnected }: { onClose: () => void; onConnected: () => void }) {
   const copy = useDouyinCopy()
-  const { state, retry } = useDouyinScan()
+  const { state, cliChanged, retry } = useDouyinScan()
   const qr = useQrDataUrl(state.phase === 'awaiting_scan' ? state.qrUrl : '')
   const connected = state.phase === 'success'
 
@@ -221,19 +226,21 @@ function DouyinScanDialog({ onClose, onConnected }: { onClose: () => void; onCon
           <DialogTitle className="text-left text-[0.95rem]">{copy.dialogTitle}</DialogTitle>
           <DialogDescription className="text-left text-xs">{copy.scopes}</DialogDescription>
         </DialogHeader>
-        <ScanBody copy={copy} onClose={onClose} qr={qr} retry={retry} state={state} />
+        <ScanBody cliChanged={cliChanged} copy={copy} onClose={onClose} qr={qr} retry={retry} state={state} />
       </DialogContent>
     </Dialog>
   )
 }
 
 function ScanBody({
+  cliChanged,
   copy,
   onClose,
   qr,
   retry,
   state
 }: {
+  cliChanged: boolean
   copy: DouyinCopy
   onClose: () => void
   qr: string
@@ -253,12 +260,17 @@ function ScanBody({
   }
 
   if (state.phase === 'error') {
+    // A changed CLI stays refused until a new pin: trying again now would only say the same.
     return (
-      <div className="flex flex-col items-center gap-3 py-2 text-center" data-douyin-scan="error" role="alert">
+      <div
+        className="flex flex-col items-center gap-3 py-2 text-center"
+        data-douyin-scan={cliChanged ? 'cli-changed' : 'error'}
+        role="alert"
+      >
         <AlertTriangle className="size-7 text-amber-500" />
-        <p className="text-sm">{copy.failed[state.errorReason ?? 'request_failed']}</p>
-        <Button onClick={retry} size="sm" type="button">
-          {copy.retry}
+        <p className="text-sm">{cliChanged ? copy.cliChanged : copy.failed[state.errorReason ?? 'request_failed']}</p>
+        <Button onClick={cliChanged ? onClose : retry} size="sm" type="button">
+          {cliChanged ? copy.close : copy.retry}
         </Button>
       </div>
     )

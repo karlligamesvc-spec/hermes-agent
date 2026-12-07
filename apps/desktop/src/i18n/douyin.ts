@@ -59,6 +59,8 @@ export interface DouyinCopy {
   waiting: string
   success: string
   failed: Record<DeviceCodeErrorReason, string>
+  /** Douyin's CLI no longer matches the version that was checked: nothing is installed until a new pin. */
+  cliChanged: string
   retry: string
   close: string
   scopes: string
@@ -139,6 +141,7 @@ const zh: DouyinCopy = {
     '你在抖音 App 里没有同意授权。',
     '二维码过期了，重新生成一个。'
   ),
+  cliChanged: '抖音那边的工具更新了，和我们核对过的版本对不上。为了安全，不会安装没核对过的版本，所以暂时连不上；核对好新版本后就能用。',
   retry: '再试一次',
   close: '关闭',
   scopes: '授权的是抖音开放平台的只读权限：你的作品和数据、收藏、你自己作品的文案。'
@@ -201,6 +204,7 @@ const zhHant: DouyinCopy = {
     '你在抖音 App 裡沒有同意授權。',
     'QR 碼過期了，重新產生一個。'
   ),
+  cliChanged: '抖音那邊的工具更新了，和我們核對過的版本對不上。為了安全，不會安裝沒核對過的版本，所以暫時連不上；核對好新版本後就能用。',
   retry: '再試一次',
   close: '關閉',
   scopes: '授權的是抖音開放平台的唯讀權限：你的作品和數據、收藏、你自己作品的文案。'
@@ -267,6 +271,8 @@ const en: DouyinCopy = {
     service_unavailable: 'Reading Douyin isn’t open to this account right now.',
     sign_in: 'Reading Douyin isn’t open to this account right now.'
   },
+  cliChanged:
+    'Douyin has changed its tool, and it no longer matches the version we checked. For safety, a version we haven’t checked is never installed, so connecting waits until we have checked the new one.',
   retry: 'Try again',
   close: 'Close',
   scopes: 'You grant read-only Douyin Open Platform access: your videos and numbers, your favorites, your own videos’ scripts.'

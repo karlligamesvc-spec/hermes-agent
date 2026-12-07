@@ -169,7 +169,7 @@ export interface DouyinStatus {
 
 export interface DouyinConnectResult {
   ok: boolean
-  message?: 'BUSY' | 'INSTALL_FAILED' | 'LOGIN_FAILED' | 'UNAVAILABLE'
+  message?: 'BUSY' | 'CLI_CHANGED' | 'INSTALL_FAILED' | 'LOGIN_FAILED' | 'UNAVAILABLE'
   qrUrl?: string
   intervalMs?: number
   expiresInMs?: number
