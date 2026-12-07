@@ -14,7 +14,7 @@ stand-in: model listings are unreachable, as they are for a key the test cannot 
 
 What is pinned:
 
-1. Each of the six presets resolves to its vendor's address and wire, with the key the user typed, from the
+1. Each preset resolves to its vendor's address and wire, with the key the user typed, from the
    relay's ``config.yaml``; the relay's key never rides along to a vendor.
 2. The key stays in ``.env``: ``config.yaml`` never holds it.
 3. While chat is on a vendor, the engine still lists the relay's provider with the relay's address (the page
@@ -36,13 +36,15 @@ RELAY = "https://apex-nodes.com/relay/v1"
 RELAY_KEY = "sk-relay-account-key-0001"
 
 # What each vendor documents for this kind of key (help.aliyun.com token-plan; cloud.tencent.com 1823/130060;
-# kimi.com/code/docs; docs.bigmodel.cn coding-plan; mimo.mi.com tokenplan; api-docs.deepseek.com).
+# kimi.com/code/docs; docs.bigmodel.cn coding-plan; mimo.mi.com tokenplan; api-docs.deepseek.com; and
+# platform.minimax.cn m-plan/other-tools, read 2026-12-04, for hc-1326).
 VENDORS = {
     "aliyun-token-plan": ("https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1", "chat_completions"),
     "tencent-token-plan": ("https://tokenhub.tencentmaas.com/plan/anthropic", "anthropic_messages"),
     "kimi-code": ("https://api.kimi.com/coding", "anthropic_messages"),
     "glm-coding-plan": ("https://open.bigmodel.cn/api/coding/paas/v4", "chat_completions"),
     "mimo-token-plan": ("https://token-plan-cn.xiaomimimo.com/v1", "chat_completions"),
+    "minimax-m-plan": ("https://api.minimax.cn/anthropic", "anthropic_messages"),
     "deepseek": ("https://api.deepseek.com", "chat_completions"),
 }
 
@@ -53,6 +55,7 @@ KEYS = {
     "kimi-code": "sk-kimi-own-test-0001",
     "glm-coding-plan": "own-test.glm0001",
     "mimo-token-plan": "tp-own-test-0001",
+    "minimax-m-plan": "sk-cp-own-test-0001",
     "deepseek": "sk-own-test-deepseek-0001",
 }
 
@@ -123,7 +126,7 @@ def _relay_slug(client) -> str:
     return on_relay[0]["slug"]
 
 
-def test_the_presets_are_the_six_vendors():
+def test_the_presets_are_the_documented_vendors():
     assert [preset["id"] for preset in PRESETS] == list(VENDORS)
 
 
@@ -186,3 +189,26 @@ def test_the_engine_knows_every_presets_provider_and_variables():
         assert provider is not None, preset["provider"]
         assert provider.auth_type == "api_key"
         assert provider.api_key_env_vars[0] == preset["keyEnv"], preset["id"]
+
+
+def test_the_minimax_preset_gets_minimaxs_own_handling(engine):
+    """hc-1326: M Plan keys live on api.minimax.cn, not on the minimax-cn provider's default host. The address
+    the preset resolves to must still get MiniMax's handling: Bearer auth, the betas MiniMax rejects dropped,
+    and its own thinking blocks sent back on every turn."""
+    from unittest.mock import patch
+
+    from agent.anthropic_adapter import build_anthropic_client
+    from agent.anthropic_thinking_policy import anthropic_thinking_route
+
+    client, _home = engine
+    preset = next(preset for preset in PRESETS if preset["id"] == "minimax-m-plan")
+    _switch_to_own_key(client, preset, KEYS["minimax-m-plan"])
+    _provider, _wire, address, key = _runtime()
+
+    with patch("agent.anthropic_adapter._anthropic_sdk") as sdk:
+        build_anthropic_client(key, base_url=address)
+
+    kwargs = sdk.Anthropic.call_args[1]
+    assert kwargs.get("auth_token") == key and not kwargs.get("api_key")
+    assert "fine-grained-tool-streaming" not in kwargs.get("default_headers", {}).get("anthropic-beta", "")
+    assert anthropic_thinking_route(address, preset["models"][0]) == "minimax"

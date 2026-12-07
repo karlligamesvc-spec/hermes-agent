@@ -355,7 +355,7 @@ class _MiniMaxTTSRuntime:
 _MINIMAX_ENDPOINTS = {"global": DEFAULT_MINIMAX_BASE_URL, "cn": DEFAULT_MINIMAX_CN_BASE_URL}
 _MINIMAX_OFFICIAL_HOSTS = {
     "global": frozenset({"api.minimax.io", "api.minimax.chat"}),
-    "cn": frozenset({"api.minimaxi.com"})}
+    "cn": frozenset({"api.minimaxi.com", "api.minimax.cn"})}
 
 
 def _resolve_minimax_tts_runtime(tts_config: dict[str, Any]) -> _MiniMaxTTSRuntime:

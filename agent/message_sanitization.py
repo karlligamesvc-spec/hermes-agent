@@ -749,7 +749,8 @@ _REASONING_CARRIER_ROUTES: tuple = (
      ("openrouter.ai", "kilo.ai", "ai-gateway.vercel.sh", "nousresearch.com")),
     # Vendors that document reasoning_details replay next to reasoning_content.
     (frozenset({RC, RD}), frozenset({"novita", "tencent-tokenhub", "minimax", "minimax-cn"}),
-     ("novita.ai", "tokenhub.tencentmaas.com", "tokenhub-intl.tencentcloudmaas.com", "minimax.io", "minimaxi.com")),
+     ("novita.ai", "tokenhub.tencentmaas.com", "tokenhub-intl.tencentcloudmaas.com", "minimax.io", "minimaxi.com",
+      "minimax.cn")),
     # "custom" is deliberately absent: it names a user-supplied endpoint, not a local one. A custom
     # endpoint on a host no row above names falls through to the is_local_endpoint() fallback, so a
     # localhost/LAN engine keeps both carriers while a remote gateway gets reasoning_content only --

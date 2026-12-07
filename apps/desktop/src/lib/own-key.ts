@@ -2,13 +2,14 @@
  * hc-1309: an APEX account may chat on its own model key (Settings › 模型 in
  * product mode). Six presets, the vendors the user named on 2026-11-29: the
  * Token Plans of 阿里云百炼, 腾讯云, Kimi Code, 智谱 GLM Coding Plan and 小米 MiMo,
- * plus DeepSeek's pay-as-you-go key.
+ * plus DeepSeek's pay-as-you-go key. hc-1326 added MiniMax's M Plan (China).
  *
  * Each preset is a provider the engine already knows (hermes_cli/auth.py and
  * plugins/model-providers/), so the engine keeps its own handling of that
  * vendor: Kimi Code's `api.kimi.com/coding` route with the engine's own
  * User-Agent (the vendor counts a changed one as a violation), Anthropic
- * Messages for Kimi and Tencent's Token Plan, the DashScope profile and its
+ * Messages for Kimi, Tencent's Token Plan and MiniMax (Bearer auth, MiniMax's
+ * own thinking blocks sent back each turn), the DashScope profile and its
  * reasoning retries for Alibaba's Token Plan. What a preset adds is the plan's
  * address: a plan key works only on the plan's own host, never on the vendor's
  * pay-as-you-go one.
@@ -36,7 +37,13 @@ import { assistantModelChoice, DEFAULT_MODEL_TIER, MODEL_TIER_ALIAS } from './mo
 import presets from './own-key-presets.json'
 
 export type OwnKeyPresetId =
-  'aliyun-token-plan' | 'deepseek' | 'glm-coding-plan' | 'kimi-code' | 'mimo-token-plan' | 'tencent-token-plan'
+  | 'aliyun-token-plan'
+  | 'deepseek'
+  | 'glm-coding-plan'
+  | 'kimi-code'
+  | 'mimo-token-plan'
+  | 'minimax-m-plan'
+  | 'tencent-token-plan'
 
 export interface OwnKeyPreset {
   id: OwnKeyPresetId

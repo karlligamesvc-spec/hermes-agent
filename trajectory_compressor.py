@@ -248,7 +248,7 @@ class AggregateMetrics:
 _PROVIDER_HOSTS: tuple[tuple[str, str], ...] = (
     ("openrouter.ai", "openrouter"), ("nousresearch.com", "nous"), ("z.ai", "zai"), ("moonshot.ai", "kimi-coding"),
     ("moonshot.cn", "kimi-coding"), ("api.kimi.com", "kimi-coding"), ("arcee.ai", "arcee"), ("minimaxi.com", "minimax-cn"),
-    ("minimax.io", "minimax"),
+    ("minimax.io", "minimax"), ("minimax.cn", "minimax-cn"),
 )
 
 _SUMMARY_FALLBACK = "[CONTEXT SUMMARY]: [Summary generation failed - previous turns contained tool calls and responses that have been compressed to save context space.]"
