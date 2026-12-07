@@ -305,3 +305,35 @@ describe('createMediaProtocolHandler', () => {
     expect(deps.fetchRemote).not.toHaveBeenCalled()
   })
 })
+
+// hc-1325: since the chat reads `封面 #2.mp4` as a video, such a name reaches this protocol for
+// the first time. The renderer escapes the whole path into one segment (`mediaStreamUrl`); main
+// must stream the file of that exact name. Windows refuses `?` in a file name.
+describe('a local file whose name holds #, ? or %', () => {
+  const names = [
+    '成片 #3 终版_1a2b3c4d.mp4',
+    '完成度 100%.m4a',
+    '折扣%25 #1.wav',
+    ...(process.platform === 'win32' ? [] : ['为什么要做?_1a2b3c4d.mov'])
+  ]
+
+  it.each(names)('%s streams that file', async name => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'media-protocol-name-'))
+    const file = path.join(dir, name)
+    const bytes = Buffer.from(Array.from({ length: 100 }, (_, index) => index))
+
+    await writeFile(file, bytes)
+
+    const resolveLocalFile = vi.fn(async (filePath: string) => filePath)
+    const deps = dependencies({ fetchLocal: fetchLocalMedia, resolveLocalFile })
+
+    const response = await createMediaProtocolHandler(deps)(
+      request(`hermes-media://stream/${encodeURIComponent(file)}`, { Range: 'bytes=0-9' })
+    )
+
+    expect(resolveLocalFile).toHaveBeenCalledTimes(1)
+    expect(resolveLocalFile).toHaveBeenCalledWith(file)
+    expect(response.status).toBe(206)
+    expect(Buffer.from(await response.arrayBuffer()).equals(bytes.subarray(0, 10))).toBe(true)
+  })
+})
