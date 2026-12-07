@@ -368,6 +368,8 @@ def test_register_imports_no_gateway_module_and_seams_land_before_the_startup_lo
         "agent.context_compressor",
         # hc-1275 essential_skill_opt_out: the skill-list helpers and the two modules that copy one at import.
         "agent.skill_utils", "agent.prompt_builder", "agent.curator", "hermes_cli.skills_config",
+        # hc-1321 apex_blueprint_fill: the template filler and the /blueprint command, likewise.
+        "cron.blueprint_catalog", "hermes_cli.blueprint_cmd",
     }, post_import.pending_modules()
 
     from gateway.run import GatewayRunner          # what run_gateway() does
@@ -378,7 +380,8 @@ def test_register_imports_no_gateway_module_and_seams_land_before_the_startup_lo
     assert set(post_import.pending_modules()) <= {
         "tools.vision_tools", "cron.scheduler", "tools.cronjob_tools", "cron.job_args",
         "agent.title_generator", "agent.context_references", "tui_gateway.server", "agent.context_compressor",
-        "agent.skill_utils", "agent.prompt_builder", "agent.curator", "hermes_cli.skills_config"}
+        "agent.skill_utils", "agent.prompt_builder", "agent.curator", "hermes_cli.skills_config",
+        "cron.blueprint_catalog", "hermes_cli.blueprint_cmd"}
 
     # The real start-up loop (GatewayRunner._start_prefilter_platforms) on a bare runner: Feishu must
     # be scheduled in the background instead of being created on the start-up stack.

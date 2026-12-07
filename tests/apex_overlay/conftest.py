@@ -101,6 +101,8 @@ _SEAM_MODULES = (
     "essential_skill_opt_out",
     # hc-1318 a bundled IM platform's own toolsets (feishu_doc, feishu_drive) default on for it only.
     "bundled_im_plugins",
+    # hc-1321 jobs from APEX's automation templates see their previous report; blank optional = default.
+    "apex_blueprint_fill",
     # hc-1329 the user's own Douyin account: three read tools (switch on, account open to it).
     "douyin_read",
     # hc-1329 the Douyin login folder: file tools refuse it, the terminal asks first.

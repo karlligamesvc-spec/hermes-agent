@@ -172,6 +172,13 @@ _TOOL_SEAMS = (
         "with Feishu credentials get the Feishu document tools.",
     ),
     (
+        "apex_blueprint_fill",
+        "apex-overlay: hc-1321 APEX template seam did not fully apply (see prior error). Jobs made "
+        "from APEX's templates (每天 3 个选题, 对标账号更新提醒, 每周数据复盘) "
+        "never see their previous report, so every run reports as if it were the first; clearing an "
+        "optional field refuses the form.",
+    ),
+    (
         "douyin_guard",
         "apex-overlay: hc-1329 Douyin login guard did not fully apply (see prior error). The "
         "file tools may read the Douyin login kept on this computer, and the terminal may run "
