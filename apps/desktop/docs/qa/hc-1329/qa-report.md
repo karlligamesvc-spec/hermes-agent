@@ -12,6 +12,8 @@
 
 截图来自开发页面：临时 Vite 页渲染真实组件，数据全部是编的，Electron 桥用替身。**不是打包产物，也没有连真实抖音账号。**
 
+扫码框里的二维码也是替身：替身桥给的是编的地址 `https://api.amemv.com/passport/open/device_code/?code=PREVIEW-ONLY`，不是 CLI 的 `auth login --begin` 返回的真授权地址。已用 OpenCV 解码 06 号截图核对过；其余截图里没有二维码。
+
 | 状态 | 样子 | 截图 |
 |---|---|---|
 | 作品 | 表格：发布时间、标题、点赞、评论、分享、收藏；过万写「2.3万」；先显示 8 条，「展开全部 12 条」；每行「看文案」；还有更早的作品时「读更早的」 | `screenshots/01-chat-cards-zh.jpg` |
@@ -21,7 +23,7 @@
 | 没连接 | 「还没有连接抖音」+「去连接」，点了打开「连接微信和飞书」 | `screenshots/09-chat-not-connected-zh.jpg` |
 | 深色 / 英文 | 同上 | `screenshots/03-chat-cards-dark-zh.jpg`、`screenshots/04-chat-cards-en.jpg` |
 | 连接区：未连接 | 「抖音（只读）」，说明能读什么、只读、登录只留在这台电脑；「连接」 | `screenshots/05-settings-not-connected-zh.jpg` |
-| 扫码 | 二维码（抖音给的授权页，本机画成二维码），「等你在手机上确认…」，说明授权的是只读权限 | `screenshots/06-settings-scan-dialog-zh.jpg` |
+| 扫码 | 二维码（真用时画的是抖音给的授权页；截图里是上面那个替身地址），「等你在手机上确认…」，说明授权的是只读权限 | `screenshots/06-settings-scan-dialog-zh.jpg` |
 | 已连接 / 已过期 | 「已连接」+「断开」；「连接已过期，请重新连接」+「重新连接」 | `screenshots/07-settings-connected-zh.jpg`、`screenshots/08-settings-expired-zh.jpg` |
 | CLI 对不上 | 扫码框里说「抖音那边的工具更新了，和我们核对过的版本对不上……暂时连不上」，只有「关闭」，没有「再试一次」 | 没截图；文案和按钮由 `douyin-connection.test.tsx` 钉着 |
 
