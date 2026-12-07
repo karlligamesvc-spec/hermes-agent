@@ -26,6 +26,11 @@
  * terminal (⌃`, ⌃⇧`) and Toggle logs. 产物 stays: it lists the images, files
  * and links the conversations produced.
  *
+ * hc-1324 folds the rest of ⌘K's way into those pages: a search's 技能与工具:
+ * 技能 / 工具集 / MCP / 插件 rows (`cap-*`), its MCP-server and installed-plugin
+ * rows (both open 技能与工具 on that row), and a typed folder path's Open
+ * folder as project (⌘O's twin).
+ *
  * hc-1109 folds Settings to eight sections (app/settings/product-settings.ts),
  * so the ⌘K rows into the folded ones go with them: their section rows, the
  * fields, keys and archived chats a search lists, and Keyboard shortcuts with
@@ -166,6 +171,10 @@ const FOLDED_ROWS: Readonly<Record<string, keyof ProductFold>> = {
   'core:view.showTerminal': 'terminal',
   'core:view.toggleStatusbar': 'statusbar',
   'core:view.toggleTabStrip': 'devCommands',
+  'cap-mcp': 'devCommands',
+  'cap-plugins': 'devCommands',
+  'cap-skills': 'devCommands',
+  'cap-toolsets': 'devCommands',
   'cc-restart-gateway': 'devCommands',
   'cc-sessions': 'devCommands',
   'cc-system': 'devCommands',
@@ -178,8 +187,12 @@ const FOLDED_ROWS: Readonly<Record<string, keyof ProductFold>> = {
   'session-import': 'devCommands'
 }
 
-/** Open folder as project and every coding project under it; the hide-only tabs' Toggle rows. Plus the rows into folded Settings. */
-const FOLDED_ROW_PREFIXES = ['project-', 'core:strip-tab.']
+/**
+ * Open folder as project and every coding project under it; the hide-only tabs' Toggle rows; hc-1324: a typed
+ * folder path's Open folder as project, and the MCP-server and installed-plugin rows into 技能与工具. Plus the rows
+ * into folded Settings.
+ */
+const FOLDED_ROW_PREFIXES = ['project-', 'core:strip-tab.', 'open-folder-', 'mcp-', 'sp-plugin:']
 
 function rowControl(id: string): keyof ProductFold | undefined {
   return (

@@ -88,14 +88,16 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
 
   // MCP and Plugins moved out of Settings into Capabilities. Keep old
   // `/settings?tab=mcp|plugins` deep links working — `useRouteEnumParam` would
-  // silently coerce the unknown tab to the default view otherwise.
+  // silently coerce the unknown tab to the default view otherwise. hc-1324:
+  // product mode has no Capabilities, so there they land on 个性化 like any
+  // tab it does not keep.
   useEffect(() => {
-    const redirect = movedSettingsTabRedirect(search)
+    const redirect = productViews ? null : movedSettingsTabRedirect(search)
 
     if (redirect) {
       navigate(redirect, { replace: true })
     }
-  }, [navigate, search])
+  }, [navigate, productViews, search])
 
   const [activeView, setActiveView] = useRouteEnumParam(
     'tab',

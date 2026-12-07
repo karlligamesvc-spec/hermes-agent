@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { setRuntimeI18nLocale } from '@/i18n'
+import type { Locale } from '@/i18n/types'
+import { setSingleThreadFlagForTest } from '@/store/single-thread'
+import { setToolViewMode } from '@/store/tool-view'
+
 import {
   type CommandCatalogMeta,
   type CommandsCatalogLike,
@@ -506,5 +511,69 @@ describe('registry-derived block-list (contract with hermes_cli/commands.py)', (
         expect(isDesktopSlashCommand(name)).toBe(false)
       }
     }
+  })
+})
+
+describe('hc-1324: /journey in single-thread product mode', () => {
+  type Mode = 'developer' | 'product' | 'switch-off'
+
+  function setMode(mode: Mode): void {
+    // Tool view first: switch-on-then-developer would pass through product mode on the way.
+    setToolViewMode(mode === 'developer' ? 'technical' : 'product')
+    setSingleThreadFlagForTest(mode !== 'switch-off')
+  }
+
+  afterEach(() => {
+    setMode('switch-off')
+    setRuntimeI18nLocale('en')
+  })
+
+  it.each(['/journey', '/learning', '/memory-graph', '/JOURNEY', '/journey last week'])(
+    'product mode: %s opens nothing and is not offered',
+    command => {
+      setMode('product')
+
+      expect(resolveDesktopCommand(command)?.surface.kind).toBe('unavailable')
+      expect(isDesktopSlashCommand(command)).toBe(false)
+      expect(isDesktopSlashSuggestion(command)).toBe(false)
+    }
+  )
+
+  // Written out here rather than read from the copy module: the check must not reuse what it checks.
+  it.each([
+    ['zh', '记住的内容在「设置 › 记忆」里看。'],
+    ['zh-hant', '記住的內容在「設定 › 記憶」裡看。'],
+    ['en', 'See what’s remembered in Settings › Memory.'],
+    ['ja', 'See what’s remembered in Settings › Memory.']
+  ] as const)('product mode: typed in %s, it answers with where memory lives', (locale, hint) => {
+    setMode('product')
+    setRuntimeI18nLocale(locale as Locale)
+
+    expect(desktopSlashUnavailableMessage('/journey')).toBe(hint)
+    expect(desktopSlashUnavailableMessage('/memory-graph')).toBe(hint)
+  })
+
+  it('product mode: /help leaves it out', () => {
+    setMode('product')
+
+    const filtered = filterDesktopCommandsCatalog({
+      categories: [{ name: 'Info', pairs: [['/journey', 'Memory graph'], ['/new', 'New chat']] }],
+      pairs: [['/journey', 'Memory graph'], ['/new', 'New chat']]
+    })
+
+    expect(filtered.pairs?.map(([command]) => command)).toEqual(['/new'])
+    expect(filtered.categories?.flatMap(section => section.pairs.map(([command]) => command))).toEqual(['/new'])
+  })
+
+  it.each(['developer', 'switch-off'] as const)('%s: /journey opens the memory graph, as ever', mode => {
+    setMode(mode)
+
+    expect(resolveDesktopCommand('/journey')?.surface).toEqual({ kind: 'action', action: 'journey' })
+    expect(resolveDesktopCommand('/learning')?.surface).toEqual({ kind: 'action', action: 'journey' })
+    expect(isDesktopSlashSuggestion('/journey')).toBe(true)
+    expect(desktopSlashUnavailableMessage('/journey')).toBeNull()
+    expect(
+      filterDesktopCommandsCatalog({ pairs: [['/journey', 'Memory graph']] }).pairs?.map(([command]) => command)
+    ).toEqual(['/journey'])
   })
 })

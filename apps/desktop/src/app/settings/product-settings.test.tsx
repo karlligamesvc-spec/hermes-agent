@@ -249,6 +249,27 @@ describe('the Settings overlay in product mode', () => {
     }
   })
 
+  // hc-1324: Settings › MCP and 插件 moved to 能力, a developer page product mode does not have.
+  it.each(['/settings?tab=mcp', '/settings?tab=mcp&server=demo-server', '/settings?tab=plugins&plugin=demo'])(
+    'an old link to a tab that moved to 能力 stays on 个性化: %s',
+    route => {
+      setAccount('tier')
+      setMode('product')
+      renderSettings(route)
+
+      expect(screen.getByText('personalization-view')).toBeTruthy()
+      expect(new URL(location, 'https://apex.invalid').pathname).toBe('/settings')
+    }
+  )
+
+  it.each(['developer', 'switch-off'] as const)('%s: an old link to Settings › MCP still lands on 能力', mode => {
+    setAccount('tier')
+    setMode(mode)
+    renderSettings('/settings?tab=mcp&server=demo-server')
+
+    expect(location).toBe('/skills?tab=mcp&server=demo-server')
+  })
+
   it('an APEX account’s 模型 opens its own-key page; 用量 stays lit, and the rail keeps ten sections', () => {
     setAccount('apex')
     setMode('product')
