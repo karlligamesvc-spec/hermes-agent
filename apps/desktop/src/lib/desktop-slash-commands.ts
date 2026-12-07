@@ -1,6 +1,8 @@
+import { singleThreadCopyNow } from '@/i18n/single-thread'
 import { peekCachedSlashCompletion } from '@/lib/slash-completion-cache'
 import { $modelChoiceHidden } from '@/store/model-choice'
 import { MODEL_TIER_BLOCKED_SLASH_COMMANDS } from '@/store/model-tiers'
+import { $singleThreadMode } from '@/store/single-thread'
 
 import desktopSlashRegistry from './desktop-slash-registry.json'
 
@@ -77,8 +79,11 @@ export type DesktopActionId =
 /** A command fulfilled by opening a desktop overlay picker. */
 export type DesktopPickerId = 'model' | 'session'
 
-/** Why a known Hermes command has no desktop UI surface. */
-export type DesktopUnavailableReason = 'advanced' | 'composer-voice' | 'messaging' | 'settings' | 'terminal'
+/**
+ * Why a known Hermes command has no desktop UI surface. `product` is never the
+ * registry's: hc-1324 gives it in single-thread product mode only.
+ */
+export type DesktopUnavailableReason = 'advanced' | 'composer-voice' | 'messaging' | 'product' | 'settings' | 'terminal'
 
 /**
  * How the desktop fulfils a command. This is the single discriminator the
@@ -303,7 +308,7 @@ const REGISTRY_DESKTOP_SURFACE: Readonly<Record<string, null | string>> = deskto
  * is the plural typo of the desktop's own `/pet` action and points at the
  * sidebar instead of falling through as an unknown skill.
  */
-export const TS_ONLY_NO_DESKTOP_SURFACE: Record<DesktopUnavailableReason, readonly string[]> = {
+export const TS_ONLY_NO_DESKTOP_SURFACE: Record<Exclude<DesktopUnavailableReason, 'product'>, readonly string[]> = {
   advanced: [],
   'composer-voice': [],
   messaging: [],
@@ -438,12 +443,22 @@ function isAliasCommand(command: string): boolean {
   return Boolean(resolved && resolved.toLowerCase() !== normalized)
 }
 
+/**
+ * hc-1324: commands whose only surface is a developer page single-thread product mode does not have, and what
+ * typing one says there instead. `/journey` (`/learning`, `/memory-graph`) opens the memory graph; what is
+ * remembered is in Settings › 记忆.
+ */
+const PRODUCT_FOLDED_SLASH_COMMANDS: ReadonlyMap<string, () => string> = new Map([
+  ['/journey', () => singleThreadCopyNow().journeySlashHint]
+])
+
 const UNAVAILABLE_MESSAGE: Record<DesktopUnavailableReason, (command: string) => string> = {
   advanced: command =>
     `${command} is not shown in the desktop slash palette. Use the relevant desktop control or terminal interface instead.`,
   'composer-voice': () =>
     'Voice chat lives in the composer here: click the microphone button and choose "Start voice chat" (or press Ctrl+B).',
   messaging: command => `${command} is only used from messaging platforms.`,
+  product: command => PRODUCT_FOLDED_SLASH_COMMANDS.get(command)?.() ?? '',
   settings: command => `${command} is managed from the desktop sidebar.`,
   terminal: command => `${command} is only available in the terminal interface.`
 }
@@ -468,7 +483,12 @@ export function canonicalDesktopSlashCommand(command: string): string {
 
 /** Resolve a command (or alias) to its desktop spec, or null for unknown/extension commands. */
 export function resolveDesktopCommand(command: string): DesktopCommandSpec | null {
-  return SPEC_BY_NAME.get(canonicalDesktopSlashCommand(command)) ?? specFromCatalog(command)
+  const spec = SPEC_BY_NAME.get(canonicalDesktopSlashCommand(command)) ?? specFromCatalog(command)
+
+  // hc-1324: in single-thread product mode a command that only opens a developer page has no surface.
+  return spec && PRODUCT_FOLDED_SLASH_COMMANDS.has(spec.name) && $singleThreadMode.get()
+    ? { ...spec, surface: unavailable('product') }
+    : spec
 }
 
 function isKnownHermesSlashCommand(command: string): boolean {

@@ -7,11 +7,13 @@
  * main -> tree adoption lands it on the chosen edge; closing removes it.
  */
 
+import { computed } from 'nanostores'
 import { lazy, type ReactNode, Suspense } from 'react'
 
 import { ContribBoundary, ContribRender } from '@/contrib/react/boundary'
 import { useContributions } from '@/contrib/react/use-contributions'
 import { $routeTiles, closeRouteTile, type RouteTile } from '@/store/route-tiles'
+import { $singleThreadMode } from '@/store/single-thread'
 
 import { ARTIFACTS_ROUTE, contributedRoutes, MESSAGING_ROUTE, ROUTES_AREA, SKILLS_ROUTE } from '../routes'
 
@@ -83,9 +85,18 @@ function RouteTilePane({ path }: { path: string }) {
 // Route tile -> pane contribution sync (call once from the app root).
 // ---------------------------------------------------------------------------
 
-/** Keep pane contributions mirroring `$routeTiles`. Call once from the root. */
+// hc-1324: 能力 and 消息平台 are developer pages single-thread product mode does
+// not have, so a tile of one docked in developer mode stays out of it. The saved
+// tiles are left alone: developer mode brings the tile back (docked anew).
+const DEVELOPER_PAGES: ReadonlySet<string> = new Set([MESSAGING_ROUTE, SKILLS_ROUTE])
+
+const $tilesOnScreen = computed([$routeTiles, $singleThreadMode], (tiles, productMode) =>
+  productMode ? tiles.filter(tile => !DEVELOPER_PAGES.has(tile.path)) : tiles
+)
+
+/** Keep pane contributions mirroring `$routeTiles` (less what product mode leaves out). Call once from the root. */
 export const watchRouteTiles = paneMirror<RouteTile>({
-  source: $routeTiles,
+  source: $tilesOnScreen,
   key: t => t.path,
   prefix: 'route-tile',
   dir: t => t.dir,

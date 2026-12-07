@@ -10,6 +10,7 @@ import {
   NEW_CHAT_ROUTE,
   STARMAP_ROUTE
 } from '@/app/routes'
+import { useSingleThreadMode } from '@/store/single-thread'
 
 const SECTIONS = ['sessions', 'system', 'usage'] as const
 
@@ -18,15 +19,20 @@ export function useOverlayRouting() {
   const navigate = useNavigate()
 
   const currentView = appViewForPath(location.pathname)
+  // hc-1324: single-thread product mode has none of the developer overlays. Their
+  // routes turn back to the conversation (surfaces.tsx); until they have, none of
+  // them opens, so nothing of one mounts for the frame before.
+  const developerOverlays = !useSingleThreadMode()
   const settingsOpen = currentView === 'settings'
   const commandCenterOpen = currentView === 'command-center'
-  const agentsOpen = currentView === 'agents'
-  const starmapOpen = currentView === 'starmap'
-  const profilesOpen = currentView === 'profiles'
+  const agentsOpen = developerOverlays && currentView === 'agents'
+  const starmapOpen = developerOverlays && currentView === 'starmap'
+  const profilesOpen = developerOverlays && currentView === 'profiles'
   // 个人资料 (PROFILE_STATS_ROUTE) — the ApexNodes account/usage card. Distinct
   // from `profilesOpen`, the multi-profile (配置档案) manager.
   const profileStatsOpen = currentView === 'profile'
-  const webhooksOpen = currentView === 'webhooks'
+  const sessionImportOpen = developerOverlays && currentView === 'session-import'
+  const webhooksOpen = developerOverlays && currentView === 'webhooks'
   const chatOpen = currentView === 'chat'
   const overlayOpen = isOverlayView(currentView)
 
@@ -81,6 +87,7 @@ export function useOverlayRouting() {
     profilesOpen,
     profileStatsOpen,
     resetOverlayReturnRoute,
+    sessionImportOpen,
     settingsOpen,
     starmapOpen,
     toggleCommandCenter,
