@@ -130,6 +130,7 @@ describe('Settings › 模型 for an APEX account', () => {
       'Kimi Code',
       '智谱 GLM Coding Plan',
       '小米 MiMo Token Plan',
+      'MiniMax M Plan',
       'DeepSeek API'
     ])
   })
@@ -267,7 +268,8 @@ describe('the plan terms', () => {
     ['tencent-token-plan', '腾讯云：'],
     ['kimi-code', 'User-Agent'],
     ['glm-coding-plan', '智谱：'],
-    ['mimo-token-plan', '小米：']
+    ['mimo-token-plan', '小米：'],
+    ['minimax-m-plan', 'MiniMax：']
   ])('show for %s: what every plan says, and the vendor’s own line', async (id, vendorLine) => {
     renderPage()
     await loaded()

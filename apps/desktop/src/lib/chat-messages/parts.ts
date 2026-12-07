@@ -37,6 +37,11 @@ export function renderMediaTags(text: string): string {
     .replace(MEDIA_TAG_RE, (_match, value: string) => mediaLink(value))
 }
 
+/** ApexNodes hc-1320: each standalone tag's whole value, read as the chat links it, for 产物. */
+export function mediaLineValues(text: string): string[] {
+  return [...text.matchAll(MEDIA_LINE_RE)].map(match => match.groups?.line ?? '')
+}
+
 export function assistantTextPart(text: string, timestamp?: number): ChatMessagePart {
   return textPart(renderMediaTags(text), timestamp)
 }
