@@ -1229,8 +1229,27 @@ def require_mcp_2_sdk():
 
 
 def pytest_unconfigure(config):
+    _close_shared_stores()
     _reap_session_hermes_processes(config)
     _remove_relocated_basetemp(config)
+
+
+def _close_shared_stores() -> None:
+    """Close the registry-shared store holders still open when the session ends.
+
+    ``_close_leaked_session_dbs`` leaves those to the registry, and nothing else closed them, so
+    their ``__del__`` closed them during interpreter finalization. That close imports
+    ``persistence.sqlite._registry``, and by then a daemon thread frozen while holding the import
+    lock (a plugin load, a prompt observer) holds it forever: the process printed "1 passed" and
+    never exited (hc-1337). Before finalization every thread still runs, so the close completes.
+    """
+    registry = sys.modules.get("persistence.sqlite._registry")
+    if registry is None:
+        return  # nothing in this session opened a shared store
+    try:
+        registry.close_all()
+    except Exception:  # health: allow BLE001 -- a finished session's teardown never fails it
+        pass
 
 
 @pytest.hookimpl(trylast=True)  # after _pytest.tmpdir has built config._tmp_path_factory

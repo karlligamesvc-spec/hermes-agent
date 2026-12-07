@@ -16,12 +16,18 @@ from tests.fixtures.storage_seed import seed_session
 
 @pytest_asyncio.fixture
 async def owner(tmp_path, monkeypatch):
+    from gateway import session_prompt_hooks
     from gateway.config import GatewayConfig, Platform
     from gateway.session import SessionSource, SessionStore
     from gateway.session_authority import LiveSession, initialize_session_authority
     from gateway.session_controls import AuthorityConnection
+    from gateway.session_cron import unbind_owner
 
     monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    # A person's prompt (a viewer request) queues plugin observer calls. Their worker thread loads
+    # config and discovers plugins, and was still importing when the file's process exited, which
+    # hung that exit (hc-1337). The observers are test_session_prompt_hooks.py's subject, not this one.
+    monkeypatch.setattr(session_prompt_hooks, '_enqueue', lambda *call: None)
     store = SessionStore(tmp_path / 'sessions', GatewayConfig())
     started, release = asyncio.Event(), asyncio.Event()
 
@@ -50,6 +56,14 @@ async def owner(tmp_path, monkeypatch):
 
     yield SimpleNamespace(authority=authority, active=active, submit=submit, release=release)
     release.set()
+    turn = authority.sessions['chat'].task
+    if turn is not None:
+        await asyncio.wait({turn}, timeout=5)
+    await connection.close()
+    unbind_owner(authority)
+    # The store's handle is shared through the storage registry: left open, it is closed by its
+    # finalizer while the interpreter exits, and that close imports.
+    store.close_all_db_handles()
 
 
 @pytest.mark.asyncio
