@@ -67,6 +67,9 @@ describe('hc-1063 the memory ledger step in 「看过程」', () => {
           'chatcut:read',
           'chatcut_save_export',
           'chatcut_upload_files',
+          'douyin_my_favorites',
+          'douyin_my_video_text',
+          'douyin_my_works',
           'jianying_draft',
           MEMORY_FORGET_STEP,
           MEMORY_LIST_STEP
@@ -193,4 +196,30 @@ describe('hc-1097 looking the ledger up in 「看过程」', () => {
       expect(both.steps.map(candidate => candidate.copy.title)).toEqual([remember])
     }
   )
+})
+
+describe('hc-1329 the three 抖音 reads in 「看过程」', () => {
+  it.each([
+    ['zh', ['读抖音作品', '读抖音收藏', '读视频文案'], '读好了'],
+    ['zh-hant', ['讀抖音作品', '讀抖音收藏', '讀影片文案'], '讀好了'],
+    ['en', ['Read your Douyin videos', 'Read your Douyin favorites', 'Read the video’s script'], 'Read']
+  ] as const)('%s: each is named for what it reads, live and reloaded through the tool_call bridge', (locale, titles, done) => {
+    setRuntimeI18nLocale(locale)
+
+    const tools = ['douyin_my_works', 'douyin_my_favorites', 'douyin_my_video_text']
+
+    tools.forEach((toolName, index) => {
+      const live = { args: {}, result: { status: 'ok' }, toolCallId: 'd', toolName, type: 'tool-call' }
+      const reloaded = { ...live, args: { calls: [{ arguments: {}, name: toolName }] }, toolName: 'tool_call' }
+
+      for (const part of [live, reloaded] as TurnPart[]) {
+        const [step] = buildTurnProcess([part], false).steps
+
+        expect(step.toolName).toBe(toolName)
+        expect(step.copy.title).toBe(titles[index])
+        expect(step.copy.title).not.toMatch(/douyin_|_my_/)
+        expect(step.copy.done(step.facts)).toBe(done)
+      }
+    })
+  })
 })

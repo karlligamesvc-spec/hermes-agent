@@ -17,6 +17,8 @@
  * raw names (`mcp__chatcut__read_script`) must never reach the screen; a tool
  * without its own row reads as editing in general. Its two file tools (a local
  * file going in, a finished export saved) are the engine's own, named as is.
+ * hc-1329: the three 抖音 reads (apex_overlay/douyin_read.py), only for an
+ * account Douyin is open to, while `desktop_features.douyin` is on.
  */
 
 import { getRuntimeI18nLocale } from './runtime'
@@ -82,7 +84,10 @@ const en: Record<string, StepCopy> = {
   },
   chatcut_upload_files: { running: 'Sending the files to ChatCut', title: 'Send files to ChatCut', done: said('Sent') },
   chatcut_save_export: { running: 'Saving the video', title: 'Save the video', done: said('Saved') },
-  jianying_draft: { running: 'Writing the JianyingPro draft', title: 'Write a JianyingPro draft', done: said('Written') }
+  jianying_draft: { running: 'Writing the JianyingPro draft', title: 'Write a JianyingPro draft', done: said('Written') },
+  douyin_my_works: { running: 'Reading your Douyin videos', title: 'Read your Douyin videos', done: said('Read') },
+  douyin_my_favorites: { running: 'Reading your Douyin favorites', title: 'Read your Douyin favorites', done: said('Read') },
+  douyin_my_video_text: { running: 'Reading the video’s script', title: 'Read the video’s script', done: said('Read') }
 }
 
 const zh: Record<string, StepCopy> = {
@@ -97,7 +102,10 @@ const zh: Record<string, StepCopy> = {
   [CHATCUT_READ_STEP]: { running: '正在看工程内容', title: '看工程内容', done: said('看好了') },
   chatcut_upload_files: { running: '正在把文件传到 ChatCut', title: '把文件传到 ChatCut', done: said('传好了') },
   chatcut_save_export: { running: '正在保存成片', title: '保存成片', done: said('存好了') },
-  jianying_draft: { running: '正在写剪映草稿', title: '写剪映草稿', done: said('写好了') }
+  jianying_draft: { running: '正在写剪映草稿', title: '写剪映草稿', done: said('写好了') },
+  douyin_my_works: { running: '正在读你的抖音作品', title: '读抖音作品', done: said('读好了') },
+  douyin_my_favorites: { running: '正在读你的抖音收藏', title: '读抖音收藏', done: said('读好了') },
+  douyin_my_video_text: { running: '正在读这条视频的文案', title: '读视频文案', done: said('读好了') }
 }
 
 const zhHant: Record<string, StepCopy> = {
@@ -112,7 +120,10 @@ const zhHant: Record<string, StepCopy> = {
   [CHATCUT_READ_STEP]: { running: '正在看工程內容', title: '看工程內容', done: said('看好了') },
   chatcut_upload_files: { running: '正在把檔案傳到 ChatCut', title: '把檔案傳到 ChatCut', done: said('傳好了') },
   chatcut_save_export: { running: '正在儲存成片', title: '儲存成片', done: said('存好了') },
-  jianying_draft: { running: '正在寫剪映草稿', title: '寫剪映草稿', done: said('寫好了') }
+  jianying_draft: { running: '正在寫剪映草稿', title: '寫剪映草稿', done: said('寫好了') },
+  douyin_my_works: { running: '正在讀你的抖音作品', title: '讀抖音作品', done: said('讀好了') },
+  douyin_my_favorites: { running: '正在讀你的抖音收藏', title: '讀抖音收藏', done: said('讀好了') },
+  douyin_my_video_text: { running: '正在讀這條影片的文案', title: '讀影片文案', done: said('讀好了') }
 }
 
 export const DESKTOP_ONLY_STEPS: Readonly<Record<Locale, Readonly<Record<string, StepCopy>>>> = {
