@@ -287,7 +287,11 @@ test('the registrar wires every account read, and main clears the copy on every 
     'hermes:managed:dailyIdeas',
     'hermes:managed:memoryLedger',
     'hermes:apex:developerMode',
-    'hermes:jianying:open'
+    'hermes:jianying:open',
+    'hermes:douyin:status',
+    'hermes:douyin:connect',
+    'hermes:douyin:poll',
+    'hermes:douyin:disconnect'
   ])
 
   const main = readFileSync(join(__dirname, 'main.ts'), 'utf8')

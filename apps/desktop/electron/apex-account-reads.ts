@@ -9,6 +9,7 @@
  * this file only registers them, so main.ts holds one call instead of one
  * handler per read. hc-1131's developer-mode marker and hc-1219's 「在剪映中打开」
  * (jianying.ts) register here too: they need no account, but main.ts may not grow.
+ * hc-1329's 抖音 connection (apex-douyin-account.ts) asks the account whether it may.
  */
 
 import { fetchAnnouncements, markAnnouncementRead } from './apex-announcements'
@@ -16,6 +17,7 @@ import { type CreatorProfileDeps, creatorProfileRequest } from './apex-creator-p
 import { type CreatorTipsCache, fetchCreatorTips } from './apex-creator-tips'
 import { dailyIdeasRequest } from './apex-daily-ideas'
 import { syncDeveloperModeMarker } from './apex-developer-mode'
+import { douyinConnect, douyinDeps, douyinDisconnect, douyinPoll, douyinStatus, safely } from './apex-douyin-account'
 import { memoryLedgerRequest } from './apex-memory-ledger'
 import { fetchPlanUsage } from './apex-plan-usage'
 import { fetchMyTeam } from './apex-team'
@@ -53,4 +55,15 @@ export function registerApexAccountReads(
     syncDeveloperModeMarker(hermesHome, on === true, reads.log)
   )
   ipcMain.handle('hermes:jianying:open', async (_event, folder) => openDraftInJianying(folder, jianyingDeps(reads.log)))
+  const douyin = douyinDeps(reads, hermesHome)
+  ipcMain.handle('hermes:douyin:status', async () =>
+    safely(douyin, { available: false, connected: false, expired: false }, () => douyinStatus(douyin))
+  )
+  ipcMain.handle('hermes:douyin:connect', async () =>
+    safely(douyin, { ok: false, message: 'LOGIN_FAILED' as const }, () => douyinConnect(douyin))
+  )
+  ipcMain.handle('hermes:douyin:poll', async () =>
+    safely(douyin, { ok: false, message: 'LOGIN_FAILED' as const }, () => douyinPoll(douyin))
+  )
+  ipcMain.handle('hermes:douyin:disconnect', async () => safely(douyin, { ok: false }, () => douyinDisconnect(douyin)))
 }

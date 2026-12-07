@@ -178,6 +178,12 @@ _TOOL_SEAMS = (
         "never see their previous report, so every run reports as if it were the first; clearing an "
         "optional field refuses the form.",
     ),
+    (
+        "douyin_guard",
+        "apex-overlay: hc-1329 Douyin login guard did not fully apply (see prior error). The "
+        "file tools may read the Douyin login kept on this computer, and the terminal may run "
+        "Douyin's CLI or open its login folder without asking.",
+    ),
 )
 
 
@@ -289,6 +295,12 @@ _CONTEXT_SEAMS = (
         "apex-overlay: hc-1219 剪映 draft seam did not register (see prior warning). "
         "With desktop_features.jianying on, the agent cannot write the finished cut as a "
         "剪映 draft, and never offers 「在剪映里接着剪」.",
+    ),
+    (
+        "douyin_read",
+        "apex-overlay: hc-1329 Douyin seam did not register (see prior warning). With "
+        "desktop_features.douyin on, the assistant cannot read the user's own Douyin works, "
+        "favorites or video text, even on an account it is open to.",
     ),
     (
         "browser_login_prompt",
