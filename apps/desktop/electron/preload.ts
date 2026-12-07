@@ -262,6 +262,15 @@ contextBridge.exposeInMainWorld('hermesDesktop', {
   syncDeveloperMode: on => ipcRenderer.invoke('hermes:apex:developerMode', on),
   // hc-1219: start 剪映 for a draft the engine wrote (jianying.ts); resolves { ok, listed } or { ok: false, reason }.
   openInJianying: folder => ipcRenderer.invoke('hermes:jianying:open', folder),
+  // hc-1329: the user's own 抖音 account on this computer (apex-douyin-account.ts). status says whether to show
+  // it at all; connect returns the page the Douyin app scans (drawn as a QR code), poll checks the scan. The
+  // login stays in main's folder for it; nothing of it crosses here.
+  douyin: {
+    status: () => ipcRenderer.invoke('hermes:douyin:status'),
+    connect: () => ipcRenderer.invoke('hermes:douyin:connect'),
+    poll: () => ipcRenderer.invoke('hermes:douyin:poll'),
+    disconnect: () => ipcRenderer.invoke('hermes:douyin:disconnect')
+  },
   // ApexNodes managed-LLM (zero-key) default path. See electron/apex-managed.cjs.
   managed: {
     status: () => ipcRenderer.invoke('hermes:managed:status'),

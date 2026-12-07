@@ -24,7 +24,8 @@ export const DESKTOP_FEATURE_ENV: Readonly<Record<string, string>> = {
   multi_bot_handoff: 'APEXNODES_MULTI_BOT_HANDOFF',
   capability_intro: 'APEXNODES_CAPABILITY_INTRO',
   chatcut: 'APEXNODES_CHATCUT',
-  jianying: 'APEXNODES_JIANYING'
+  jianying: 'APEXNODES_JIANYING',
+  douyin: 'APEXNODES_DOUYIN'
 }
 
 export interface ClientConfigStateLike {
