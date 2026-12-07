@@ -7,8 +7,9 @@ Contracts:
   same templates (fields, schedules, skills, tags, prompt fields);
 * every template fills into a job whose schedule the engine's own parser reads, whose prompt carries
   each field and passes the cron prompt scanner;
-* the prompts name only tools the fork registers, none of them the browser (Desktop shows its browser as a
-  window, so a scheduled run would open one on the user's screen), and user-facing copy has no engine words;
+* the prompts name only tools the fork registers, and each ends by telling the model not to open the browser
+  (Desktop shows its browser as a window on the user's screen), with no other mention of it; user-facing
+  copy has no engine words;
 * the plugin agrees with ``apps/desktop/shared/apex-automation-template-cases.json``, which Desktop's
   side checks too: the plugin name (the key namespace), the templates in the order the engine lists them,
   their fields, and which ones are multi-link ``*_links`` fields Desktop draws as text areas.
@@ -189,6 +190,7 @@ def test_each_template_fills_a_job_the_engine_can_schedule(language, key, defaul
     assert parse_schedule(fill_blueprint(blueprint, {**values, "time": "07:30"})["schedule"])["expr"] == at_0730
     assert spec["name"] == blueprint.title
     assert all(value in spec["prompt"] for value in values.values())
+    assert spec["prompt"].endswith(getattr(TEMPLATES.NO_BROWSER_LINE, language))  # the stored job keeps it
     assert _scan_cron_prompt(spec["prompt"]) == ""
     assert "continuity" in blueprint.tags
 
@@ -198,6 +200,13 @@ def test_the_topic_template_loads_the_topic_research_skill_and_the_others_none()
         assert {s["key"]: tuple(s.get("skills", ())) for s in TEMPLATES.blueprint_specs(language)} == {
             "daily-topic-ideas": ("topic-research",), "peer-account-updates": (), "weekly-data-review": (),
         }
+
+
+def _task(spec: dict, language: str) -> str:
+    """A template's prompt without its closing no-browser line (which it must end with)."""
+    line = "\n\n" + getattr(TEMPLATES.NO_BROWSER_LINE, language)
+    assert spec["prompt_template"].endswith(line), (language, spec["key"])
+    return spec["prompt_template"][: -len(line)]
 
 
 def test_the_prompts_name_only_tools_the_fork_registers():
@@ -213,11 +222,27 @@ def test_the_prompts_name_only_tools_the_fork_registers():
         name
         for language in ("zh", "en")
         for spec in TEMPLATES.blueprint_specs(language)
-        for name in tool_name.findall(spec["prompt_template"])
+        for name in tool_name.findall(_task(spec, language))
     }
 
     assert named == {"creator_top_posts", "social_keyword_insight", "social_search", "social_trending"}
     assert named <= registered
+    # The closing line names the browser tool the way the fork registers it, so the model knows which one.
+    for line in TEMPLATES.NO_BROWSER_LINE:
+        assert tool_name.findall(line) == [BROWSER_EXEC_SCHEMA["name"]]
+
+
+def test_every_prompt_ends_by_ruling_out_the_browser_and_mentions_it_nowhere_else():
+    # APEX Desktop shows its browser as a window on the user's screen (browser.headed), so a scheduled run
+    # that opens it pops a window up unasked; 每天 3 个选题 loads topic-research, whose SKILL.md suggests
+    # browser_exec for reference pages.
+    browser = re.compile(r"browser|浏览器", re.IGNORECASE)
+    specs = [(language, spec) for language in ("zh", "en") for spec in TEMPLATES.blueprint_specs(language)]
+
+    assert len(specs) == 6  # landing: three templates in two languages
+    for language, spec in specs:
+        assert browser.search(getattr(TEMPLATES.NO_BROWSER_LINE, language))
+        assert not browser.search(_task(spec, language)), (language, spec["key"])
 
 
 def test_user_facing_copy_has_no_engine_words():

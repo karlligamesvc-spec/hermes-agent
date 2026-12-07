@@ -6,6 +6,7 @@ description: >-
   with English twins. Registered through ctx.register_automation_blueprint, keyed
   apexnodes-automation-blueprints:<key>; APEX Desktop's product mode offers only these. Titles, fields
   and prompts follow the user's language (HERMES_LANGUAGE, then display.language; Chinese unless
-  English), read when plugins load. The prompts name only tools APEX Desktop has and say plainly what
-  could not be read. Each run sees its previous report through apex-overlay's apex_blueprint_fill seam
-  (the continuity tag). Desktop only: the cloud image does not enable it. No tools, no hooks.
+  English), read when plugins load. The prompts name only tools APEX Desktop has, tell the model not
+  to open the browser (a window on the user's screen) and say plainly what could not be read. Each run
+  sees its previous report through apex-overlay's apex_blueprint_fill seam (the continuity tag).
+  Desktop only: the cloud image does not enable it. No tools, no hooks.

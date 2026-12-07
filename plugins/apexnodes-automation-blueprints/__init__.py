@@ -10,10 +10,12 @@ automation templates: APEX Desktop's 定时运行 › 选择模板 (product mode
 
 The engine lists plugin templates sorted by key; the keys are picked so that order is the one above.
 
-No template drives the browser. A price and stock watch was taken out before release: reading shop
-pages takes ``browser_exec``, which APEX Desktop runs as a visible window (``browser.headed``), so the
-job would open a window on the user's screen every few hours, and shop pages often ask for a login. A
-watch that runs without a window would be a ticket of its own.
+No template drives the browser, and every prompt ends by telling the model not to open it
+(``NO_BROWSER_LINE``): APEX Desktop runs ``browser_exec`` as a visible window (``browser.headed``), so a
+scheduled run that opens it pops a window up on the user's screen, and 每天 3 个选题 loads the
+``topic-research`` skill, which suggests ``browser_exec`` for reference pages. A price and stock watch
+was taken out before release for the same reason: it had to open shop pages every few hours, and those
+often ask for a login. A watch that runs without a window would be a ticket of its own.
 
 The engine keys a plugin's template ``<plugin name>:<key>``, so every key here starts with
 ``apexnodes-automation-blueprints:``. That namespace is the stable marker Desktop filters on; no title
@@ -58,6 +60,17 @@ class ZhEn(NamedTuple):
 
     zh: Any
     en: Any
+
+
+# The last line of every template's prompt: APEX Desktop's browser is a window on the user's screen
+# (browser.headed), so a scheduled run must not open it, whatever a loaded skill suggests.
+NO_BROWSER_LINE = ZhEn(
+    "这是在用户电脑上定时自动运行的任务：不要用浏览器工具（browser_exec）打开网页，它会在用户屏幕上弹出窗口。"
+    "工具查不到的，照上面说的直接写明。",
+    "This job runs on a schedule on the user's computer: never open web pages with the browser tool "
+    "(browser_exec), which pops up a window on their screen. What the tools can't find, report as described "
+    "above.",
+)
 
 
 def _configured_display_language() -> str:
@@ -266,11 +279,12 @@ def _pick(value: Any, language: str) -> Any:
 
 def blueprint_specs(language: str) -> list[dict[str, Any]]:
     """The templates as ``register_automation_blueprint`` keyword arguments (plus ``key``), in
-    ``language`` (``en``, anything else is Chinese)."""
+    ``language`` (``en``, anything else is Chinese); every prompt ends with ``NO_BROWSER_LINE``."""
     lang = "en" if language == "en" else "zh"
     specs = []
     for template in TEMPLATES:
         spec = {name: _pick(value, lang) for name, value in template.items() if name != "slots"}
+        spec["prompt_template"] += "\n\n" + _pick(NO_BROWSER_LINE, lang)
         spec["slots"] = [{name: _pick(value, lang) for name, value in slot.items()} for slot in template["slots"]]
         specs.append(spec)
     return specs
