@@ -171,6 +171,13 @@ _TOOL_SEAMS = (
         "feishu_doc defaults on for every platform, so WeChat, QQ and cron chats of an assistant "
         "with Feishu credentials get the Feishu document tools.",
     ),
+    (
+        "apex_blueprint_fill",
+        "apex-overlay: hc-1321 APEX template seam did not fully apply (see prior error). Jobs made "
+        "from APEX's templates (每天 3 个选题, 对标账号更新提醒, 每周数据复盘) "
+        "never see their previous report, so every run reports as if it were the first; clearing an "
+        "optional field refuses the form.",
+    ),
 )
 
 
