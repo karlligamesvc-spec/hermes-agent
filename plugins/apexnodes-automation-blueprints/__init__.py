@@ -1,15 +1,19 @@
-"""APEX automation templates (hc-1321): four ready-made scheduled jobs for creators and sellers.
+"""APEX automation templates (hc-1321): three ready-made scheduled jobs for creators.
 
 Registered with ``ctx.register_automation_blueprint``, so they show up wherever the engine lists
-automation templates: APEX Desktop's 定时运行 › 选择模板 (product mode offers only these four, see
+automation templates: APEX Desktop's 定时运行 › 选择模板 (product mode offers only these three, see
 ``apps/desktop/src/app/cron/apex-blueprints.tsx``), ``/blueprint`` and the dashboard.
 
 * 每天 3 个选题 / Three topic ideas every day — daily, 09:00 by default
 * 对标账号更新提醒 / Competitor account updates — daily, 20:00 by default
-* 商品价格和库存监控 / Price and stock watch — every 6 hours
 * 每周数据复盘 / Weekly review — Mondays, 10:00 by default
 
 The engine lists plugin templates sorted by key; the keys are picked so that order is the one above.
+
+No template drives the browser. A price and stock watch was taken out before release: reading shop
+pages takes ``browser_exec``, which APEX Desktop runs as a visible window (``browser.headed``), so the
+job would open a window on the user's screen every few hours, and shop pages often ask for a login. A
+watch that runs without a window would be a ticket of its own.
 
 The engine keys a plugin's template ``<plugin name>:<key>``, so every key here starts with
 ``apexnodes-automation-blueprints:``. That namespace is the stable marker Desktop filters on; no title
@@ -21,15 +25,14 @@ use). It is read once, when plugins load, so after a language switch the templat
 engine start. A job keeps the language it was created in, and its reports follow its prompt.
 
 The prompts name only what APEX Desktop has: the social data tools of ``apexnodes-social-tools``
-(``creator_top_posts``, ``social_keyword_insight``, ``social_search``, ``social_trending``), the browser
-tool (``browser_exec``) and the ``topic-research`` platform skill, which arrives with the platform
-skills after login (a missing skill is skipped with a notice and the run goes on with the tools). Each
-prompt says plainly what could not be read instead of guessing, and stays [SILENT] when there is nothing
-new to report.
+(``creator_top_posts``, ``social_keyword_insight``, ``social_search``, ``social_trending``) and the
+``topic-research`` platform skill, which arrives with the platform skills after login (a missing skill
+is skipped with a notice and the run goes on with the tools). Each prompt says plainly what could not be
+read instead of guessing, and stays [SILENT] when there is nothing new to report.
 
 Every template carries the ``continuity`` tag: apex-overlay's ``apex_blueprint_fill`` seam stores a job
 made from it with ``context_from=["self"]``, so each run sees its previous report (what is new since the
-last check, the last price and stock record, last week's suggestions). Link fields are named
+last check, last week's suggestions). Link fields are named
 ``*_links`` and take several links, one per line; Desktop renders them as a text area.
 
 Desktop only: APEX Desktop enables this plugin (``MANAGED_PLUGIN_NAMES`` in
@@ -202,81 +205,6 @@ _BENCHMARK_UPDATES: dict[str, Any] = {
     ),
 }
 
-_PRODUCT_WATCH: dict[str, Any] = {
-    "key": "price-stock-watch",
-    "category": "ecommerce",
-    "schedule_template": "0 */6 * * *",
-    "tags": ("apex", "ecommerce", CONTINUITY_TAG),
-    "title": ZhEn("商品价格和库存监控", "Price and stock watch"),
-    "description": ZhEn(
-        "每 6 小时打开一遍你给的商品页面，读价格和库存，符合你设的条件才告诉你。页面要登录或打不开时会直接说，不会猜。",
-        "Every 6 hours, the product pages you give are opened to read price and stock; you only hear about "
-        "changes that match your condition. A page that needs a login or won't open is reported as such, "
-        "never guessed.",
-    ),
-    "prompt_template": ZhEn(
-        "检查下面这些商品页面的价格和库存：\n{product_links}\n\n提醒条件：{alert}\n\n"
-        "1. 用浏览器工具（browser_exec）逐个打开链接，读出现在的价格（写上币种；有券后价、活动价就分开写）"
-        "和库存状态（有货、缺货、下架）。\n"
-        "2. 页面要求登录、出现验证或人机检查、打不开或被拦截时，不要尝试登录或绕过，也不要猜价格："
-        "直接写哪个链接没读到、看到的是什么（比如「要求登录」）。上一次的记录里已经注明读不出来、"
-        "这次还是读不出来的，不用再单独报告。\n"
-        "3. 附了上一次的结果时，和其中的「当前记录」比，只报告符合提醒条件的变化：\n"
-        "   - 降价：价格比记录里低\n"
-        "   - 有货：记录里是缺货或下架，这次有货\n"
-        "   - 任何变化：价格或库存和记录里不一样\n"
-        "   每条写：商品、记录里的情况、现在的情况、读取时间。\n"
-        "   库存状态变了但不符合提醒条件时（比如提醒条件是有货，商品这次缺货了），也简短写一句，"
-        "这样之后恢复有货时才比得出来。\n"
-        "4. 没有上一次结果时（第一次运行），列出每个商品现在的价格和库存，作为以后比较的起点。\n"
-        "5. 每次报告最后都写一节「当前记录」：每个链接一行，写价格、库存和读取时间；"
-        "这次没读到的链接沿用上次的记录，并注明「本次未读到」。\n"
-        "6. 不是第一次运行、没有符合提醒条件的变化、库存状态没变、也没有新出现读不出来的链接时，只回复 [SILENT]。",
-        "Check the price and stock on these product pages:\n{product_links}\n\nAlert condition: {alert}\n\n"
-        "1. Open each link with the browser tool (browser_exec) and read the current price (with its "
-        "currency; list a coupon or sale price separately) and the stock status (in stock, out of stock, "
-        "delisted).\n"
-        "2. If a page asks for a login, shows a verification or human check, won't open or is blocked, do "
-        "not try to log in or get around it, and do not guess the price: say which link could not be read "
-        'and what you saw (for example "asks for a login"). A link your previous record already marks as '
-        "unreadable that still can't be read needs no new report.\n"
-        '3. When your previous report is attached, compare with its "Current record" and report only '
-        "changes that meet the alert condition:\n"
-        "   - Price drop: the price is lower than the record\n"
-        "   - Back in stock: the record says out of stock or delisted, and it is in stock now\n"
-        "   - Any change: the price or stock differs from the record\n"
-        "   For each, write: the product, the record, what it is now, and when it was read.\n"
-        "   If the stock status changed but misses the alert condition (say the condition is Back in stock "
-        "and the product just sold out), still note it in one line, so a later restock can be spotted.\n"
-        "4. With no previous report (the first run), list every product's current price and stock as the "
-        "starting point for later checks.\n"
-        '5. End every report with a "Current record" section: one line per link with price, stock and '
-        'when it was read; for a link not read this time, keep its previous values and mark it "not read '
-        'this time".\n'
-        "6. If this is not the first run, nothing meets the alert condition, no stock status changed and no "
-        "link newly failed to read, reply with exactly [SILENT].",
-    ),
-    "slots": (
-        {
-            "name": "product_links", "type": "text",
-            "label": ZhEn("商品链接", "Product links"),
-            "help": ZhEn("每行一个商品页面链接", "One product page link per line"),
-        },
-        {
-            "name": "alert", "type": "enum",
-            "label": ZhEn("什么时候提醒你", "When should you hear about it?"),
-            "default": ZhEn("降价", "Price drop"),
-            "options": ZhEn(("降价", "有货", "任何变化"), ("Price drop", "Back in stock", "Any change")),
-            "help": ZhEn(
-                "降价：比上次记录便宜；有货：上次没货、这次有货；任何变化：价格或库存一有变化就告诉你",
-                "Price drop: cheaper than the last record; Back in stock: out of stock last time, in stock "
-                "now; Any change: any change in price or stock",
-            ),
-        },
-        _DELIVER_SLOT,
-    ),
-}
-
 _WEEKLY_REVIEW: dict[str, Any] = {
     "key": "weekly-data-review",
     "category": "creator",
@@ -329,7 +257,7 @@ _WEEKLY_REVIEW: dict[str, Any] = {
     ),
 }
 
-TEMPLATES: tuple[dict[str, Any], ...] = (_TOPIC_IDEAS, _BENCHMARK_UPDATES, _PRODUCT_WATCH, _WEEKLY_REVIEW)
+TEMPLATES: tuple[dict[str, Any], ...] = (_TOPIC_IDEAS, _BENCHMARK_UPDATES, _WEEKLY_REVIEW)
 
 
 def _pick(value: Any, language: str) -> Any:

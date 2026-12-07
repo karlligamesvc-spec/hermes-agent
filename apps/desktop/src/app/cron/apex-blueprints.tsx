@@ -2,8 +2,8 @@
  * hc-1321: APEX's own templates in 定时运行 › 选择模板.
  *
  * The engine plugin `apexnodes-automation-blueprints` (plugins/apexnodes-automation-blueprints)
- * registers APEX's templates: 每天 3 个选题, 对标账号更新提醒, 商品价格和库存监控 and
- * 每周数据复盘. The engine keys a plugin's template `<plugin name>:<key>`, so every one of
+ * registers APEX's templates: 每天 3 个选题, 对标账号更新提醒 and 每周数据复盘. The
+ * engine keys a plugin's template `<plugin name>:<key>`, so every one of
  * their keys starts with `apexnodes-automation-blueprints:`. Product mode
  * (`$singleThreadMode`: the switch on and not developer mode) offers only templates with
  * that prefix; developer mode and the switch off list the whole engine catalog, upstream's

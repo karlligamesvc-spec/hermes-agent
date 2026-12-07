@@ -27,8 +27,8 @@ from tests.apex_overlay.conftest import run_plugin_register_with_stubbed_seams
 REPO = Path(__file__).resolve().parents[2]
 PLUGIN_DIR = REPO / "plugins" / "apexnodes-automation-blueprints"
 PLUGIN = apex_blueprint_fill.TEMPLATES_PLUGIN
-WATCH = f"{PLUGIN}:price-stock-watch"
-LINK = "https://item.jd.com/100012043978.html"
+PEERS = f"{PLUGIN}:peer-account-updates"
+LINK = "https://v.douyin.com/aaa111/"
 
 
 def _load_templates():
@@ -92,28 +92,29 @@ def test_the_seam_and_the_plugin_name_the_same_plugin_and_tag():
 @pytest.mark.asyncio
 async def test_a_job_made_in_desktop_from_an_apex_template_sees_its_previous_report(seam, home):
     created = await rt_cron.instantiate_blueprint(
-        web_models.AutomationBlueprintInstantiate(blueprint=WATCH, values={"product_links": LINK, "deliver": "local"}),
+        web_models.AutomationBlueprintInstantiate(blueprint=PEERS, values={"account_links": LINK, "deliver": "local"}),
         profile="default",
     )
 
     [job] = [j for j in _jobs(home) if j["id"] == created["id"]]
     assert job["context_from"] == ["self"]
-    assert job["name"] == "商品价格和库存监控"
-    assert job["schedule"]["expr"] == "0 */6 * * *"
-    assert LINK in job["prompt"] and "提醒条件：降价" in job["prompt"]
+    assert job["name"] == "对标账号更新提醒"
+    assert job["schedule"]["expr"] == "0 20 * * *"  # the time field's default
+    assert LINK in job["prompt"]
 
 
 def test_slash_blueprint_with_values_makes_the_same_job(seam, home):
-    result = blueprint_cmd.handle_blueprint_command(f"price-stock-watch product_links={LINK} alert=有货 deliver=local")
+    result = blueprint_cmd.handle_blueprint_command(f"peer-account-updates account_links={LINK} time=07:30 deliver=local")
 
     [job] = _jobs(home)
-    assert result.agent_seed is None and "商品价格和库存监控" in result.text
+    assert result.agent_seed is None and "对标账号更新提醒" in result.text
     assert job["context_from"] == ["self"]
-    assert "提醒条件：有货" in job["prompt"]
+    assert job["schedule"]["expr"] == "30 7 * * *"
+    assert LINK in job["prompt"]
 
 
 def test_slash_blueprint_without_values_asks_the_agent_for_continuity_for_apex_templates_only(seam, home):
-    apex = blueprint_cmd.handle_blueprint_command("price-stock-watch")
+    apex = blueprint_cmd.handle_blueprint_command("peer-account-updates")
     builtin = blueprint_cmd.handle_blueprint_command("morning-brief")
 
     assert apex.agent_seed.endswith("\n" + apex_blueprint_fill.SEED_CONTINUITY_LINE)
@@ -156,7 +157,7 @@ def test_a_cleared_optional_field_means_its_default(seam, language, cleared):
             catalog.fill_blueprint.__wrapped__(topics, {"niche": "家居好物", "positioning": cleared})
 
 
-@pytest.mark.parametrize("key, field", [("peer-account-updates", "account_links"), ("price-stock-watch", "product_links")])
+@pytest.mark.parametrize("key, field", [("peer-account-updates", "account_links"), ("weekly-data-review", "account_link")])
 def test_a_required_field_of_spaces_is_missing(seam, key, field):
     with pytest.raises(catalog.BlueprintFillError, match=field):
         catalog.fill_blueprint(_apex(key), {field: " \n "})
@@ -183,8 +184,8 @@ def _archive(job_id: str, answer: str) -> None:
     from cron.jobs import OUTPUT_DIR
 
     (OUTPUT_DIR / job_id).mkdir(parents=True, exist_ok=True)
-    (OUTPUT_DIR / job_id / "2026-12-04_06-00-00.md").write_text(
-        f"# Cron Job: 商品价格和库存监控\n\n## Prompt\n\n检查价格\n\n## Response\n\n{answer}\n", encoding="utf-8"
+    (OUTPUT_DIR / job_id / "2026-12-04_20-00-00.md").write_text(
+        f"# Cron Job: 对标账号更新提醒\n\n## Prompt\n\n检查对标账号\n\n## Response\n\n{answer}\n", encoding="utf-8"
     )
 
 
@@ -192,10 +193,10 @@ def test_each_run_starts_from_the_previous_report(seam, cron_env):
     from cron.jobs import create_job
     from cron.scheduler import _build_job_prompt
 
-    record = "当前记录：\n- https://item.jd.com/100012043978.html ¥199，有货，12-04 06:00"
-    values = {"product_links": LINK, "deliver": "local"}
-    with_seam = create_job(**catalog.fill_blueprint(_apex("price-stock-watch"), values))
-    without = create_job(**catalog.fill_blueprint.__wrapped__(_apex("price-stock-watch"), values))
+    record = "- 《小户型收纳 3 步》，12-04 18:30 发布，点赞 1.2 万，评论 860\n本次检查时间：2026-12-04 20:00"
+    values = {"account_links": LINK, "deliver": "local"}
+    with_seam = create_job(**catalog.fill_blueprint(_apex("peer-account-updates"), values))
+    without = create_job(**catalog.fill_blueprint.__wrapped__(_apex("peer-account-updates"), values))
     for job in (with_seam, without):
         _archive(job["id"], record)
 

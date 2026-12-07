@@ -24,13 +24,6 @@
       "link_fields": ["account_links"]
     },
     {
-      "key": "price-stock-watch",
-      "zh": "商品价格和库存监控",
-      "en": "Price and stock watch",
-      "fields": [["product_links", "text"], ["alert", "enum"], ["deliver", "enum"]],
-      "link_fields": ["product_links"]
-    },
-    {
       "key": "weekly-data-review",
       "zh": "每周数据复盘",
       "en": "Weekly review",

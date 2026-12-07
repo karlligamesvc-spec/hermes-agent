@@ -91,8 +91,8 @@ const PEER_UPDATES = template(`${APEX_BLUEPRINT_PLUGIN}:peer-account-updates`, '
   DELIVER
 ])
 
-// Another plugin's template wearing an APEX title: product mode must not take it for APEX's.
-const DECOY = template('someone-else:price-stock-watch', '商品价格和库存监控', [field('time', 'time', '几点', '09:00')])
+// Another plugin's template wearing an APEX title and key: product mode must not take it for APEX's.
+const DECOY = template('someone-else:weekly-data-review', '每周数据复盘', [field('time', 'time', '几点', '09:00')])
 
 beforeEach(() => {
   stubResizeObserver()
@@ -139,8 +139,8 @@ function openPicker(picker: HTMLElement): HTMLElement[] {
 describe('which templates 选择模板 offers', () => {
   it.each([
     ['product', [zh.cron.blueprints.custom, '每天 3 个选题', '对标账号更新提醒']],
-    ['developer', [zh.cron.blueprints.custom, '每周回顾', '每天 3 个选题', '对标账号更新提醒', '商品价格和库存监控']],
-    ['switch-off', [zh.cron.blueprints.custom, '每周回顾', '每天 3 个选题', '对标账号更新提醒', '商品价格和库存监控']]
+    ['developer', [zh.cron.blueprints.custom, '每周回顾', '每天 3 个选题', '对标账号更新提醒', '每周数据复盘']],
+    ['switch-off', [zh.cron.blueprints.custom, '每周回顾', '每天 3 个选题', '对标账号更新提醒', '每周数据复盘']]
   ] as const)('%s mode', async (mode, expected) => {
     setMode(mode)
     const { picker } = await openCreateDialog()

@@ -3,7 +3,7 @@ means its default.
 
 APEX's templates (``plugins/apexnodes-automation-blueprints``, keyed
 ``apexnodes-automation-blueprints:<key>``) compare each run with the one before: videos posted since the
-last check, price and stock against the last record, this week against last week's suggestions.
+last check, this week against last week's suggestions.
 Upstream's ``AutomationBlueprint`` has no ``context_from`` field, so a job filled from a template never
 sees its own earlier output. For an APEX template tagged ``continuity`` this seam adds
 ``context_from=["self"]`` (what the cronjob tool's ``continuity=true`` stores) to the job spec

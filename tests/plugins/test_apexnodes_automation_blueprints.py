@@ -1,13 +1,14 @@
-"""hc-1321: APEX's four automation templates (``plugins/apexnodes-automation-blueprints``).
+"""hc-1321: APEX's three automation templates (``plugins/apexnodes-automation-blueprints``).
 
 Contracts:
-* the real plugin loader registers exactly the four templates, keyed ``apexnodes-automation-blueprints:<key>``
+* the real plugin loader registers exactly the three templates, keyed ``apexnodes-automation-blueprints:<key>``
   (the marker Desktop's product mode filters on), and only when ``plugins.enabled`` lists the plugin;
 * they are Chinese unless the user's language is English, and the Chinese and English versions are the
   same templates (fields, schedules, skills, tags, prompt fields);
 * every template fills into a job whose schedule the engine's own parser reads, whose prompt carries
   each field and passes the cron prompt scanner;
-* the prompts name only tools the fork registers, and user-facing copy has no engine words;
+* the prompts name only tools the fork registers, none of them the browser (Desktop shows its browser as a
+  window, so a scheduled run would open one on the user's screen), and user-facing copy has no engine words;
 * the plugin agrees with ``apps/desktop/shared/apex-automation-template-cases.json``, which Desktop's
   side checks too: the plugin name (the key namespace), the templates in the order the engine lists them,
   their fields, and which ones are multi-link ``*_links`` fields Desktop draws as text areas.
@@ -40,7 +41,6 @@ EN_TITLES = [t["en"] for t in CASES["templates"]]
 SAMPLE_VALUES = {
     "niche": "家居好物",
     "account_links": "https://v.douyin.com/aaa111/\nhttps://v.douyin.com/bbb222/",
-    "product_links": "https://item.jd.com/100012043978.html\nhttps://detail.tmall.com/item.htm?id=2",
     "account_link": "https://v.douyin.com/me333/",
 }
 CJK = re.compile(r"[一-鿿]")
@@ -96,7 +96,7 @@ async def _apex_entries() -> dict:
 
 
 @pytest.mark.asyncio
-async def test_the_plugin_loader_registers_the_four_templates_under_the_apex_namespace(home):
+async def test_the_plugin_loader_registers_the_three_templates_under_the_apex_namespace(home):
     _write_config(home)
 
     entries = await _apex_entries()
@@ -176,7 +176,6 @@ def test_the_chinese_and_english_versions_are_the_same_templates():
     [
         ("daily-topic-ideas", "0 9 * * *", "30 7 * * *"),
         ("peer-account-updates", "0 20 * * *", "30 7 * * *"),
-        ("price-stock-watch", "0 */6 * * *", None),
         ("weekly-data-review", "0 10 * * 1", "30 7 * * 1"),
     ],
 )
@@ -187,8 +186,7 @@ def test_each_template_fills_a_job_the_engine_can_schedule(language, key, defaul
     spec = fill_blueprint(blueprint, values)
 
     assert parse_schedule(spec["schedule"]) == {"kind": "cron", "expr": default_cron, "display": default_cron}
-    if at_0730:
-        assert parse_schedule(fill_blueprint(blueprint, {**values, "time": "07:30"})["schedule"])["expr"] == at_0730
+    assert parse_schedule(fill_blueprint(blueprint, {**values, "time": "07:30"})["schedule"])["expr"] == at_0730
     assert spec["name"] == blueprint.title
     assert all(value in spec["prompt"] for value in values.values())
     assert _scan_cron_prompt(spec["prompt"]) == ""
@@ -198,8 +196,7 @@ def test_each_template_fills_a_job_the_engine_can_schedule(language, key, defaul
 def test_the_topic_template_loads_the_topic_research_skill_and_the_others_none():
     for language in ("zh", "en"):
         assert {s["key"]: tuple(s.get("skills", ())) for s in TEMPLATES.blueprint_specs(language)} == {
-            "daily-topic-ideas": ("topic-research",), "peer-account-updates": (), "price-stock-watch": (),
-            "weekly-data-review": (),
+            "daily-topic-ideas": ("topic-research",), "peer-account-updates": (), "weekly-data-review": (),
         }
 
 
@@ -219,7 +216,7 @@ def test_the_prompts_name_only_tools_the_fork_registers():
         for name in tool_name.findall(spec["prompt_template"])
     }
 
-    assert named == {"creator_top_posts", "social_keyword_insight", "social_search", "social_trending", "browser_exec"}
+    assert named == {"creator_top_posts", "social_keyword_insight", "social_search", "social_trending"}
     assert named <= registered
 
 
