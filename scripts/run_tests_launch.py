@@ -158,7 +158,10 @@ def start_pytest(
         # which is the runner's own.
         return proc, proc.pid
     proc = subprocess.Popen(
-        [sys.executable, "-m", "pytest", str(file), *pytest_args],
+        # -X faulthandler: the runner's SIGABRT at the file timeout then prints every thread's
+        # stack. Enabled before pytest starts, so pytest re-enables it when its session ends and
+        # a hang in interpreter exit, after the summary line, prints one too.
+        [sys.executable, "-X", "faulthandler", "-m", "pytest", str(file), *pytest_args],
         cwd=repo_root,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,

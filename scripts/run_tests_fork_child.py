@@ -22,6 +22,7 @@ by name) and import nothing from the product.
 
 from __future__ import annotations
 
+import faulthandler
 import os
 import sys
 import tempfile
@@ -36,6 +37,9 @@ def run(*, argv: list[str], cwd: str, env: dict[str, str], sys_path: list[str], 
     os.dup2(fd, 1)
     os.dup2(fd, 2)
     os.close(fd)
+    # As ``python -X faulthandler`` does for an unforked file: the runner's SIGABRT at the file
+    # timeout writes every thread's stack into this output.
+    faulthandler.enable()
     os.chdir(cwd)
     os.environ.clear()
     os.environ.update(env)
