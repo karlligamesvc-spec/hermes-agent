@@ -20,6 +20,12 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
+    // ApexNodes hc-1336: window-timers.ts drops a timer callback that comes due
+    // after its test file has ended and jsdom's teardown has removed `window`;
+    // that teardown cannot stop Node's timers. It must stay the first setup
+    // file: it wraps the timer functions before anything that keeps references
+    // to them loads. src/test/window-timers.test.ts guards it.
+    setupFiles: ["./src/test/window-timers.ts"],
     // The first test in a file pays env init + full module transform, and page
     // suites (SessionsPage) legitimately run 3.5-4.5s on green CI runners —
     // right against vitest's 5s default, so a loaded runner tips them into a
