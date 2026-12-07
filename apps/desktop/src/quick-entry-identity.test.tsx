@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useQuickEntryBridge } from '@/app/contrib/hooks/use-quick-entry-bridge'
 import { QuickEntryApp } from '@/app/quick-entry/quick-entry-app'
+import { ProductQuickEntrySection } from '@/app/settings/product-quick-entry'
 import { QuickEntrySettings } from '@/app/settings/quick-entry-settings'
 import { I18nProvider, type Locale } from '@/i18n'
 import { QUICK_ENTRY_COPY, QUICK_ENTRY_LOCALE_KEY } from '@/i18n/quick-entry'
@@ -17,6 +18,8 @@ import {
   type QuickEntryStatus
 } from '@/store/quick-entry'
 import { $gatewayState, $sessions } from '@/store/session'
+import { setSingleThreadFlagForTest } from '@/store/single-thread'
+import { setToolViewMode } from '@/store/tool-view'
 import { englishWords, readableText } from '@/test/zh-copy'
 import type { SessionInfo } from '@/types/hermes'
 
@@ -207,6 +210,51 @@ describe('identity: the Quick Entry rows in Settings speak Chinese', () => {
 
     expect(englishWords(text)).toEqual([])
     expect(text).not.toMatch(HERMES)
+  })
+
+  // hc-1319: product mode shows the rows on 外观 under a heading and one line of their own.
+  it.each(CHINESE_LOCALES)('has no English word and no Hermes on product mode’s 外观 at %s', async locale => {
+    setToolViewMode('product')
+    setSingleThreadFlagForTest(true)
+    installBridge({
+      getSettings: vi.fn().mockResolvedValue({
+        enabled: true,
+        error: 'taken',
+        registered: false,
+        shortcut: QUICK_ENTRY_DEFAULT_SHORTCUT
+      }),
+      setSettings: vi.fn()
+    })
+
+    try {
+      const view = render(
+        <I18nProvider configClient={null} initialLocale={locale}>
+          <ProductQuickEntrySection />
+        </I18nProvider>
+      )
+
+      const copy = QUICK_ENTRY_COPY[locale].settings
+
+      // Landing: the heading, the line under it and the rows' status all rendered.
+      await waitFor(() => expect(screen.getByText(copy.takenBy)).toBeTruthy())
+      expect(screen.getByText(copy.productIntro)).toBeTruthy()
+      expect(screen.getAllByText(copy.enabledTitle)).toHaveLength(2)
+
+      // The chord in Electron's key names is the setting, not copy (as above).
+      const field = screen.getByRole('textbox', { name: copy.shortcutTitle })
+
+      expect(field.getAttribute('placeholder')).toBe(QUICK_ENTRY_DEFAULT_SHORTCUT)
+      field.removeAttribute('placeholder')
+
+      const text = readableText(view.container)
+
+      expect(englishWords(text)).toEqual([])
+      expect(text).not.toMatch(HERMES)
+    } finally {
+      // Unmount first: the section listens to the switch.
+      cleanup()
+      setSingleThreadFlagForTest(false)
+    }
   })
 })
 

@@ -1,6 +1,7 @@
 /**
  * Copy for Quick Entry — the global-shortcut mini window and its two rows in
- * Settings › Advanced (hc-1001).
+ * Settings › Advanced (hc-1001). hc-1319: product mode shows the same rows on
+ * 外观, under the switch's name and one line more (`productIntro`).
  *
  * Kept beside the main catalogs instead of inside them, like model-tier.ts: the
  * four catalog files are past the code-health size cap (they may only shrink).
@@ -64,6 +65,8 @@ export interface QuickEntrySettingsCopy {
   enabledDesc: string
   enabledTitle: string
   invalidShortcut: string
+  /** hc-1319: under 外观's 快速输入 heading in product mode: what it is for and where the reply shows. */
+  productIntro: string
   shortcutDesc: string
   shortcutTitle: string
   takenBy: string
@@ -80,6 +83,7 @@ const en: QuickEntryCopy = {
     enabledDesc: 'Summon a small composer from anywhere with a global shortcut and fire a prompt without opening APEX.',
     enabledTitle: 'Quick Entry',
     invalidShortcut: 'Not a valid shortcut. Include at least one modifier key.',
+    productIntro: 'Press a shortcut anywhere to send your assistant a line. The reply shows up in your conversation.',
     shortcutDesc: 'Needs at least one modifier, e.g. CommandOrControl+Shift+Space.',
     shortcutTitle: 'Quick Entry shortcut',
     takenBy: 'Another app already uses this shortcut — pick a different one.'
@@ -108,6 +112,7 @@ const zh: QuickEntryCopy = {
     enabledDesc: '在任何地方按全局快捷键，唤出一个小输入框，不用打开 APEX 就能发一句话。',
     enabledTitle: '快速输入',
     invalidShortcut: '快捷键格式不对，至少要带一个修饰键。',
+    productIntro: '在任何界面按快捷键，随手把一句话发给助手，回复会出现在你们的对话里。',
     // The field itself shows the current chord, which is the example to copy.
     shortcutDesc: '照着框里的写法：修饰键在前、按键在后，用加号连接，至少带一个修饰键。',
     shortcutTitle: '快速输入快捷键',
@@ -137,6 +142,7 @@ const zhHant: QuickEntryCopy = {
     enabledDesc: '在任何地方按全域快捷鍵，喚出一個小輸入框，不用開啟 APEX 就能傳一句話。',
     enabledTitle: '快速輸入',
     invalidShortcut: '快捷鍵格式不對，至少要帶一個修飾鍵。',
+    productIntro: '在任何畫面按快捷鍵，隨手把一句話傳給助手，回覆會出現在你們的對話裡。',
     shortcutDesc: '照著框裡的寫法：修飾鍵在前、按鍵在後，用加號連接，至少帶一個修飾鍵。',
     shortcutTitle: '快速輸入快捷鍵',
     takenBy: '這個快捷鍵已被別的應用程式占用，請換一個。'
@@ -165,6 +171,7 @@ const ar: QuickEntryCopy = {
     enabledDesc: 'استدعِ محرّرا صغيرا من أي مكان باختصار عام وأرسل طلبا دون فتح APEX.',
     enabledTitle: 'الإدخال السريع',
     invalidShortcut: 'ليس اختصارا صالحا. أضف مفتاح تعديل واحدا على الأقل.',
+    productIntro: 'اضغط اختصارا من أي مكان لترسل جملة إلى مساعدك. يظهر الرد في محادثتكما.',
     shortcutDesc: 'يحتاج إلى مفتاح تعديل واحد على الأقل، مثل CommandOrControl+Shift+Space.',
     shortcutTitle: 'اختصار الإدخال السريع',
     takenBy: 'يستخدم تطبيق آخر هذا الاختصار — اختر اختصارا مختلفا.'

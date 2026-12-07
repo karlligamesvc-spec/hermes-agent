@@ -1354,8 +1354,7 @@ def anthropic_prompt_cache_policy(
     # proxy.
     is_minimax_route = (
         provider_lower in {"minimax", "minimax-cn"}
-        or base_url_host_matches(eff_base_url, "api.minimax.io")
-        or base_url_host_matches(eff_base_url, "api.minimaxi.com")
+        or any(base_url_host_matches(eff_base_url, h) for h in ("api.minimax.io", "api.minimaxi.com", "api.minimax.cn"))
     )
     if is_anthropic_wire and is_minimax_route:
         from agent.model_metadata import _model_name_suggests_minimax_m3

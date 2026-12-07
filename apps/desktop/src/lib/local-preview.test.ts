@@ -8,6 +8,8 @@ vi.mock('@/lib/desktop-fs', () => ({
   readDesktopFileText: vi.fn()
 }))
 
+import { readDesktopFileText } from '@/lib/desktop-fs'
+
 import {
   localPreviewTarget,
   normalizeOrLocalPreviewTarget,
@@ -195,5 +197,34 @@ describe('PDF previews', () => {
       previewKind: 'pdf'
     })
     expect(readDesktopFileDataUrl).not.toHaveBeenCalled()
+  })
+})
+
+// hc-1325: the renderer's fallback (main found no file here, e.g. a remote gateway's file) reads
+// a file path's extension whole, as main's `previewFileTarget` does with `path.extname`.
+describe('the preview kind of a file whose name holds # or ?', () => {
+  it.each([
+    ['/Users/xiaoman/.apexnodes/cache/images/一只橘猫 #萌宠_1a2b3c4d.png', 'image', 'text'],
+    ['/Users/xiaoman/Downloads/为什么?.pdf', 'pdf', 'text'],
+    ['//srv/share/report #1?.html', 'html', 'html'],
+    ['/Users/xiaoman/笔记 #1.md', 'text', 'markdown'],
+    ['C:\\Users\\xiaoman\\Pictures\\封面 #2.png', 'image', 'text'],
+    ['file:///Users/xiaoman/%E5%B0%81%E9%9D%A2%20%232.png', 'image', 'text'],
+    ['/tmp/notes.md#intro', 'text', 'markdown'],
+    ['/Users/xiaoman/v1.2/README', 'text', 'text']
+  ])('%s → %s (%s)', (path, previewKind, language) => {
+    expect(localPreviewTarget(path)).toMatchObject({ language, previewKind })
+  })
+
+  it("previews a remote gateway's picture as a picture", async () => {
+    vi.clearAllMocks()
+    window.hermesDesktop = {
+      normalizePreviewTarget: vi.fn(async () => null)
+    } as never
+
+    const file = '/remote/images/一只橘猫 #萌宠_1a2b3c4d.png'
+
+    await expect(normalizeOrLocalPreviewTarget(file)).resolves.toMatchObject({ path: file, previewKind: 'image' })
+    expect(readDesktopFileText).not.toHaveBeenCalled()
   })
 })

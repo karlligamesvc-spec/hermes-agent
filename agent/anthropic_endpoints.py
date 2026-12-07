@@ -12,7 +12,11 @@ from urllib.parse import urlparse
 
 from utils import base_url_host_matches, base_url_hostname
 
-_MINIMAX_ANTHROPIC_PREFIXES = ("https://api.minimax.io/anthropic", "https://api.minimaxi.com/anthropic")
+# China: api.minimax.cn is the address MiniMax documents today (M Plan keys included); api.minimaxi.com
+# still answers and stays the minimax-cn default.
+_MINIMAX_ANTHROPIC_PREFIXES = (
+    "https://api.minimax.io/anthropic", "https://api.minimaxi.com/anthropic", "https://api.minimax.cn/anthropic",
+)
 
 
 def _normalize_base_url_text(base_url) -> str:

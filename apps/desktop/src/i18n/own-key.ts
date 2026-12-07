@@ -11,8 +11,9 @@
  *
  * The terms lines paraphrase each vendor's plan terms as read on 2026-11-29
  * (help.aliyun.com token-plan, cloud.tencent.com 1823/130060, kimi.com/code/docs,
- * docs.bigmodel.cn coding-plan, mimo.mi.com tokenplan). They say what the
- * vendor allows; they never say APEX is allowed.
+ * docs.bigmodel.cn coding-plan, mimo.mi.com tokenplan) and, for MiniMax, on
+ * 2026-12-04 (platform.minimax.cn m-plan/faq). They say what the vendor allows;
+ * they never say APEX is allowed.
  */
 
 import type { OwnKeyPresetId } from '@/lib/own-key'
@@ -84,6 +85,7 @@ const VENDOR_NAMES_ZH: Record<OwnKeyPresetId, string> = {
   'kimi-code': 'Kimi Code',
   'glm-coding-plan': '智谱 GLM Coding Plan',
   'mimo-token-plan': '小米 MiMo Token Plan',
+  'minimax-m-plan': 'MiniMax M Plan',
   deepseek: 'DeepSeek API'
 }
 
@@ -106,6 +108,7 @@ const en: OwnKeyCopy = {
     'kimi-code': 'Kimi Code',
     'glm-coding-plan': 'Zhipu GLM Coding Plan',
     'mimo-token-plan': 'Xiaomi MiMo Token Plan',
+    'minimax-m-plan': 'MiniMax M Plan',
     deepseek: 'DeepSeek API'
   },
   key: 'Key',
@@ -141,7 +144,9 @@ const en: OwnKeyCopy = {
       'Kimi: personal interactive use only; no resale and no batch scripts. Changing the client’s User-Agent counts as a violation. APEX never changes it: the engine sends its own.',
     'glm-coding-plan':
       'Zhipu: use it only in the tools it lists; apps, bots and sites may not call it directly. General-purpose agent tools may queue or slow down at peak times.',
-    'mimo-token-plan': 'Xiaomi: coding tools only; no scripts and no app backends.'
+    'mimo-token-plan': 'Xiaomi: coding tools only; no scripts and no app backends.',
+    'minimax-m-plan':
+      'MiniMax: for an individual developer’s interactive use; AI tools that speak the OpenAI or Anthropic API may connect. For production it recommends pay-as-you-go.'
   },
   payAsYouGo: 'Pay-as-you-go: DeepSeek charges your balance for each call.',
   usageRowTitle: 'Chat model',
@@ -197,7 +202,9 @@ const zh: OwnKeyCopy = {
       'Kimi：只限本人交互使用，不许转售或批量脚本调用；改客户端标识（User-Agent）算违规，APEX 不改，照实发送引擎自己的标识。',
     'glm-coding-plan':
       '智谱：只在它列出的工具里使用，禁止自建应用、机器人或网站直接调用；通用 Agent 类工具高峰时可能排队或限速。',
-    'mimo-token-plan': '小米：只在编程工具里使用，不许脚本或应用后端调用。'
+    'mimo-token-plan': '小米：只在编程工具里使用，不许脚本或应用后端调用。',
+    'minimax-m-plan':
+      'MiniMax：面向个人开发者的交互式使用，支持 OpenAI 或 Anthropic 兼容接口的 AI 工具都可以接入；生产环境它建议改用按量付费。'
   },
   payAsYouGo: '按量计费：DeepSeek 按每次调用从你的余额里扣费。',
   usageRowTitle: '对话模型',
@@ -226,6 +233,7 @@ const zhHant: OwnKeyCopy = {
     'kimi-code': 'Kimi Code',
     'glm-coding-plan': '智譜 GLM Coding Plan',
     'mimo-token-plan': '小米 MiMo Token Plan',
+    'minimax-m-plan': 'MiniMax M Plan',
     deepseek: 'DeepSeek API'
   },
   key: 'Key',
@@ -260,7 +268,9 @@ const zhHant: OwnKeyCopy = {
       'Kimi：只限本人互動使用，不許轉售或批次腳本呼叫；改用戶端標識（User-Agent）算違規，APEX 不改，照實發送引擎自己的標識。',
     'glm-coding-plan':
       '智譜：只在它列出的工具裡使用，禁止自建應用、機器人或網站直接呼叫；通用 Agent 類工具高峰時可能排隊或限速。',
-    'mimo-token-plan': '小米：只在程式設計工具裡使用，不許腳本或應用後端呼叫。'
+    'mimo-token-plan': '小米：只在程式設計工具裡使用，不許腳本或應用後端呼叫。',
+    'minimax-m-plan':
+      'MiniMax：面向個人開發者的互動式使用，支援 OpenAI 或 Anthropic 相容介面的 AI 工具都可以接入；正式環境它建議改用按量付費。'
   },
   payAsYouGo: '按量計費：DeepSeek 按每次呼叫從你的餘額裡扣費。',
   usageRowTitle: '對話模型',

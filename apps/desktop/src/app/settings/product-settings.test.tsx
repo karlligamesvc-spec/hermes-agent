@@ -352,6 +352,23 @@ describe('the product pages', () => {
     expect(screen.getByText('登录 APEX 账号后，这里会列出它记得的事，每条都能改、删、加。')).toBeTruthy()
   })
 
+  // hc-1322: then 学会的做法, signed in or not: they are kept with the engine on this computer.
+  it.each<[Account, string]>([
+    ['tier', '它记得什么'],
+    ['own-key', '登录 APEX 账号后，这里会列出它记得的事，每条都能改、删、加。']
+  ])('记忆 then lists 学会的做法 (%s)', (account, ledgerPart) => {
+    setAccount(account)
+    setMode('product')
+    $memoryLedger.set({ accountId: 'acct-1', ledger: null, status: 'unavailable' })
+    renderSettings('/settings?tab=config:memory')
+
+    const learned = screen.getByText('学会的做法')
+
+    expect(
+      screen.getByText(ledgerPart).compareDocumentPosition(learned) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
   it('developer mode keeps 记忆与上下文 as the engine’s fields', () => {
     setAccount('tier')
     setMode('developer')
@@ -359,6 +376,7 @@ describe('the product pages', () => {
 
     expect(screen.getByText('config-memory')).toBeTruthy()
     expect(railLabels()).toContain('记忆与上下文')
+    expect(screen.queryByText('学会的做法')).toBeNull()
   })
 
   it.each([

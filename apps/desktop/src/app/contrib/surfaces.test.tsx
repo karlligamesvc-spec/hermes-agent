@@ -838,6 +838,48 @@ describe('hc-1123 single-thread product mode has no 项目 or 工作流', () => 
   })
 })
 
+describe('hc-1320 single-thread product mode keeps 产物', () => {
+  const where = () => screen.getByTestId('location').textContent
+
+  afterEach(() => {
+    setSingleThreadFlagForTest(false)
+    setToolViewMode('product')
+  })
+
+  it.each(['/artifacts', '/artifacts?tab=file'])(
+    'opening %s directly (a deep link at launch) shows the page',
+    async path => {
+      setSingleThreadFlagForTest(true)
+      renderRoutes([path])
+
+      expect(await screen.findByText('artifacts-view')).toBeTruthy()
+      expect(where()).toBe(path)
+    }
+  )
+
+  it('going there from the conversation, as the 设置 row and ⌘K do, shows the page', async () => {
+    setSingleThreadFlagForTest(true)
+    renderRoutes(['/chat-1'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go /artifacts' }))
+
+    expect(await screen.findByText('artifacts-view')).toBeTruthy()
+    expect(where()).toBe('/artifacts')
+  })
+
+  it.each([
+    ['the switch off', false, 'product'],
+    ['developer mode with the switch on', true, 'technical']
+  ] as const)('%s keeps the page as before', async (_label, flag, toolView) => {
+    setSingleThreadFlagForTest(flag)
+    setToolViewMode(toolView)
+    renderRoutes(['/artifacts'])
+
+    expect(await screen.findByText('artifacts-view')).toBeTruthy()
+    expect(where()).toBe('/artifacts')
+  })
+})
+
 describe('hc-1324 single-thread product mode has no developer pages', () => {
   // 能力 and 消息平台 are pages; 记忆图谱, 配置档案, 代理, 导入会话 and Webhooks are
   // overlays wiring.tsx draws over their route (use-overlay-routing.test.tsx).

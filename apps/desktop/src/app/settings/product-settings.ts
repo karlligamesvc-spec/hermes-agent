@@ -19,7 +19,9 @@
  *
  * 记忆 is the 它记得什么 ledger here (it used to sit on 个性化); the engine's
  * memory and context knobs are developer settings. 个性化 drops its copy of 关于,
- * which keeps its own section (更新日志 is announced there).
+ * which keeps its own section (更新日志 is announced there). hc-1319: 高级's
+ * 快速输入 rows (this computer's global shortcut) show on 外观 instead, under
+ * their own heading (product-quick-entry.tsx).
  *
  * The overlay only knows the kept tabs, so every way into a folded one — a
  * hermes://open/settings deep link, a remembered route, a plugin's

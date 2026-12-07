@@ -7,6 +7,10 @@
  * same sign-in the menu item did. The plans page is reached from 升级 and has no
  * rail entry of its own; 账号 stays lit while it is open.
  *
+ * hc-1320: 产物 sits next to 定时运行, the one visible way to the page that lists the
+ * images, videos and files the conversations made (⌘K and its shortcut were the only
+ * ones). The row and the page take their name from the same words.
+ *
  * Nothing on the plans page buys anything: no price is set and no payment is wired
  * to it, so a paid plan's button only says so.
  */
@@ -23,9 +27,17 @@ import { cn } from '@/lib/utils'
 import { requestManagedReSignIn } from '@/store/onboarding'
 import { accountPlanTier, type PlanTier, weeklyQuotaView } from '@/store/plan-usage'
 
-import { ASSISTANT_ROUTE, CRON_ROUTE, HISTORY_ROUTE, navigateToWorkspacePage, PROFILE_STATS_ROUTE } from '../routes'
+import {
+  ARTIFACTS_ROUTE,
+  ASSISTANT_ROUTE,
+  CRON_ROUTE,
+  HISTORY_ROUTE,
+  navigateToWorkspacePage,
+  PROFILE_STATS_ROUTE
+} from '../routes'
 import { AccountAvatar, accountDisplayName, useAccountPlanUsage } from '../single-thread/account-identity'
 import { useSingleThreadNavLabels } from '../single-thread/nav-labels'
+import { useArtifactsWords } from '../single-thread/product-words'
 
 import { ListRow, Pill, SectionHeading, SettingsContent } from './primitives'
 import { SETTINGS_PLANS_ROUTE } from './product-settings'
@@ -96,6 +108,7 @@ export function ProductActivitySettings() {
   const { t } = useI18n()
   const nav = useSingleThreadNavLabels(t.sidebar.nav)
   const copy = useAccountMenuCopy()
+  const artifacts = useArtifactsWords()
   const navigate = useNavigate()
 
   const row = (title: string, description: string, open: () => void) => (
@@ -118,6 +131,7 @@ export function ProductActivitySettings() {
         {row(nav['scheduled-runs'] ?? '', copy.scheduledRunsDescription, () =>
           navigateToWorkspacePage(navigate, CRON_ROUTE)
         )}
+        {row(artifacts.title, artifacts.description, () => navigateToWorkspacePage(navigate, ARTIFACTS_ROUTE))}
         {row(nav.assistant ?? '', copy.assistantDescription, () => navigate(ASSISTANT_ROUTE))}
         {row(nav.history ?? '', copy.historyDescription, () => navigate(HISTORY_ROUTE))}
       </div>
