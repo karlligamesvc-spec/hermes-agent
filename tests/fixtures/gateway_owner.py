@@ -78,6 +78,20 @@ class GatewayOwner:
             client.close_reader()
         for life in self.lives:
             self._run(life.connection.close())
+        self._run(self._cancel_leftovers())
         self.store.close_all_db_handles()
         self.loop.call_soon_threadsafe(self.loop.stop)
         self.thread.join(5)
+        if not self.thread.is_alive():
+            self.loop.close()
+
+    async def _cancel_leftovers(self):
+        """Cancel the tasks still running on this loop, such as a session-open delivery whose gate the
+        test never fired. ``gateway.session_open._PENDING`` keeps such a task alive, so it used to be
+        destroyed only in interpreter finalization, where logging "Task was destroyed but it is
+        pending!" imports (hc-1337)."""
+        leftovers = asyncio.all_tasks() - {asyncio.current_task()}
+        for task in leftovers:
+            task.cancel()
+        if leftovers:
+            await asyncio.wait(leftovers, timeout=5)

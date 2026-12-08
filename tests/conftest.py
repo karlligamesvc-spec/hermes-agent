@@ -144,6 +144,12 @@ if _HERMES_EXPORTED_TMP:
 
 from persistence.sqlite._state.guard import _real_platform_state_root
 
+# One storage registry for the whole session, imported before any test (hc-1337). A test that imports
+# product modules inside ``patch.dict(sys.modules)`` loses them when the block ends, so if the
+# registry were first imported there, each such test would get a copy of its own: stores shared
+# through an earlier copy would be in no registry the session can close at its end.
+from persistence.sqlite import _registry as _shared_store_registry
+
 _real_test_root = _real_platform_state_root() or (Path.home() / ".hermes").resolve()
 _guarded_tmp_roots = [_real_test_root]
 _custom_test_home = os.environ.get("HERMES_HOME")
@@ -1229,8 +1235,24 @@ def require_mcp_2_sdk():
 
 
 def pytest_unconfigure(config):
+    _close_shared_stores()
     _reap_session_hermes_processes(config)
     _remove_relocated_basetemp(config)
+
+
+def _close_shared_stores() -> None:
+    """Close the registry-shared store holders still open when the session ends.
+
+    ``_close_leaked_session_dbs`` leaves those to the registry, and nothing else closed them, so
+    their ``__del__`` closed them during interpreter finalization. That close imports
+    ``persistence.sqlite._registry``, and by then a daemon thread frozen while holding the import
+    lock (a plugin load, a prompt observer) holds it forever: the process printed "1 passed" and
+    never exited (hc-1337). Before finalization every thread still runs, so the close completes.
+    """
+    try:
+        _shared_store_registry.close_all()
+    except Exception:  # health: allow BLE001 -- a finished session's teardown never fails it
+        pass
 
 
 @pytest.hookimpl(trylast=True)  # after _pytest.tmpdir has built config._tmp_path_factory

@@ -500,6 +500,42 @@ def _kill_tree(proc: subprocess.Popen, pgid: int | None = None) -> None:
         pass
 
 
+# How long a timed-out file's pytest gets, after SIGABRT, to write its stacks and die.
+_ABORT_GRACE_SECONDS = 5.0
+
+
+def _end_timed_out_file(proc, pgid: int | None) -> tuple[bool, str]:
+    """Stop a file's pytest that ran past its timeout; return (it took SIGABRT, its output).
+
+    POSIX: SIGABRT to the pytest process first. It runs with faulthandler on (run_tests_launch), so
+    it writes the Python stack of each thread it still has into its output, then dies. A file that
+    printed "1 passed" and then hung in interpreter exit shows in the CI log where it hung
+    (hc-1337); during that exit only the main thread is left to show. Then the process group is
+    SIGKILL'd as before, grandchildren included. Windows has no SIGABRT to send (os.kill there
+    terminates the process), so its tree is killed directly.
+    """
+    if sys.platform != "win32":
+        import signal as _signal
+
+        try:
+            os.kill(proc.pid, _signal.SIGABRT)  # windows-footgun: ok -- POSIX branch only
+        except OSError:
+            pass  # it exited meanwhile: communicate() still collects it
+        try:
+            output, _ = proc.communicate(timeout=_ABORT_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            _kill_tree(proc, pgid=pgid)
+            return True, output
+    _kill_tree(proc, pgid=pgid)
+    try:
+        output, _ = proc.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        output = "(file timeout exceeded; output unavailable)"
+    return False, output
+
+
 def _kill_detached_leftovers(temproot: str) -> None:
     """SIGKILL every process whose environment still points into this attempt's temp root.
 
@@ -691,15 +727,12 @@ def _run_one_file_once(
         output, _ = proc.communicate(timeout=file_timeout)
         rc = proc.returncode
     except subprocess.TimeoutExpired:
-        _kill_tree(proc, pgid=pgid)
-        try:
-            output, _ = proc.communicate(timeout=10)
-        except subprocess.TimeoutExpired:
-            output = "(file timeout exceeded; output unavailable)"
+        aborted, output = _end_timed_out_file(proc, pgid)
         rc = 124  # de facto convention for "killed by timeout".
+        note = "; SIGABRT first: faulthandler's thread stacks are below" if aborted else ""
         output = (
             f"({file_timeout:.0f}s exceeded; "
-            f"process tree SIGKILL'd)\n{output}"
+            f"process tree SIGKILL'd{note})\n{output}"
         )
     except BaseException:
         # KeyboardInterrupt / runner crash — make sure no zombie
@@ -738,7 +771,8 @@ def _run_one_file_once(
     summary = _parse_pytest_summary(output)
     if rc != 0 and _COLLECTION_ERROR_RE.search(output):
         summary["collect_error"] = 1
-    crash = _describe_interpreter_crash(rc, output) if rc != 0 else None
+    # A timed-out file's "Fatal Python error: Aborted" is the runner's own SIGABRT, not a crash.
+    crash = _describe_interpreter_crash(rc, output) if rc not in (0, 124) else None
     if crash:
         # Same convention as the timeout path: the diagnosis leads the
         # captured output, so the failure dump reads correctly on its own.
@@ -1300,8 +1334,8 @@ def main() -> int:
             os.environ.get("HERMES_TEST_FILE_TIMEOUT", _DEFAULT_FILE_TIMEOUT_SECONDS)
         ),
         help=(
-            "Per-file wall-clock cap in seconds. On timeout, the pytest "
-            "subprocess and its full process tree are SIGKILL'd. "
+            "Per-file wall-clock cap in seconds. On timeout the pytest subprocess gets SIGABRT "
+            "(POSIX: faulthandler prints its stacks), then its full process tree is SIGKILL'd. "
             f"Default: {_DEFAULT_FILE_TIMEOUT_SECONDS}s ({round(_DEFAULT_FILE_TIMEOUT_SECONDS/60)} min), env: HERMES_TEST_FILE_TIMEOUT."
         ),
     )
