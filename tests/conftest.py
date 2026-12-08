@@ -144,6 +144,12 @@ if _HERMES_EXPORTED_TMP:
 
 from persistence.sqlite._state.guard import _real_platform_state_root
 
+# One storage registry for the whole session, imported before any test (hc-1337). A test that imports
+# product modules inside ``patch.dict(sys.modules)`` loses them when the block ends, so if the
+# registry were first imported there, each such test would get a copy of its own: stores shared
+# through an earlier copy would be in no registry the session can close at its end.
+from persistence.sqlite import _registry as _shared_store_registry
+
 _real_test_root = _real_platform_state_root() or (Path.home() / ".hermes").resolve()
 _guarded_tmp_roots = [_real_test_root]
 _custom_test_home = os.environ.get("HERMES_HOME")
@@ -1243,11 +1249,8 @@ def _close_shared_stores() -> None:
     lock (a plugin load, a prompt observer) holds it forever: the process printed "1 passed" and
     never exited (hc-1337). Before finalization every thread still runs, so the close completes.
     """
-    registry = sys.modules.get("persistence.sqlite._registry")
-    if registry is None:
-        return  # nothing in this session opened a shared store
     try:
-        registry.close_all()
+        _shared_store_registry.close_all()
     except Exception:  # health: allow BLE001 -- a finished session's teardown never fails it
         pass
 
