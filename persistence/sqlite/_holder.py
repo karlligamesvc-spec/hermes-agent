@@ -1518,9 +1518,15 @@ class StoreHolder:
                     self._db_sidecar_identity = {}
         self._read_budget.unregister(self)  # idempotent: a never-registered (failed-init) handle is a no-op
 
-    def __del__(self) -> None:
+    def __del__(self, _is_finalizing=sys.is_finalizing) -> None:
         """Safety net: close() if the caller forgot. Attribute access stays
-        guarded: module teardown order is undefined."""
+        guarded: module teardown order is undefined (``_is_finalizing`` is bound at definition because
+        this module's ``sys`` can already be None when an exiting interpreter collects a holder)."""
+        if _is_finalizing():
+            # close() cannot finish now: a shared handle's release imports the registry, which fails once
+            # sys.meta_path is gone or waits forever on an import lock a frozen daemon thread holds. atexit
+            # already drained queued token deltas, and committed rows are already in the WAL.
+            return
         if self.__dict__.get("_conn") is not None:
             try:
                 self.close()
