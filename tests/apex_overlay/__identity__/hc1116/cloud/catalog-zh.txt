@@ -36,6 +36,7 @@ gateway.errors.no_credentials	"⚠️ 连不上模型服务，这条消息没有
 gateway.errors.provider_kept_failing	"⚠️ 模型服务一直出错。发送 /retry 再试。"
 gateway.errors.unreachable	"⚠️ 现在连不上模型服务。稍等一下再发送 /retry；一直这样的话，请联系 APEX。"
 gateway.errors.usage_limit_resets	"⏱️ 模型服务的用量到上限了，{window} 后恢复。到时发送 /retry 再试。"
+gateway.errors.workspace_recreated	"⚠️ 这个对话的 worktree 不见了，APEX 在 {path} 新建了一个。旧 worktree 里没提交的改动不在新的里面。"
 gateway.exec_approval.header	"APEX 想运行一条需要你确认的命令"
 gateway.help.header	"📖 **APEX 命令**\n"
 gateway.help.more_use_commands	"\n... 还有 {count} 个。使用 `/help 1` 查看完整分页列表。"

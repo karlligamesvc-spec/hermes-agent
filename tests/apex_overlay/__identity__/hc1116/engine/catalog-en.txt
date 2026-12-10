@@ -36,6 +36,7 @@ gateway.errors.no_credentials	"⚠️ I couldn't connect to the AI model service
 gateway.errors.provider_kept_failing	"⚠️ The AI model service kept failing. Use /retry to try again, or /model to switch models. Details are in the gateway log (`hermes logs`)."
 gateway.errors.unreachable	"⚠️ The AI model service isn't reachable right now — the configured model endpoint is not running or is unreachable. Wait a moment and use /retry; if it persists, run `hermes doctor` on the host."
 gateway.errors.usage_limit_resets	"⏱️ The AI model service's usage limit is reached; it resets in {window}. Use /retry after that, or /model to switch models."
+gateway.errors.workspace_recreated	"⚠️ This chat's worktree was gone, so Hermes made a new one at {path}. Uncommitted changes from the old one are not in it."
 gateway.exec_approval.header	"Hermes wants to run a command that needs your OK"
 gateway.help.header	"📖 **Hermes Commands**\n"
 gateway.help.more_use_commands	"\n... and {count} more. Use `/help 1` for the full paginated list."
