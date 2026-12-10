@@ -258,8 +258,11 @@ def _read_json(path: Path) -> Any:
 
 
 def _cron_jobs(home: Path, secrets: frozenset[str], left_out: list, now: datetime) -> list[dict]:
-    doc = _read_json(home / "cron" / "jobs.json")
+    path = home / "cron" / "jobs.json"
+    doc = _read_json(path)
     jobs = doc.get("jobs") if isinstance(doc, dict) else None
+    if not isinstance(jobs, list) and path.exists():
+        left_out.append({"kind": "cron", "label": "jobs.json", "reason": "unreadable"})
     out: list[dict] = []
     for job in jobs if isinstance(jobs, list) else []:
         if not isinstance(job, dict):

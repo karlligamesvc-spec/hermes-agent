@@ -172,6 +172,12 @@ def test_tasks_keep_only_portable_fields(home):
     assert _left_out(pack, "cron") == {"看门狗": "script_job", "过期一次": "finished", "带 key": "secret_like"}
 
 
+def test_unreadable_tasks_file_is_named_not_dropped_silently(home):
+    (home / "cron" / "jobs.json").write_text("{not json", encoding="utf-8")
+    pack = practice_pack.build_pack(home, now=NOW)
+    assert pack["cron_jobs"] == []
+    assert _left_out(pack, "cron") == {"jobs.json": "unreadable"}
+
 def test_a_home_with_nothing_learned_exports_an_empty_pack(tmp_path):
     pack = practice_pack.build_pack(tmp_path, now=NOW)
     assert pack["memory"] == {"memory": [], "user": []}
