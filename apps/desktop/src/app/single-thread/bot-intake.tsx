@@ -11,6 +11,9 @@
  * between cards. Each answer is saved straight away into this assistant's own
  * SOUL.md 「分工」 (store/bot-intake.ts), before its first message, so its
  * first reply already works that way. 撤销 takes the section out again.
+ *
+ * hc-1352: with `desktop_features.multi_bot_templates` on, an assistant made from a ready-made role
+ * already has its 「分工」 and says so instead of asking (bot-template-first-open.tsx).
  */
 
 import { useStore } from '@nanostores/react'
@@ -33,8 +36,10 @@ import {
   saveBotIntakeAnswers,
   undoBotIntake
 } from '@/store/bot-intake'
+import { $botTemplatesFlag } from '@/store/bot-templates'
 import { $creatorProfile, creatorProfileFor, loadCreatorProfile } from '@/store/creator-profile'
 import { requestGatewayForProfile } from '@/store/gateway'
+import { $botRoster } from '@/store/single-thread-bots'
 
 import { CREATOR_INTAKE_COPY } from '../business-workspace/creator-intake-copy'
 
@@ -48,6 +53,8 @@ import {
 } from './bot-intake-copy'
 import { BOT_ROLE_OTHER_MAX_CHARS, type BotIntakeAnswers, cleanRoleOther } from './bot-intake-soul'
 import { botRoleWork } from './bot-intake-status'
+import { BotTemplateFirstOpen } from './bot-template-first-open'
+import { botTemplateOf, isTemplateIntake } from './bot-templates'
 import { AnsweredCard, CARD_CLASS, FIRST_OPEN_PLATFORMS, OPTION_CLASS } from './first-open'
 import { FIRST_OPEN_BUBBLE_CLASS } from './first-open-ideas'
 
@@ -169,6 +176,10 @@ export function BotIntake({ name, profile }: { name: string; profile: string }) 
   }
 
   const record = state.profile === profile && state.status === 'ready' ? state.record : undefined
+  // hc-1352: the ready-made role this assistant was made from; null with the switch off.
+  const templatesOn = useStore($botTemplatesFlag)
+  const roster = useStore($botRoster)
+  const template = templatesOn ? botTemplateOf(roster.find(bot => bot.profile === profile)?.uiMeta) : null
 
   const save = async (answers: BotIntakeAnswers): Promise<boolean> => {
     const saved = await saveBotIntakeAnswers(request, profile, answers, locale)
@@ -184,6 +195,8 @@ export function BotIntake({ name, profile }: { name: string; profile: string }) 
 
   if (record?.status === 'undone' && !finished) {
     turns = <p className={FIRST_OPEN_BUBBLE_CLASS}>{copy.closingUndone}</p>
+  } else if (template && !finished && record?.status === 'noted' && isTemplateIntake(record.answers)) {
+    turns = <BotTemplateFirstOpen template={template} work={record.answers.roleOther ?? ''} />
   } else if (record !== undefined) {
     turns = (
       <IntakeTurns

@@ -47,6 +47,8 @@ const read = (...parts: string[]) => readFileSync(join(SRC, ...parts), 'utf8')
  *  (hc-1077 added the several-assistants rows, mounted only by sidebar.tsx in that mode). */
 const AVATAR_SURFACES = [
   'app/single-thread/bot-sheet.tsx',
+  // hc-1352: the ready-made roles on the new-assistant sheet (multi_bot_templates on only).
+  'app/single-thread/bot-template-picker.tsx',
   // hc-1087 / hc-1091: the relay cards, our @ list and the plan card (single-thread product mode with relay on only).
   'app/single-thread/handoff/cards.tsx',
   'app/single-thread/handoff/composer-at.tsx',
