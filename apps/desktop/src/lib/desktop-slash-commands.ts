@@ -1,8 +1,8 @@
+import { pageClosed, type ProductPage } from '@/app/shell/product-policy'
 import { singleThreadCopyNow } from '@/i18n/single-thread'
 import { peekCachedSlashCompletion } from '@/lib/slash-completion-cache'
 import { $modelChoiceHidden } from '@/store/model-choice'
 import { MODEL_TIER_BLOCKED_SLASH_COMMANDS } from '@/store/model-tiers'
-import { $singleThreadMode } from '@/store/single-thread'
 
 import desktopSlashRegistry from './desktop-slash-registry.json'
 
@@ -446,10 +446,11 @@ function isAliasCommand(command: string): boolean {
 /**
  * hc-1324: commands whose only surface is a developer page single-thread product mode does not have, and what
  * typing one says there instead. `/journey` (`/learning`, `/memory-graph`) opens the memory graph; what is
- * remembered is in Settings › 记忆.
+ * remembered is in Settings › 记忆. Each names the page it opens: it is folded exactly while the product-mode policy
+ * table keeps that page closed (hc-1349).
  */
-const PRODUCT_FOLDED_SLASH_COMMANDS: ReadonlyMap<string, () => string> = new Map([
-  ['/journey', () => singleThreadCopyNow().journeySlashHint]
+const PRODUCT_FOLDED_SLASH_COMMANDS: ReadonlyMap<string, { hint: () => string; page: ProductPage }> = new Map([
+  ['/journey', { hint: () => singleThreadCopyNow().journeySlashHint, page: 'starmap' }]
 ])
 
 const UNAVAILABLE_MESSAGE: Record<DesktopUnavailableReason, (command: string) => string> = {
@@ -458,7 +459,7 @@ const UNAVAILABLE_MESSAGE: Record<DesktopUnavailableReason, (command: string) =>
   'composer-voice': () =>
     'Voice chat lives in the composer here: click the microphone button and choose "Start voice chat" (or press Ctrl+B).',
   messaging: command => `${command} is only used from messaging platforms.`,
-  product: command => PRODUCT_FOLDED_SLASH_COMMANDS.get(command)?.() ?? '',
+  product: command => PRODUCT_FOLDED_SLASH_COMMANDS.get(command)?.hint() ?? '',
   settings: command => `${command} is managed from the desktop sidebar.`,
   terminal: command => `${command} is only available in the terminal interface.`
 }
@@ -485,10 +486,11 @@ export function canonicalDesktopSlashCommand(command: string): string {
 export function resolveDesktopCommand(command: string): DesktopCommandSpec | null {
   const spec = SPEC_BY_NAME.get(canonicalDesktopSlashCommand(command)) ?? specFromCatalog(command)
 
-  // hc-1324: in single-thread product mode a command that only opens a developer page has no surface.
-  return spec && PRODUCT_FOLDED_SLASH_COMMANDS.has(spec.name) && $singleThreadMode.get()
-    ? { ...spec, surface: unavailable('product') }
-    : spec
+  const folded = spec ? PRODUCT_FOLDED_SLASH_COMMANDS.get(spec.name) : undefined
+
+  // hc-1324: a command that only opens a developer page has no surface while product mode keeps that page closed.
+  // hc-1349: the policy table decides, so 「临时看开发者视图」 opens it along with the page.
+  return spec && folded && pageClosed(folded.page) ? { ...spec, surface: unavailable('product') } : spec
 }
 
 function isKnownHermesSlashCommand(command: string): boolean {

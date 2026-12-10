@@ -10,7 +10,7 @@ import {
   NEW_CHAT_ROUTE,
   STARMAP_ROUTE
 } from '@/app/routes'
-import { useSingleThreadMode } from '@/store/single-thread'
+import { useClosedPages } from '@/app/shell/product-policy'
 
 const SECTIONS = ['sessions', 'system', 'usage'] as const
 
@@ -21,18 +21,18 @@ export function useOverlayRouting() {
   const currentView = appViewForPath(location.pathname)
   // hc-1324: single-thread product mode has none of the developer overlays. Their
   // routes turn back to the conversation (surfaces.tsx); until they have, none of
-  // them opens, so nothing of one mounts for the frame before.
-  const developerOverlays = !useSingleThreadMode()
+  // them opens, so nothing of one mounts for the frame before. hc-1349: the policy table closes them, page by page.
+  const closed = useClosedPages()
   const settingsOpen = currentView === 'settings'
   const commandCenterOpen = currentView === 'command-center'
-  const agentsOpen = developerOverlays && currentView === 'agents'
-  const starmapOpen = developerOverlays && currentView === 'starmap'
-  const profilesOpen = developerOverlays && currentView === 'profiles'
+  const agentsOpen = !closed.has('agents') && currentView === 'agents'
+  const starmapOpen = !closed.has('starmap') && currentView === 'starmap'
+  const profilesOpen = !closed.has('profiles') && currentView === 'profiles'
   // 个人资料 (PROFILE_STATS_ROUTE) — the ApexNodes account/usage card. Distinct
   // from `profilesOpen`, the multi-profile (配置档案) manager.
   const profileStatsOpen = currentView === 'profile'
-  const sessionImportOpen = developerOverlays && currentView === 'session-import'
-  const webhooksOpen = developerOverlays && currentView === 'webhooks'
+  const sessionImportOpen = !closed.has('session-import') && currentView === 'session-import'
+  const webhooksOpen = !closed.has('webhooks') && currentView === 'webhooks'
   const chatOpen = currentView === 'chat'
   const overlayOpen = isOverlayView(currentView)
 

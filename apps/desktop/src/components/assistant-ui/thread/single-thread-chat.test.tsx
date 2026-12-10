@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider, setRuntimeI18nLocale } from '@/i18n'
 import { $authState } from '@/store/auth'
 import { $clarifyRequests, setClarifyRequest } from '@/store/clarify'
+import { setProductBorrowedForTest } from '@/store/product-borrowed'
 import { clearAllPrompts, setApprovalRequest } from '@/store/prompts'
 import { $activeSessionId, $gatewayState } from '@/store/session'
 import { $singleThreadFlag } from '@/store/single-thread'
@@ -175,6 +176,7 @@ afterEach(() => {
   setRuntimeI18nLocale('en')
   setToolViewMode('product')
   $singleThreadFlag.set(false)
+  setProductBorrowedForTest(false)
   $activeSessionId.set(null)
   $toolDisclosureStates.set({})
   clearAllPrompts()
@@ -251,6 +253,28 @@ describe('a finished task: only the question and the answer', () => {
     expect(container.querySelector('[data-slot="aui_thinking-disclosure"]')).toBeNull()
     expect(container.textContent).not.toContain('先想想这条的卖点')
     expect(container.querySelector('[data-slot="aui_turn-duration"]')).toBeNull()
+  })
+
+  // hc-1349: the product-mode table's borrowed row (upstream v1's Simple
+  // layout folds reasoning); off by default under hard rule 11.
+  it('with the borrowed defaults on, shows the thought as a folded 「想过了」 chip that opens only on a click', async () => {
+    setProductBorrowedForTest(true)
+
+    const { container } = renderZh(thoughtTurn())
+
+    await waitFor(() => expect(container.querySelector('[data-slot="aui_thinking-disclosure"]')).not.toBeNull())
+
+    const chip = container.querySelector<HTMLButtonElement>('[data-slot="aui_thinking-disclosure"] button')!
+
+    expect(chip.getAttribute('aria-expanded')).toBe('false')
+    // A turn read back from history has no measured duration: 「想过了」, not 「想了 N 秒」.
+    expect(chip.textContent).toBe('想过了')
+    expect(container.textContent).not.toContain('先想想这条的卖点')
+    expect(footer(container)).toBeNull()
+
+    fireEvent.click(chip)
+
+    await waitFor(() => expect(container.textContent).toContain('先想想这条的卖点'))
   })
 })
 

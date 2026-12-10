@@ -9,6 +9,7 @@ import { useStore } from '@nanostores/react'
 import { type ComponentProps, type FC, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { requestComposerSubmit } from '@/app/chat/composer/focus'
+import { $thoughtsHidden } from '@/app/shell/product-policy'
 import { HandoffPlanSlot } from '@/app/single-thread/handoff/plan-card'
 import { ClarifyTool } from '@/components/assistant-ui/clarify-tool'
 import { ConnectorExecution, ConnectorTool } from '@/components/assistant-ui/connector-tool'
@@ -47,7 +48,6 @@ import { useEnterAnimation } from '@/lib/use-enter-animation'
 import { cn } from '@/lib/utils'
 import { $reasoningCollapsedByDefault } from '@/store/reasoning-disclosure'
 import { $gatewayState } from '@/store/session'
-import { useSingleThreadMode } from '@/store/single-thread'
 import { $toolViewMode } from '@/store/tool-view'
 
 type TimelineToolCallProps = ToolCallMessagePartProps & { completedAt?: number; timestamp?: number }
@@ -406,8 +406,8 @@ const ReasoningAccordionGroup: FC<{ children?: ReactNode; endIndex: number; star
   // hc-973: a turn with tool work shows its thoughts once, folded into its
   // process block (「想了 8 秒」), not as one chip per reasoning stretch.
   const foldedIntoProcess = useTurnAnchor() !== ''
-  // hc-1015: single-thread mode shows no thoughts at all (decision 6).
-  const singleThread = useSingleThreadMode()
+  // hc-1015: single-thread mode shows no thoughts at all (decision 6). hc-1349: the policy table's `thoughts`.
+  const thoughtsHidden = useStore($thoughtsHidden)
 
   const pending = useAuiState(
     s =>
@@ -446,7 +446,7 @@ const ReasoningAccordionGroup: FC<{ children?: ReactNode; endIndex: number; star
     }, undefined)
   )
 
-  if (!hasContent || foldedIntoProcess || singleThread) {
+  if (!hasContent || foldedIntoProcess || thoughtsHidden) {
     return null
   }
 
