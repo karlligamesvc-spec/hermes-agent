@@ -3,7 +3,7 @@
 ## 结论
 
 - 上游 v1.0.0（`2e0157dd93`，合并基点 v0.23.6 `a6d60eda2a`）合进 fork main（`ded15f7da3`）。1,566 个冲突文件里 1,524 个在 `apps/desktop`，整目录留在 APEX 基线（硬规则 #11、hc-911）；其余 42 个逐个处理（见合并提交说明）。
-- 合并后补了 24 个提交：接缝跟着上游搬家重新接上、上游默认插件只装 APEX 白名单里的（目前一个都没有）、飞书 / QQ 按 v1 目录钉住的提交重新带入、Desktop 的三个默认值、v1 新文案的 APEX 说法、CI 闸门适配。每个修复都做了反向验证（见文末）。
+- 合并之后的提交：接缝跟着上游搬家重新接上、上游默认插件只装 APEX 白名单里的（目前一个都没有）、飞书 / QQ 按 v1 目录钉住的提交重新带入、Desktop 的三个默认值、v1 新文案的 APEX 说法、CI 闸门适配。每个修复都做了反向验证（见文末）。
 - 不在本 PR：不发 Desktop、不重建云端镜像、不碰生产。打包产物的首启验收（PD F③）要先有候选包，并经监督同意首启时的匿名 GET，见「没覆盖的」。
 
 ## 接缝（上游搬家后重新接上）
@@ -63,6 +63,30 @@
 - 读 v1 契约的测试：`tests/tui_gateway/contracts/` 66 过，生成的契约是新的，保留 fork 的 `prompt.turn.status`。
 - CJK 技能索引截断：27 过。
 
+- CI 用时预算：v1 新增的 `scripts/ci/ci_budgets.json` 要求 `ci.yaml` 每个 job 都有预算、每条预算都对得上 job。fork 的 Python 分片（`Run tests slice N/10`、`Generate slices`、`save-durations`）和 macOS 两片换掉 v1 的两条，按 fork main 近 10 次绿的 run 取最大值 × 1.25；重放上游用时的两条测试改用 fork 的 job 名。CI 里这一步仍只提示。
+- `ci.yaml`：v1 删了旧的 e2e-desktop job，它的注释讲了延后的 Desktop E2E 为什么必须写成裸 `if: false`；`e2e-desktop-core` 现在自己带上这条原因。
+
+## v1 测试与 APEX 的约定
+
+- 安装模板：v1 新增两条测试，要求 `cli-config.yaml.example` 除了模型不改任何默认值，并把模板当成 Hermes 写的。APEX 的模板从 v1 以前就带着几项产品值（审批 manual、hc-1275 停用的工具集、不显示中途解说、走 APEX 中转的 MoA 预设、hc-392 的 provider 黑名单）。`tests/_fixtures/apex_template_settings.py` 按确切路径列出它们（每项写了理由），两条测试只放过这几项，并要求每项都还在模板里。
+- IM 启动值（hc-1171 接缝测试）：v1 的测试框架每条测试后清掉「启动时的环境」记录，同文件跑时没人再记，`reload_env` 就把飞书凭据当成 `.env` 管的删掉了。产品路径不变（每个入口第一次读 dotenv 先记启动值，Desktop 启的网关带着 IM 凭据），测试改为自己记一次并先断言记上了。
+- 提示词基准（hc-1131）：存的干净 main 提示词换上 v1 的 `desktop_preview` 那段（本 PR 已接受的文案），三条、每条一行。
+- web 的 `window-timers` 探针（hc-1336）：v1 把 `web/vitest.config.ts` 改成异步函数，探针配置展开它什么也拿不到，探针跑时没装上计时器兜底文件。改为先求值再展开。全仓只有这一个配置引用别的配置。
+
+## 评估会话没核的几条
+
+交接材料在共享笔记目录 `upstream-v1-handover-20261210/`。
+
+- v1 新增的 15 条 REST 路由：7 条只读；写的 8 条里只有 MCP 工具过滤写 `config.yaml`（已进围栏），其余写 MCP 令牌库、Nous Cloud 自己的文件、更新闸，或像改名那样两端都过敏感文件检查，导出下载走已有的 `export_profile`。
+- fork 对 `tools/mcp/oauth_device.py`、`oauth_manager.py` 的改动只有 OAuth 回环不走代理，已搬到 `tools/mcp/auth/`，v1 那里一共两个 httpx 客户端都带上了。
+- 两边都改过的 168 个非 Desktop 文件：fork 新增的每一行都去本分支找，找不到的 57 行逐条有去处（删掉的工作流注释、本 PR 有意换的写法、上游升的锁版本），丢了道理的只有上面那段 `if: false` 注释。
+- 配置迁移和 Electron 对账的先后：Electron 的守卫在每条启动路径上、网关启动前给每个助手目录写预算标记，第 57 步跳过带标记的配置，250 不会空一段。
+- `cron_desktop_delivery` 用到的 21 个私有名字都能解析，7 个函数体变了但签名不变；v1 新加的调用方 `cron/delivery_outcome.py` 经 `cron.scheduler` 调 `_deliver_result`，走的是打过补丁的那个。
+
+## 本机全量 Python
+
+`scripts/run_tests.sh -j 12`：9,269 个文件，104,739 过、153 败、8 错误。把失败的 161 个用例分别在 fork main 和本分支上按文件重跑：142 个两边都败（本机环境，fork main 的 CI 是绿的）；只在本分支败的 16 个里，4 组和 CI 的失败一致，已修（见上）；其余（MCP mTLS、tui 历史守卫、凭据池回退、state 替身）CI 上通过，属本机环境。`tests/ci` 本机另有 17 条因 macOS 自带 bash 3.2 没有 `mapfile` 失败，CI 用 bash 5。
+
 ## tests-js（根目录的 JS 测试）
 
 | 测试 | 原因 | 处理 |
@@ -103,10 +127,13 @@
 | 去掉 Kimi 修复 | `test_tagged_kimi_env_uses_real_prefix_and_explicit_url_precedence` 3 条 |
 | ty 同步豁免关掉 / CI 不传上游清单 / 工作流去掉参数 | 2 条 / 2 条 / 1 条（`test_ty_gate_upstream_sync.py`） |
 | Desktop 的 dompurify 写回 3.4.17 | `override-pins.test.mjs` |
+| 预算文件换回 v1 的 / fork 条目加在 v1 的旁边 | `test_every_ci_workflow_job_is_budgeted_or_explicitly_exempt` |
+| 模板多设一项（`agent.max_turns: 500`）/ 模板去掉 `show_commentary` | 两条模板测试 / 种子测试 |
+| `reload_env` 不再放过启动值 | `test_reload_env_cannot_take_them_away` |
+| web 探针配置改回直接展开 | `window-timers.test.ts` 的 teardown 用例（与 CI 一致） |
 
 ## 没覆盖的
 
 - 打包产物首启（PD F③）：macOS 引擎包要 Developer ID 签名和公证，只能在 CI 上打（`desktop-macos.yml` 诊断构建，先把 `bundled-runtime.json` 钉到本分支的提交，不发布）；首启会向 apex-nodes.com 发匿名的 client-config GET，按本票规则要先经监督同意。两样都等批准，本 PR 没做。
 - 云端：镜像没重建。
 - 真实 IM：飞书 / QQ 的真机收发没测。
-- 全量 Python 测试以 CI 为准（本机只跑了受影响的测试集）。
