@@ -126,11 +126,30 @@ function* regularFiles(root) {
   }
 }
 
-// Each root's Mach-O count and highest minimum, and every file whose `arch` code needs a newer macOS than `floor`.
-export function scanMinimumMacOS(roots, floor, arch) {
+// hc-1382: the binaries a release may carry above the floor. Each names where it lives (its path inside a scanned
+// root), the newest macOS it may need, and why the app and engine still start on the floor without it. Anything
+// else above the floor, or one of these above its own maximum, still fails the release.
+export const ABOVE_FLOOR = Object.freeze([
+  Object.freeze({
+    path: /^venv\/lib\/python3\.\d+\/site-packages\/(?:numpy|onnxruntime)\//,
+    maximum: '14.0',
+    why: 'background removal (apex_overlay/matting.py): numpy and onnxruntime publish macOS 14 wheels only. ' +
+      'matting checks for macOS 14 before it imports either; on an older Mac their import raises ImportError, ' +
+      'which every other numpy import in the bundle already treats as "numpy is not installed"',
+  }),
+])
+
+function allowedAboveFloor(relative, minimum, allowed) {
+  return allowed.some(entry => entry.path.test(relative) && compareMacOS(minimum, entry.maximum) <= 0)
+}
+
+// Each root's Mach-O count and highest minimum; every file whose `arch` code needs a newer macOS than `floor`
+// (`above`), except those `allowed` lets through (`allowedAbove`, listed so the release log shows them).
+export function scanMinimumMacOS(roots, floor, arch, allowed = ABOVE_FLOOR) {
   assert.ok(Object.hasOwn(CPU_TYPE, arch), `unknown Mac architecture: ${arch}`)
   const summary = []
   const above = []
+  const allowedAbove = []
   for (const root of roots) {
     let count = 0
     let highest = null
@@ -139,11 +158,13 @@ export function scanMinimumMacOS(roots, floor, arch) {
       if (minimum === null) continue
       count += 1
       if (highest === null || compareMacOS(minimum, highest) > 0) highest = minimum
-      if (compareMacOS(minimum, floor) > 0) above.push(`${minimum}  ${path.relative(root, file)}`)
+      if (compareMacOS(minimum, floor) <= 0) continue
+      const relative = path.relative(root, file).split(path.sep).join('/')
+      ;(allowedAboveFloor(relative, minimum, allowed) ? allowedAbove : above).push(`${minimum}  ${relative}`)
     }
     summary.push({ root, count, highest })
   }
-  return { summary, above }
+  return { summary, above, allowedAbove }
 }
 
 const USAGE = 'usage: macos-minimum-system.mjs stamp <latest-mac.yml> | assert --arch <arm64|x64> <app> [<dir>...]'
@@ -159,11 +180,12 @@ function main([command, ...rest]) {
   const [, arch, app, ...dirs] = rest
   const floor = declaredFloor()
   assert.equal(plistMinimumSystemVersion(app), floor, `${app} declares LSMinimumSystemVersion ${plistMinimumSystemVersion(app)}, not package.json's ${floor}`)
-  const { summary, above } = scanMinimumMacOS([app, ...dirs], floor, arch)
+  const { summary, above, allowedAbove } = scanMinimumMacOS([app, ...dirs], floor, arch)
   for (const { root, count, highest } of summary) console.log(`${root}: ${count} Mach-O, highest minimum macOS ${highest}`)
+  if (allowedAbove.length > 0) console.log(`${allowedAbove.length} binaries above ${floor}, allowed by ABOVE_FLOOR:\n${allowedAbove.join('\n')}`)
   assert.ok(summary.every(({ count }) => count > 0), 'a scanned root holds no Mach-O: wrong path?')
   assert.deepEqual(above, [], `these ${arch} binaries need a newer macOS than the declared ${floor}:\n${above.join('\n')}`)
-  console.log(`every ${arch} binary runs on macOS ${floor}`)
+  console.log(`every ${allowedAbove.length > 0 ? 'other ' : ''}${arch} binary runs on macOS ${floor}`)
 }
 
 // Compared as real paths: run through a symlink, a URL comparison would skip every check and still exit 0.

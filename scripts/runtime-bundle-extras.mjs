@@ -23,7 +23,11 @@ export const DESKTOP_BUNDLE_EXTRAS = Object.freeze([
   'doc-extract',
   // web_extract through the platform's Firecrawl gateway (hc-1214, firecrawl-py). Without it the
   // provider's lazy install lands where the bundled engine cannot import it.
-  'firecrawl'
+  'firecrawl',
+  // hc-1382: background removal (apex_overlay/matting.py): onnxruntime and numpy, Apple-silicon Macs and Windows
+  // x64 only. About 26 MB on mac-arm64 and 28 MB on win-x64 (wheel sizes); the model weights come from COS on
+  // first use. Their Mac binaries need macOS 14 (apps/desktop/scripts/macos-minimum-system.mjs lets them through).
+  'matting'
 ])
 
 /** The uv arguments that sync the bundle's venv, hash-verified against uv.lock unless `locked` is false. */

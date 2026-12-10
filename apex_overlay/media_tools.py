@@ -166,6 +166,60 @@ def ensure_font(name: str = 'subtitle') -> Path:
     return folder / spec['file']
 
 
+def matting_pin() -> dict:
+    """desktop-lock's ``matting``: the background-removal weights this engine pins (hc-1382)."""
+    return json.loads(LOCK.read_text(encoding='utf-8-sig'))['matting']
+
+
+def matting_weights_ready() -> bool:
+    """The pinned weights are installed: reads only. A file lands at its final name only after its SHA-256 matched
+    (``ensure_matting``), so its size is enough here; hashing 224 MB on every check would cost a second."""
+    spec = matting_pin()
+    folder = tool_cache('matting') / spec['sha256']
+    weights, license_file = folder / spec['file'], folder / spec['licenseFile']['file']
+    return (weights.is_file() and weights.stat().st_size == spec['bytes']
+            and license_file.is_file() and license_file.stat().st_size == spec['licenseFile']['bytes'])
+
+
+def ensure_matting() -> Path:
+    """The BiRefNet weights the matting tool runs (hc-1382, apex_overlay/matting.py), downloaded once from APEX COS.
+
+    About 224 MB, so the first cut-out downloads it and every later one, from any assistant, reuses
+    ``tool_cache('matting')/<sha256>/``. Its MIT license text goes in first, so the weights are never there without it.
+    Each file is size and SHA-256 checked before it takes its final name. Returns the weights' path.
+    """
+    from filelock import FileLock
+    from urllib.parse import urlsplit
+    spec = matting_pin()
+    items = [spec['licenseFile'], spec]
+    for item in items:
+        url = urlsplit(item['url'])
+        if url.scheme != 'https' or url.hostname != COS_HOST:
+            raise ValueError('Matting weights download must use APEX COS')
+    cache = tool_cache('matting')
+    cache.mkdir(parents=True, exist_ok=True)
+    folder = cache / spec['sha256']
+    with FileLock(str(cache / 'install.lock'), timeout=1800):
+        for item in items:
+            destination = folder / item['file']
+            if destination.is_file() and destination.stat().st_size == item['bytes']:
+                continue
+            with tempfile.TemporaryDirectory(prefix='install-', dir=cache) as temporary:
+                download = Path(temporary) / item['file']
+                digest, size = hashlib.sha256(), 0
+                with urllib.request.urlopen(item['url'], timeout=120) as response, download.open('wb') as output:
+                    while chunk := response.read(1024 * 1024):
+                        output.write(chunk)
+                        digest.update(chunk)
+                        size += len(chunk)
+                        _progress('matting', size, item['bytes'])
+                if size != item['bytes'] or digest.hexdigest() != item['sha256']:
+                    raise ValueError('COS matting weights checksum mismatch')
+                folder.mkdir(exist_ok=True)
+                os.replace(download, destination)
+    return folder / spec['file']
+
+
 def openfilm_pin() -> dict:
     """desktop-lock's ``openfilm``: the toolkit this engine pins, and so the only one its editor runs (hc-1199).
 

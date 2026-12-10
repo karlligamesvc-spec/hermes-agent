@@ -35,6 +35,7 @@ SHIPPED_FOR_APEX = {
     "anthropic": "bring-your-own-key MiniMax (Anthropic-compatible endpoints)",
     "doc-extract": "read_file on a PDF / Office document the user sends",
     "firecrawl": "web_extract through the platform's Firecrawl gateway (hc-1214)",
+    "matting": "background removal that keeps the photo's pixels (hc-1382, apex_overlay/matting.py)",
 }
 
 #: The anchor is a core dependency; the extra itself installs nothing.

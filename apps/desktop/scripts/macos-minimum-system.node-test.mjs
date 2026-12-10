@@ -11,6 +11,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
+  ABOVE_FLOOR,
   darwinRelease,
   declaredFloor,
   feedMinimumSystemVersion,
@@ -189,13 +190,44 @@ test('the scan lists every Mach-O above the floor, in the app and in the unpacke
 
   assert.deepEqual(scanMinimumMacOS([app, engine], '13.5', 'arm64'), {
     summary: [{ root: app, count: 1, highest: '12.0.0' }, { root: engine, count: 3, highest: '14.0.0' }],
-    above: [`14.0.0  ${path.join('venv', 'lib', 'future.so')}`]
+    above: [`14.0.0  venv/lib/future.so`],
+    allowedAbove: []
   })
   assert.deepEqual(scanMinimumMacOS([app, engine], '12.0', 'arm64').above.sort(), [
     `13.0.0  ${path.join('.runtime', 'bin', 'rg')}`,
     `13.5.0  ${path.join('.runtime', 'node', 'bin', 'node')}`,
-    `14.0.0  ${path.join('venv', 'lib', 'future.so')}`
+    `14.0.0  venv/lib/future.so`
   ].sort())
+})
+
+test('only the engine venv\'s numpy and onnxruntime may need macOS 14 (hc-1382, background removal)', t => {
+  const dir = tempDir(t, 'macos-minimum-allowed')
+  const app = path.join(dir, 'APEX.app')
+  const engine = path.join(dir, 'engine')
+  const site = path.join(engine, 'venv', 'lib', 'python3.14', 'site-packages')
+  writeFile(path.join(app, 'Contents', 'MacOS', 'APEX'), machO('12.0'))
+  writeFile(path.join(site, 'numpy', '_core', '_multiarray_umath.cpython-314-darwin.so'), machO('14.0'))
+  writeFile(path.join(site, 'onnxruntime', 'capi', 'libonnxruntime.1.31.0.dylib'), machO('14.0'))
+  writeFile(path.join(site, 'onnxruntime', 'capi', 'onnxruntime_pybind11_state.so'), machO('15.0'))
+  writeFile(path.join(site, 'numpy_helper', 'fast.so'), machO('14.0'))
+  writeFile(path.join(site, 'PIL', 'numpy', 'vendored.so'), machO('14.0'))
+  writeFile(path.join(engine, '.runtime', 'numpy', 'x.so'), machO('14.0'))
+  writeFile(path.join(app, 'Contents', 'Resources', 'venv', 'lib', 'python3.14', 'site-packages', 'numpy', 'x.so'), machO('14.0'))
+
+  const { above, allowedAbove } = scanMinimumMacOS([app, engine], '13.5', 'arm64')
+  assert.deepEqual(allowedAbove.sort(), [
+    '14.0.0  venv/lib/python3.14/site-packages/numpy/_core/_multiarray_umath.cpython-314-darwin.so',
+    '14.0.0  venv/lib/python3.14/site-packages/onnxruntime/capi/libonnxruntime.1.31.0.dylib'
+  ])
+  assert.deepEqual(above.sort(), [
+    '14.0.0  .runtime/numpy/x.so',
+    '14.0.0  Contents/Resources/venv/lib/python3.14/site-packages/numpy/x.so',
+    '14.0.0  venv/lib/python3.14/site-packages/PIL/numpy/vendored.so',
+    '14.0.0  venv/lib/python3.14/site-packages/numpy_helper/fast.so',
+    '15.0.0  venv/lib/python3.14/site-packages/onnxruntime/capi/onnxruntime_pybind11_state.so'
+  ])
+  assert.deepEqual(scanMinimumMacOS([engine], '13.5', 'arm64', []).allowedAbove, [])
+  for (const entry of ABOVE_FLOOR) assert.match(entry.why, /\S/)
 })
 
 test('the CLI stamps a feed and refuses an app whose binaries or Info.plist miss the floor', t => {
@@ -215,6 +247,13 @@ test('the CLI stamps a feed and refuses an app whose binaries or Info.plist miss
   const ok = run('assert', '--arch', 'arm64', app, engine)
   assert.equal(ok.status, 0, ok.stderr)
   assert.match(ok.stdout, /every arm64 binary runs on macOS 13.5/)
+
+  const numpy = writeFile(path.join(engine, 'venv', 'lib', 'python3.14', 'site-packages', 'numpy', '_core', '_simd.cpython-314-darwin.so'), machO('14.0'))
+  const allowed = run('assert', '--arch', 'arm64', app, engine)
+  assert.equal(allowed.status, 0, allowed.stderr)
+  assert.match(allowed.stdout, /1 binaries above 13.5, allowed by ABOVE_FLOOR:\n14.0.0 {2}venv\/lib\/python3.14\/site-packages\/numpy\/_core\/_simd/)
+  assert.match(allowed.stdout, /every other arm64 binary runs on macOS 13.5/)
+  fs.rmSync(numpy)
 
   writeFile(node, machO('14.0'))
   const above = run('assert', '--arch', 'arm64', app, engine)

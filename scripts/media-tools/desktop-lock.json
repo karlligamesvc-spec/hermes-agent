@@ -218,5 +218,43 @@
     "bytes": 4409973,
     "sha256": "8ef8cc4a9976d5128f7894a2f687796495c0613e457b882caf0c994c60d4bec7",
     "url": "https://apexnodes-runtime-202606250443-1300912302.cos.ap-guangzhou.myqcloud.com/media-tools/motion/0.4.0/8ef8cc4a9976d5128f7894a2f687796495c0613e457b882caf0c994c60d4bec7/motion-toolkit.tgz"
+  },
+  "matting": {
+    "model": "BiRefNet_lite general (Swin-T backbone, epoch 232), fp32 ONNX",
+    "file": "BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx",
+    "version": "v1-epoch232",
+    "bytes": 224005088,
+    "sha256": "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333",
+    "license": "MIT (BiRefNet code and weights, (c) 2024 ZhengPeng)",
+    "trainingData": "general set: DIS5K (terms allow non-commercial research only), DUTS, HRSOD, P3M-10k, humans and others; the DIS5K risk was accepted for hc-1382 (2026-12-10)",
+    "upstream": "https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx",
+    "mirrors": [
+      "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/de15b22ba131738a16dff04aab8bdf8dc32e3ac1/onnx/model.onnx",
+      "https://modelscope.cn/models/onnx-community/BiRefNet_lite-ONNX/resolve/7a387b7aa4fa82a33adf7a0f32e2ea6678106a08/onnx/model.onnx"
+    ],
+    "input": {
+      "name": "input_image",
+      "size": 1024,
+      "mean": [
+        0.485,
+        0.456,
+        0.406
+      ],
+      "std": [
+        0.229,
+        0.224,
+        0.225
+      ]
+    },
+    "output": "output_image",
+    "url": "https://apexnodes-runtime-202606250443-1300912302.cos.ap-guangzhou.myqcloud.com/media-tools/matting/birefnet-lite-general/v1-epoch232/5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx",
+    "licenseFile": {
+      "file": "LICENSE.txt",
+      "source": "scripts/media-tools/matting/LICENSE.txt",
+      "upstream": "https://github.com/ZhengPeng7/BiRefNet/blob/2713d1293ce8a923d5878f1f30177b78770bf24c/LICENSE",
+      "bytes": 1066,
+      "sha256": "92a7089e0915fc32bc40067560b398f1e6a7a5958abd7d04eda393629a5acefb",
+      "url": "https://apexnodes-runtime-202606250443-1300912302.cos.ap-guangzhou.myqcloud.com/media-tools/matting/birefnet-lite-general/v1-epoch232/5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333/LICENSE.txt"
+    }
   }
 }

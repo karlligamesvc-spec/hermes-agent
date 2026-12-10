@@ -405,6 +405,14 @@ google-chat = [
 # bundles firecrawl-anydoc==0.2.4; the extra exists so a lean/broken install
 # can re-sync exactly the pin from core.
 doc-extract = ["firecrawl-anydoc==0.2.4"]
+# hc-1382 (APEX Desktop): background removal that keeps the photo's own pixels (apex_overlay/matting.py runs
+# BiRefNet on CPU). onnxruntime publishes no Intel-Mac wheel, and its Mac wheel needs macOS 14: the tool checks
+# the macOS version before it imports either package. Same pins as the voice extras already locked. Linux keeps it
+# so CI's tests run the real onnxruntime (tests.yml); no Linux product syncs this extra.
+matting = [
+  "onnxruntime==1.31.0; (platform_machine != 'x86_64' or sys_platform != 'darwin') and sys_platform != 'android'",
+  "numpy==2.5.4; (platform_machine != 'x86_64' or sys_platform != 'darwin') and sys_platform != 'android'",
+]
 # Office/PDF authoring libraries for skills/productivity/{docx,xlsx,powerpoint,pdf}.
 # Baked into the Docker image (Dockerfile `--extra documents`), whose sealed
 # venv has no pip and whose root fs resets on restart; ~25 MB there. Not in
@@ -690,6 +698,8 @@ neutts = "python_version < '3.14'"
 # Windows ARM64 wheel.
 kittentts = "(platform_machine != 'ARM64' or sys_platform != 'win32') and (platform_machine != 'x86_64' or sys_platform != 'darwin') and sys_platform != 'android'"
 piper = "(platform_machine != 'ARM64' or sys_platform != 'win32') and (platform_machine != 'x86_64' or sys_platform != 'darwin') and sys_platform != 'android'"
+# hc-1382 background removal: onnxruntime has no Intel macOS or Android wheel.
+matting = "(platform_machine != 'x86_64' or sys_platform != 'darwin') and sys_platform != 'android'"
 
 [tool.uv]
 # uv otherwise enables the dev group by default, including in payload builds.
