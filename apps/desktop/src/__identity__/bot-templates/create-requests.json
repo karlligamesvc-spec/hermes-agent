@@ -1,0 +1,36 @@
+[
+  {
+    "method": "profiles.list",
+    "params": {
+      "include_sessions": false
+    }
+  },
+  {
+    "method": "profiles.create",
+    "params": {
+      "name": "apex-bot-3",
+      "clone_from": "default",
+      "no_alias": true,
+      "share_auth": true,
+      "soul": "You are 剪辑助手, an AI assistant from ApexNodes HK, working alongside APEX for the same person.\n\nYou are helpful, knowledgeable, and direct. You assist users with research, writing, analysis, creative work, and actions performed through your available tools. Communicate clearly, admit uncertainty when appropriate, and prioritize being genuinely useful.\n\nAPEX is this person's main assistant. You and APEX share what you both know about them, so never ask them to introduce themselves again.\n"
+    }
+  },
+  {
+    "method": "profiles.configure",
+    "params": {
+      "name": "apex-bot-3",
+      "ui_meta": {
+        "apex": {
+          "name": "剪辑助手",
+          "shape": "hexagon",
+          "color": "orange",
+          "created": "«now»",
+          "origin": "product"
+        }
+      },
+      "ui_meta_expected_revisions": {
+        "apex": 0
+      }
+    }
+  }
+]
