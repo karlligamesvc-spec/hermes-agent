@@ -354,6 +354,9 @@ MEDIA_TRANSCRIBE_SCHEMA = {
         "做字幕时用脚本读这个文件）。"
         "有人声时另给 transcript_text_path：这次转写原文的纯文本，和逐字稿 .docx 同名；"
         "用户说文档打不开、要原文时读它再贴，不凭聊天记忆拼。"
+        "视频里有品牌名、型号、价格、人名或店名时放进 hotwords，转写更容易写对；"
+        "多人对谈、连麦要分清谁在说时传 speakers，segments_path 里每句会带 speaker_id。"
+        "结果里的 asr_options 说这两项这次用上了没有，没用上就是普通转写。"
         "素材没有人声（纯环境声/音乐/静音）时返回 ok=true、speech=false 和空 transcript，"
         "这是正常结果，不要对同一文件重试。"
         "有人声但没有时间轴时，结果里的 segments_note 会说明再调用能不能拿到时间轴，照它做，不要盲目重转。"
@@ -372,6 +375,24 @@ MEDIA_TRANSCRIBE_SCHEMA = {
                     "on a retry: follow its segments_note."
                 ),
                 "default": False,
+            },
+            # hc-1375: passed through only when given; the server checks them and says in asr_options what it used.
+            "hotwords": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": (
+                    "Optional words the audio likely contains that a transcriber may get wrong: brand and product "
+                    "names, model numbers, prices, people's and shop names (up to 100, each at most 30 characters). "
+                    "Leave it out when there are none."
+                ),
+            },
+            "speakers": {
+                "type": "integer",
+                "description": (
+                    "Optional, when several people talk (an interview, a live stream with a guest): the number of "
+                    "speakers, 2-100, or 0 when there are several but you do not know how many. Each sentence in "
+                    "segments_path then carries speaker_id (0, 1, ...). Leave it out for one speaker."
+                ),
             },
         },
     },
@@ -536,6 +557,7 @@ def _gateway_media_transcribe(
     video_path: str | None,
     url: str | None,
     force_refresh: bool | None = None,
+    asr_options: dict[str, Any] | None = None,
 ) -> str:
     meta: dict[str, Any] = {}
     local_path: Path | None = None
@@ -564,12 +586,14 @@ def _gateway_media_transcribe(
                 upload_path,
                 timeout=_MEDIA_TRANSCRIBE_TIMEOUT_SECONDS,
                 force_refresh=force_refresh,
+                asr_options=asr_options,
             )
         elif media_url:
             response = _gateway.transcribe_media_url(
                 media_url,
                 timeout=_MEDIA_TRANSCRIBE_TIMEOUT_SECONDS,
                 force_refresh=force_refresh,
+                asr_options=asr_options,
             )
         else:
             return tool_error(
@@ -598,6 +622,8 @@ def _gateway_media_transcribe(
         result["cost_cents"] = response.get("cost_cents")
     if response.get("cache_hit") is not None:
         result["cache_hit"] = bool(response.get("cache_hit"))
+    if response.get("asr_options") is not None:  # hc-1375: what the server used of hotwords / speakers
+        result["asr_options"] = response["asr_options"]
     file_title = _transcript_file_title(title, local_path)
     stem = _transcript_file_stem(file_title)
     # hc-1189:本机全文 txt 就是这次调用的原文读回文件,和下面的 docx 同名。
@@ -779,19 +805,38 @@ def render_verbatim_transcript_docx(transcript: str, title: str, stem: str | Non
         return None
 
 
+def _asr_options_args(args: dict) -> dict[str, Any]:
+    """hc-1375: ``hotwords`` and ``speakers`` as the caller gave them, empty entries dropped; a key
+    the caller left out stays out (the server decides what an option means and whether it is used)."""
+    options: dict[str, Any] = {}
+    hotwords = args.get("hotwords")
+    if isinstance(hotwords, str):
+        hotwords = [hotwords]
+    if isinstance(hotwords, list):
+        words = [word.strip() if isinstance(word, str) else word for word in hotwords]
+        words = [word for word in words if word not in ("", None)]
+        if words:
+            options["hotwords"] = words
+    if args.get("speakers") is not None:
+        options["speakers"] = args["speakers"]
+    return options
+
+
 def _handle_media_transcribe(args: dict, **_kwargs) -> str:
     if not isinstance(args, dict):
         return tool_error("media_transcribe 的参数必须是 JSON 对象。")
     video_path = str(args.get("video_path") or "").strip() or None
     url = str(args.get("url") or args.get("share_url") or "").strip() or None
     force_refresh = bool(args.get("force_refresh")) if "force_refresh" in args else None
+    asr_options = _asr_options_args(args)
     if not video_path and not url:
         return tool_error("请提供 video_path 或视频分享链接")
     if _use_gateway():
-        return _gateway_media_transcribe(video_path, url, force_refresh)
+        return _gateway_media_transcribe(video_path, url, force_refresh, asr_options)
     payload: dict[str, Any] = {"video_path": video_path, "url": url}
     if force_refresh is not None:
         payload["force_refresh"] = force_refresh
+    payload.update(asr_options)
     if _routed_intent(args):
         payload["routed_intent"] = _routed_intent(args)
     try:

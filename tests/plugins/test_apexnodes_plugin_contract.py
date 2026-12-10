@@ -71,8 +71,10 @@ CONTRACT_PATH = REPO_ROOT / "tests" / "contracts" / "plugin_tools_contract.json"
 # 新行为 music_verified_cache:按 SHA-256 存进 tool-cache/music,字节对不上就报错、不留文件，签名链接不进结果。
 # v21(hc-1315):video_breakdown 听原片前 300 秒的声音(音效、配乐、环境声),两条腿各加一个
 # 听声音端点(/media/audio-tags、/tools/v1/audio/tags);平台没开时 404,复刻卡照旧不带声音列。
-EXPECTED_CONTRACT_SHA256 = "edac49c0a6df630e3ba77154d50b3d0d2ea6eea0b6f0ace974e8bb1592ad17ed"
-EXPECTED_CONTRACT_VERSION = 21
+# v22(hc-1375):media_transcribe 加 hotwords(热词)和 speakers(分人),两条腿给了才带上、不给不补;
+# 服务端回的 asr_options(用上了没有)两条腿都放进结果(asr_options_passthrough)。
+EXPECTED_CONTRACT_SHA256 = "10ee259baf66506aa16a959f9e95e2aac5ef000661ec432a25112bf1cf6bac43"
+EXPECTED_CONTRACT_VERSION = 22
 
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
 
@@ -564,6 +566,38 @@ def _check_force_refresh_passthrough(h, tool_name, _spec):
     plain_asr = next(call for call in reversed(plain_calls) if _submits_transcription(call.path))
     assert "force_refresh" not in (plain_asr.body or {})
     assert not plain_asr.form_data
+
+
+def _check_asr_options_passthrough(h, tool_name, _spec):
+    """hc-1375: hotwords (empty entries dropped, order kept) and speakers reach the transcribe call
+    only when given; the server's asr_options answer lands in the tool result on both legs."""
+    used = {"hotwords": 2, "speakers": 2}
+
+    def canned(path: str):
+        if not (path.endswith("/transcribe") or path.startswith("/tools/v1/asr/jobs")):
+            return type(h)._canned(path)
+        if h.leg == "legacy":
+            return {"ok": True, "transcript": "小米SU7 卖 29.99万", "title": "", "asr_options": used}
+        return _asr_answer(path, {"ok": True, "text": "小米SU7 卖 29.99万", "duration_seconds": 3.0, "asr_options": used})
+
+    h._canned = canned  # type: ignore[method-assign]
+    args = h.probe_args(tool_name)
+    args["hotwords"] = [" 小米SU7 ", "", "29.99万"]
+    args["speakers"] = 2
+    result, calls = h.invoke(tool_name, args)
+    asr_call = next(call for call in reversed(calls) if _submits_transcription(call.path))
+    if h.leg == "gateway" and asr_call.files is not None:
+        assert asr_call.form_data == {"hotwords": json.dumps(["小米SU7", "29.99万"], ensure_ascii=False), "speakers": "2"}
+    else:
+        assert (asr_call.body["hotwords"], asr_call.body["speakers"]) == (["小米SU7", "29.99万"], 2)
+    assert result["asr_options"] == used
+
+    h._canned = type(h)._canned  # type: ignore[method-assign]
+    result, plain_calls = h.invoke(tool_name, h.probe_args(tool_name))
+    plain_asr = next(call for call in reversed(plain_calls) if _submits_transcription(call.path))
+    assert not {"hotwords", "speakers"} & set(plain_asr.body or {})
+    assert not plain_asr.form_data
+    assert "asr_options" not in result
 
 
 def _required_args_check(error_args: dict):
@@ -1253,6 +1287,8 @@ BEHAVIOR_CHECKS = {
     "routed_intent_passthrough": _check_routed_intent_passthrough,
     "delivery_format_normalized_passthrough": _check_delivery_format_normalized_passthrough,
     "force_refresh_passthrough": _check_force_refresh_passthrough,
+    # hc-1375 (v22): hotwords and speakers (both legs).
+    "asr_options_passthrough": _check_asr_options_passthrough,
     "urls_or_creator_url_required": _required_args_check({}),
     "url_or_image_urls_required": _required_args_check({}),
     "job_id_required": _required_args_check({}),
