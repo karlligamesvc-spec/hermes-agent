@@ -43,9 +43,9 @@ import functools
 
 # platform -> (hermes-official-plugins commit, plugin version) of the copy in plugins/platforms/<platform>.
 VENDORED: dict[str, tuple[str, str]] = {
-    "feishu": ("5704038b05eb6ff476036b2eef03c02aed6a91c6", "2.0.0"),
+    "feishu": ("e4bebe24b33aabd1680aec8409b6d79699b3a8d0", "2.0.0"),
     "weixin": ("d491bd91ef74d7e8791b1dda7d9600ca1a26add5", "2.0.0"),
-    "qqbot": ("38452528e1d9dc5fa4e09c2ca66efbe9431257c1", "2.0.0"),
+    "qqbot": ("e4bebe24b33aabd1680aec8409b6d79699b3a8d0", "2.0.0"),
 }
 
 
