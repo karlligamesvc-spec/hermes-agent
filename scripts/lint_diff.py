@@ -558,6 +558,26 @@ def _tool_report(
     return "\n".join(lines), new
 
 
+def _excuse_upstream_ty(blocking: list[dict], upstream_blocking: list[dict]) -> tuple[list[dict], list[dict]]:
+    """ApexNodes hc-1344 (the hc-911 rule, applied to ty): on an upstream-sync PR an error blocks only
+    if it is also new against the merged upstream release. Both lists come from the same HEAD
+    report, so (path, line, rule, message) names one diagnostic; matching is a multiset.
+    Returns ``(still_blocking, excused)``."""
+    def key(e: dict) -> tuple[str, int, str, str]:
+        return e["path"], int(e.get("line") or 0), e["rule"], e["message"]
+
+    also_new = Counter(key(e) for e in upstream_blocking)
+    still: list[dict] = []
+    excused: list[dict] = []
+    for e in blocking:
+        if also_new[key(e)] > 0:
+            also_new[key(e)] -= 1
+            still.append(e)
+        else:
+            excused.append(e)
+    return still, excused
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-ruff", type=Path, required=True)
@@ -593,6 +613,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument(
         "--output", type=Path, help="Write summary to this file instead of stdout"
+    )
+    # ApexNodes hc-1344: an upstream-sync PR's ty gate runs twice (scripts/ci/lint_baseline.py).
+    ap.add_argument(
+        "--blocking-ty-out", type=Path, default=None,
+        help="Write the new blocking ty entries as JSON instead of failing on them",
+    )
+    ap.add_argument(
+        "--upstream-blocking-ty", type=Path, default=None,
+        help="JSON from --blocking-ty-out against the merged upstream release; an entry not in it is excused",
     )
     args = ap.parse_args(argv)
 
@@ -634,6 +663,11 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         blocking_ty = []
+    excused_ty: list[dict] = []
+    if args.upstream_blocking_ty is not None:  # ApexNodes hc-1344
+        blocking_ty, excused_ty = _excuse_upstream_ty(
+            blocking_ty, json.loads(args.upstream_blocking_ty.read_text(encoding="utf-8"))
+        )
 
     buf: list[str] = [f"# 🔎 Lint report: `{args.head_ref}` vs `{args.base_ref}`\n"]
     if args.note:
@@ -642,6 +676,8 @@ def main(argv: list[str] | None = None) -> int:
         buf.append("_ty gate unavailable: base ty report missing or empty._\n")
     elif blocking_ty:
         buf.append(_section("❌ Blocking ty regressions", blocking_ty, limit=50))
+    if excused_ty:  # ApexNodes hc-1344
+        buf.append(_section("As on the merged upstream release (sync baseline, not blocking)", excused_ty, limit=50))
     buf.append(ruff_md)
     buf.append(ty_md)
     if args.fail_on_new_ty:
@@ -671,6 +707,9 @@ def main(argv: list[str] | None = None) -> int:
         if not base_ty_avail:
             print("ty gate failed closed: base ty report unavailable", file=sys.stderr)
             return 2
+        if args.blocking_ty_out is not None:  # ApexNodes hc-1344: data for the sync comparison
+            args.blocking_ty_out.write_text(json.dumps(blocking_ty), encoding="utf-8")
+            return 0
         if blocking_ty:
             _emit_blocking_ty_errors(blocking_ty)
             return 1

@@ -565,6 +565,8 @@ def _write_and_run_diff(
     fail_on_new_ty: bool = False,
     ignore_rules: list[str] | tuple[str, ...] = (),
     exclude_prefixes: list[str] | tuple[str, ...] = (),
+    blocking_out: Path | None = None,
+    upstream_blocking: Path | None = None,
 ) -> tuple[int, Path, Path]:
     """Write base/head report JSON + rename/line/token maps under ``out_dir`` and invoke ``scripts/lint_diff.py``."""
     head_dir = out_dir / "head"
@@ -610,8 +612,58 @@ def _write_and_run_diff(
         diff_cmd.extend(["--ty-ignore-rule", rule])
     for prefix in exclude_prefixes:
         diff_cmd.extend(["--ty-exclude-prefix", prefix])
+    if blocking_out is not None:  # ApexNodes hc-1344
+        diff_cmd.extend(["--blocking-ty-out", str(blocking_out)])
+    if upstream_blocking is not None:  # ApexNodes hc-1344
+        diff_cmd.extend(["--upstream-blocking-ty", str(upstream_blocking)])
     proc = subprocess.run(diff_cmd, cwd=repo, check=False, timeout=120)
     return proc.returncode, head_dir, base_dir
+
+
+def _upstream_blocking_ty(
+    repo: Path,
+    upstream_rev: str,
+    head: str | None,
+    head_ty: str,
+    ty_bin: str | list[str],
+    *,
+    ty_python: Path,
+    ignore_rules: list[str] | tuple[str, ...],
+    exclude_prefixes: list[str] | tuple[str, ...],
+    out_dir: Path,
+) -> Path:
+    """ApexNodes hc-1344 (the hc-911 rule, applied to ty): the blocking ty errors HEAD has that are
+    new against the upstream release an upstream-sync PR merges, written to a JSON file for
+    ``lint_diff.py --upstream-blocking-ty``. An error new against the fork base but not against
+    the release is code the release brought in as is. Raises RuntimeError when the comparison
+    cannot be made, so the gate fails closed."""
+    upstream_sha = _resolve_sha(repo, upstream_rev)
+    _, _, renames, changes = _diff_python_changes(repo, upstream_sha, head)
+    line_map, base_sigs, head_sigs = _build_diff_context(repo, upstream_sha, head, changes, renames)
+    with _base_worktree(repo, upstream_sha) as wt:
+        upstream_ty = _run_ty(wt, None, ty_bin, ty_python=ty_python)
+    blocking = out_dir / "blocking-ty.json"
+    rc, _, _ = _write_and_run_diff(
+        repo,
+        out_dir,
+        head_ruff="[]",
+        head_ty=head_ty,
+        base_ruff="[]",
+        base_ty=upstream_ty,
+        renames=renames,
+        line_map=line_map,
+        base_sigs=base_sigs,
+        head_sigs=head_sigs,
+        base_ref=upstream_sha[:12],
+        head_ref=head or "working-tree",
+        fail_on_new_ty=True,
+        ignore_rules=ignore_rules,
+        exclude_prefixes=exclude_prefixes,
+        blocking_out=blocking,
+    )
+    if rc != 0 or not blocking.is_file():
+        raise RuntimeError(f"ty comparison against upstream {upstream_sha[:12]} failed (rc={rc})")
+    return blocking
 
 
 def cmd_diff(args: argparse.Namespace) -> int:
@@ -642,6 +694,19 @@ def cmd_diff(args: argparse.Namespace) -> int:
                 allow_cache=args.ty_python is None,
                 full_ty_on_miss=fail_ty,
             )
+            upstream_blocking = None
+            if args.upstream_base and fail_ty:  # ApexNodes hc-1344
+                upstream_blocking = _upstream_blocking_ty(
+                    repo,
+                    args.upstream_base,
+                    "HEAD",
+                    head_ty,
+                    args.ty_bin,
+                    ty_python=ty_python,
+                    ignore_rules=ignore_rules,
+                    exclude_prefixes=exclude_prefixes,
+                    out_dir=out_dir / "upstream",
+                )
     except RuntimeError as exc:
         _atomic_write_text(
             summary_path,
@@ -668,6 +733,7 @@ def cmd_diff(args: argparse.Namespace) -> int:
         fail_on_new_ty=fail_ty,
         ignore_rules=ignore_rules,
         exclude_prefixes=exclude_prefixes,
+        upstream_blocking=upstream_blocking,
     )
     print(note)
     print(f"HEAD ruff: {(head_dir / 'ruff.json').stat().st_size} bytes")
@@ -704,6 +770,24 @@ def cmd_ty_gate(args: argparse.Namespace) -> int:
         print(f"ty gate failed: {exc}", file=sys.stderr)
         return 2
     with tempfile.TemporaryDirectory(prefix="hermes-ty-gate-") as tmp:
+        upstream_blocking = None
+        if args.upstream_base:  # ApexNodes hc-1344
+            try:
+                with _ty_analysis_python(args.ty_python) as ty_python:
+                    upstream_blocking = _upstream_blocking_ty(
+                        repo,
+                        args.upstream_base,
+                        args.head,
+                        head_ty,
+                        ty_cmd,
+                        ty_python=ty_python,
+                        ignore_rules=DEFAULT_TY_IGNORE_RULES,
+                        exclude_prefixes=DEFAULT_TY_EXCLUDE_PREFIXES,
+                        out_dir=Path(tmp) / "upstream",
+                    )
+            except RuntimeError as exc:
+                print(f"ty gate failed: {exc}", file=sys.stderr)
+                return 2
         rc, _, _ = _write_and_run_diff(
             repo,
             Path(tmp),
@@ -720,6 +804,7 @@ def cmd_ty_gate(args: argparse.Namespace) -> int:
             fail_on_new_ty=True,
             ignore_rules=DEFAULT_TY_IGNORE_RULES,
             exclude_prefixes=DEFAULT_TY_EXCLUDE_PREFIXES,
+            upstream_blocking=upstream_blocking,
         )
         if rc == 0:
             scope = (
@@ -766,11 +851,15 @@ def main(argv: list[str] | None = None) -> int:
     p_diff.add_argument("--fail-on-new-ty", action="store_true")
     p_diff.add_argument("--ty-ignore-rule", action="append", default=[])
     p_diff.add_argument("--ty-exclude-prefix", action="append", default=[])
+    # ApexNodes hc-1344 (the hc-911 rule): an upstream-sync PR's ty error blocks only if it is also
+    # new against the merged release (scripts/ci/upstream_sync_baseline.py prints it).
+    p_diff.add_argument("--upstream-base", default=None, help="the upstream release an upstream-sync PR merges")
     p_diff.set_defaults(func=cmd_diff)
 
     p_gate = sub.add_parser("ty-gate", help="run the blocking ty new-error gate locally (used by scripts/check)")
     p_gate.add_argument("--base", default=None)
     p_gate.add_argument("--head", default=None)
+    p_gate.add_argument("--upstream-base", default=None, help="ApexNodes hc-1344: as diff --upstream-base")
     p_gate.set_defaults(func=cmd_ty_gate)
 
     args = parser.parse_args(argv)

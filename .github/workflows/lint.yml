@@ -196,6 +196,9 @@ jobs:
         if: ${{ !cancelled() && steps.base.outcome == 'success' }}
         env:
           HEAD_REF: ${{ github.head_ref || github.ref_name }}
+          # ApexNodes hc-1344 (the hc-911 rule): on an upstream-sync PR a ty error blocks only if it
+          # is also new against the merged release; empty on an ordinary PR.
+          UPSTREAM: ${{ steps.upstream.outputs.commit }}
         run: |
           R="$RUNNER_TEMP/lint-reports"
           set +e
@@ -205,7 +208,7 @@ jobs:
             --head-ref "$HEAD_REF" \
             --baseline-dir "$RUNNER_TEMP/lint-baseline" \
             --out-dir "$R" \
-            --ty-gate
+            --ty-gate ${UPSTREAM:+--upstream-base "$UPSTREAM"}
           rc=$?
           set -e
           if [ -f "$R/summary.md" ]; then
