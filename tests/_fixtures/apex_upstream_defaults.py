@@ -24,6 +24,10 @@ the fork behaviour it protects, and fails on a stale suite entry.
   whose premise is the platform's absence from the tree itself (a ``Platform`` name that does not resolve, a
   process without the platform's tools) has no switch to turn: :data:`BUNDLED_PLATFORM_SKIPS` skips it while
   the bundled copy exists, and it runs again once the fork stops bundling that platform.
+* Catalog defaults (hc-1344, ``apex_overlay/default_plugin_allowlist.py``): a catalog plugin marked ``default``
+  installs by itself only when APEX lists it, and the list is empty. Upstream's default-plugin suites build
+  their own default entries and test how they are picked, installed, recorded and retried; they run with
+  every default allowed.
 
 Registered from pyproject.toml ``addopts`` (``-p tests._fixtures.apex_upstream_defaults``) so
 upstream test files stay byte-identical.
@@ -63,6 +67,16 @@ def _im_platforms_left_core(monkeypatch):
     monkeypatch.setattr(bundled_im_plugins, "core_bundles", lambda platform: False)
 
 
+def _catalog_defaults_install(monkeypatch):
+    # Not through the test's own monkeypatch: the ensure suite calls monkeypatch.undo() mid-test and expects
+    # its defaults again after it. No test patches the allowlist, so its own undo at the end restores it.
+    from apex_overlay import default_plugin_allowlist
+
+    own = pytest.MonkeyPatch()
+    own.setattr(default_plugin_allowlist, "allows", lambda name: True)
+    return own.undo
+
+
 UPSTREAM_DEFAULT_SUITES = {
     "tests/hermes_cli/test_config_secret_refs.py": _secret_refs_on,
     "tests/hermes_cli/test_set_config_value.py": _secret_refs_on,
@@ -73,6 +87,11 @@ UPSTREAM_DEFAULT_SUITES = {
     "tests/hermes_cli/test_left_core_feishu.py": _im_platforms_left_core,
     "tests/hermes_cli/test_left_core_qqbot.py": _im_platforms_left_core,
     "tests/hermes_cli/test_left_core_weixin.py": _im_platforms_left_core,
+    "tests/hermes_cli/test_boot_bootstrap_default_recheck.py": _catalog_defaults_install,
+    "tests/hermes_cli/test_default_plugin_install_backoff.py": _catalog_defaults_install,
+    "tests/hermes_cli/test_default_plugins.py": _catalog_defaults_install,
+    "tests/hermes_cli/test_default_plugins_ensure.py": _catalog_defaults_install,
+    "tests/hermes_cli/test_default_plugins_timeout.py": _catalog_defaults_install,
 }
 
 _MOVED_PLATFORM_ROUTE = (
@@ -114,6 +133,9 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture(autouse=True)
 def _apex_upstream_defaults(request, monkeypatch):
+    undo = None
     if restore := upstream_default_for(request.node.path):
-        restore(monkeypatch)
+        undo = restore(monkeypatch)  # a restore made outside the test's monkeypatch returns its undo
     yield
+    if undo is not None:
+        undo()

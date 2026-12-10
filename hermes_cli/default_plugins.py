@@ -96,8 +96,13 @@ def start_waits_for(entry) -> bool:
 
 def _filter_defaults(entries: list) -> list:
     from hermes_cli.plugin_catalog import DEFAULT_TIERS
+    try:  # ApexNodes hc-1344: only the defaults APEX lists install by themselves (apex_overlay/default_plugin_allowlist.py)
+        from apex_overlay.default_plugin_allowlist import allows
+    except ImportError:  # a tree without the APEX overlay: every default
+        allows = None
     return [entry for entry in entries
-            if entry.default and entry.tier in DEFAULT_TIERS and _runs_here(entry) and not _core_still_ships(entry)]
+            if entry.default and entry.tier in DEFAULT_TIERS and _runs_here(entry) and not _core_still_ships(entry)
+            and (allows is None or allows(entry.name))]
 
 
 def default_entries() -> list:
