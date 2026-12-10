@@ -103,7 +103,8 @@ gate_check() {
 import pathlib, sys
 sys.path.insert(0, "/opt/hermes")
 try:
-    import yaml
+    # v1 images ship no PyYAML; utils.fast_safe_load is how v1 itself reads plugin manifests.
+    from utils import fast_safe_load
     from hermes_cli.plugins_manifest import requires_hermes_error, running_hermes_version
 except Exception as exc:
     print(f"gate_api=absent ({type(exc).__name__})")
@@ -114,7 +115,7 @@ for name in ("feishu", "qqbot", "weixin"):
     if not manifest.is_file():
         print(f"{name}=no-manifest")
         continue
-    err = requires_hermes_error(yaml.safe_load(manifest.read_text()) or {})
+    err = requires_hermes_error(fast_safe_load(manifest.read_text(encoding="utf-8")) or {})
     print(f"{name}=" + ("ok" if err is None else f"BLOCKED ({err})"))
 ' 2>&1 | sed "s/^/[gate:$label] /" | tee -a "$SUMMARY"
 }
