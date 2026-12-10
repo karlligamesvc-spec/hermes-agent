@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { endSessionReveal, revealDeveloperViewForSession } from '@/app/shell/product-policy'
 import { setRuntimeI18nLocale } from '@/i18n'
 import type { Locale } from '@/i18n/types'
 import { setSingleThreadFlagForTest } from '@/store/single-thread'
@@ -524,6 +525,7 @@ describe('hc-1324: /journey in single-thread product mode', () => {
   }
 
   afterEach(() => {
+    endSessionReveal()
     setMode('switch-off')
     setRuntimeI18nLocale('en')
   })
@@ -575,5 +577,20 @@ describe('hc-1324: /journey in single-thread product mode', () => {
     expect(
       filterDesktopCommandsCatalog({ pairs: [['/journey', 'Memory graph']] }).pairs?.map(([command]) => command)
     ).toEqual(['/journey'])
+  })
+
+  // hc-1349: the fold follows the policy table's closed pages, so the session reveal opens it with the page.
+  it('product mode with 「临时看开发者视图」 out: /journey opens the memory graph until the view is put away', () => {
+    setMode('product')
+    revealDeveloperViewForSession()
+
+    expect(resolveDesktopCommand('/journey')?.surface).toEqual({ kind: 'action', action: 'journey' })
+    expect(isDesktopSlashSuggestion('/journey')).toBe(true)
+    expect(desktopSlashUnavailableMessage('/journey')).toBeNull()
+
+    endSessionReveal()
+
+    expect(resolveDesktopCommand('/journey')?.surface.kind).toBe('unavailable')
+    expect(isDesktopSlashSuggestion('/journey')).toBe(false)
   })
 })

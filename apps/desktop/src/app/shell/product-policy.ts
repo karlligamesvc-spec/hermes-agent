@@ -6,8 +6,9 @@
  * their shortcuts and ⌘K rows), product-mode-gate.ts (the plugin
  * contributions held back), product-settings.ts (the Settings tabs kept) and
  * product-route-gate.tsx with use-overlay-routing.ts (the pages and overlays
- * closed). They now read `PRODUCT_POLICY` below, and the tests pin this table
- * (product-policy.test.ts) instead of each module's lists.
+ * closed). They now read `PRODUCT_POLICY` below, and so does hc-1324's
+ * `/journey` fold (lib/desktop-slash-commands.ts, by the page it opens); the
+ * tests pin this table (product-policy.test.ts) instead of each module's lists.
  *
  * The idea is upstream v1's Simple layout (apps/desktop/src/store/interface-mode.ts),
  * borrowed as an idea only: none of its shell, navigation or sidebar groups.
