@@ -191,10 +191,8 @@ const APEX_PRODUCT_DEFAULTS = {
   'agent.image_input_mode': 'auto',
   'agent.response_language': 'display',
   'agent.max_turns': 500,
-  // hc-1344: v0.23.6 cut the engine's wait for an answer to a clarify question from an hour to
-  // 90 seconds. APEX Desktop gives the user ten minutes: a question is the agent stopping to ask
-  // them something, and 90 s is often shorter than reading it. A reply typed instead of an
-  // answer still cancels the question at once (engine behaviour, unchanged).
+  // hc-1344: v0.23.6 cut the clarify wait from an hour to 90 s, often shorter than reading the
+  // question; Desktop gives ten minutes. A typed reply still cancels the question at once.
   'agent.clarify_timeout': 600,
   'delegation.max_iterations': 250,
   // hc-687: Desktop is the deep-work surface, so retain v0.20's full output
