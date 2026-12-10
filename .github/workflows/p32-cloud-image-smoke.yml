@@ -1,0 +1,114 @@
+# p32 (APEX cloud image from fork main) — CI-only smoke on a throwaway branch.
+# NOT FOR MERGE. Builds the cloud hotfix line (OLD) and the v1 candidate (NEW)
+# with the same `docker build` arguments APEX's scripts/build_native_agent_image.sh
+# uses, then runs each image the way APEX runs a cloud assistant and records the
+# differences. No registry login, no push: the images die with the runner.
+name: p32 cloud image smoke (not for merge)
+
+on:
+  push:
+    branches: [claude/p32-cloud-image-smoke]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p32-cloud-image-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: ${{ matrix.line }} image
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - line: old
+            pin_var: OLD_PIN
+            tag_var: OLD_UPSTREAM_TAG
+          - line: new
+            pin_var: NEW_PIN
+            tag_var: NEW_UPSTREAM_TAG
+    steps:
+      - name: Checkout harness
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          path: harness
+          sparse-checkout: |
+            .github/p32-smoke
+          sparse-checkout-cone-mode: false
+
+      - name: Resolve pin
+        id: pin
+        run: |
+          set -euo pipefail
+          . harness/.github/p32-smoke/pins.env
+          pin="${${{ matrix.pin_var }}}"
+          tag="${${{ matrix.tag_var }}}"
+          case "$pin" in (*[!0-9a-f]*|"") echo "bad pin"; exit 2;; esac
+          [ "${#pin}" -eq 40 ] || { echo "pin must be a full sha"; exit 2; }
+          echo "pin=$pin" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "image=hermes-agent:p32-${{ matrix.line }}-${pin:0:8}" >> "$GITHUB_OUTPUT"
+
+      - name: Free runner disk
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true
+          docker system prune -af >/dev/null 2>&1 || true
+          df -h / | tail -1
+
+      - name: Checkout fork at pin
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          ref: ${{ steps.pin.outputs.pin }}
+          path: src
+          fetch-depth: 1
+
+      - name: Build (same arguments as APEX build_native_agent_image.sh)
+        env:
+          PIN: ${{ steps.pin.outputs.pin }}
+          TAG: ${{ steps.pin.outputs.tag }}
+          IMAGE: ${{ steps.pin.outputs.image }}
+        run: |
+          set -euo pipefail
+          test "$(git -C src rev-parse HEAD)" = "$PIN"
+          start=$(date +%s)
+          DOCKER_BUILDKIT=1 docker build \
+            --build-arg "HERMES_GIT_SHA=${PIN}" \
+            --build-arg "HERMES_MANAGED_RUNTIME=1" \
+            --label "org.hermes.framework=hermes-agent" \
+            --label "org.hermes.runtime_version=${TAG}" \
+            --label "org.hermes.fork_repo=karlligamesvc-spec/hermes-agent" \
+            --label "org.hermes.fork_revision=${PIN}" \
+            --label "org.opencontainers.image.source=https://github.com/karlligamesvc-spec/hermes-agent" \
+            --label "org.opencontainers.image.version=${TAG}" \
+            --label "org.opencontainers.image.revision=${PIN}" \
+            -t "$IMAGE" src 2>&1 | tee build.log
+          echo "build_seconds=$(( $(date +%s) - start ))" | tee build-time.txt
+          grep -i -E "warn|deprecat|unused|HERMES_GIT_SHA" build.log | head -40 > build-warnings.txt || true
+          df -h / | tail -1
+
+      - name: Smoke
+        env:
+          IMAGE: ${{ steps.pin.outputs.image }}
+        run: |
+          set -uo pipefail
+          mkdir -p report
+          cp build-time.txt build-warnings.txt report/
+          tail -n 60 build.log > report/build-log-tail.txt
+          bash harness/.github/p32-smoke/smoke.sh "${{ matrix.line }}" "$IMAGE" report
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat report/build-time.txt report/summary.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: p32-smoke-${{ matrix.line }}
+          path: report
+          retention-days: 14
