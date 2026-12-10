@@ -896,6 +896,15 @@ def disable_suspicious_mcp_servers(results: dict[str, Any], quiet: bool) -> None
         _persist_migration(config)
 
 
+def _upstream_owns_child_budget(_delegation: dict[str, Any]) -> bool:
+    """Step 57 may clear ``delegation.max_iterations``. Upstream always may; the hook spares APEX Desktop's own value."""
+    try:  # ApexNodes hc-1344: APEX Desktop's own 250 is not upstream's old default (apex_overlay/desktop_child_budget.py)
+        from apex_overlay.desktop_child_budget import keeps_child_budget
+    except ImportError:  # a tree without the APEX overlay: upstream's step
+        return True
+    return not keeps_child_budget(read_raw_config())
+
+
 MIGRATIONS: tuple[tuple[int, Callable[[dict[str, Any], bool], None]], ...] = (
     (12, _migrate_to_12),
     (13, _migrate_to_13),
@@ -1049,6 +1058,7 @@ MIGRATIONS: tuple[tuple[int, Callable[[dict[str, Any], bool], None]], ...] = (
     # delegated work mid-task; a value the user picked themselves is kept.
     (57, _rewrite_stale_default(
         section="delegation", key="max_iterations", old=250, new=None,
+        extra_guard=_upstream_owns_child_budget,  # ApexNodes hc-1344
         added="removed delegation.max_iterations=250 (now unlimited)",
         message=(
             "  ✓ Subagents now have no iteration cap by default (delegation.max_iterations was the old "
