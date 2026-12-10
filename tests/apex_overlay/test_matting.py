@@ -82,11 +82,14 @@ def test_the_weights_download_once_license_first_and_a_corrupt_download_never_la
     served = _fixture_lock(tmp_path, monkeypatch, weights)
     folder = media_tools.tool_cache('matting') / hashlib.sha256(weights).hexdigest()
 
-    _serve(monkeypatch, {url: b'broken' for url in served})
-    with pytest.raises(ValueError, match='checksum mismatch'):
-        media_tools.ensure_matting()
-    assert not folder.exists() or list(folder.iterdir()) == []
-    assert media_tools.matting_weights_ready() is False
+    truncated = {url: b'broken' for url in served}
+    same_size = {url: data[:-1] + bytes([data[-1] ^ 1]) for url, data in served.items()}  # only the hash can tell
+    for corrupt in (truncated, same_size):
+        _serve(monkeypatch, corrupt)
+        with pytest.raises(ValueError, match='checksum mismatch'):
+            media_tools.ensure_matting()
+        assert not folder.exists() or list(folder.iterdir()) == []
+        assert media_tools.matting_weights_ready() is False
 
     asked = _serve(monkeypatch, served)
     path = media_tools.ensure_matting()
