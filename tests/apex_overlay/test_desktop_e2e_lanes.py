@@ -33,9 +33,10 @@ LANES = {
     "e2e-desktop-core": ("apps/desktop/e2e/core/playwright.config.ts", "e2e_desktop_core", False),
     "e2e-desktop-update": ("apps/desktop/e2e/update/playwright.config.ts", "e2e_desktop_update", True),
 }
-# Upstream's release exclusions: the deferred legacy Desktop E2E (e2e-desktop) only. Since v0.23.5 the
-# PR-only checks are steps of repo-guards, which runs on every event (tests/ci/test_required_results.py).
-UPSTREAM_EXCLUDED = {"e2e-desktop"}
+# Upstream's release exclusions: none since v1.0.0, which deleted the deferred legacy Desktop E2E
+# (e2e-desktop). Since v0.23.5 the PR-only checks are steps of repo-guards, which runs on every event
+# (tests/ci/test_required_results.py).
+UPSTREAM_EXCLUDED: set[str] = set()
 
 _spec = importlib.util.spec_from_file_location("required_results", REPO / "scripts/ci/required_results.py")
 rr = importlib.util.module_from_spec(_spec)
@@ -97,8 +98,7 @@ def test_selected_lane_skip_passes_the_gate_exactly_while_deferred(job, release)
     ci = _ci()
     needs = {name: {"result": "success"} for name in ci["jobs"]["all-checks-pass"]["needs"]}
     needs["detect"] = {"result": "success", "outputs": {k: "true" for k in ci["jobs"]["detect"]["outputs"]}}
-    for skipped in ("e2e-desktop", job):
-        needs[skipped] = {"result": "skipped"}
+    needs[job] = {"result": "skipped"}
     consumer = LANES[job][2]
     expected = _absent(job) or (not release and not consumer)
     assert rr.evaluate_gate(needs, release=release)["ok"] is expected

@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url'
 
 import { defineConfig } from 'vitest/config'
 
+import { workerSlotLimit } from '../scripts/vitest-worker-slots.mjs'
+
 // ApexNodes hc-911: apps/desktop stays on the APEX baseline (paired Mac arm64/x64 + Windows x64
 // NSIS release), which does not carry these upstream Desktop modules. A test file is excluded only
 // while EVERY path it cites is absent, so porting one brings the test back
@@ -48,8 +50,9 @@ const baselineExcludes = Object.entries(APEX_DESKTOP_BASELINE)
   .filter(([, paths]) => paths.every(path => !existsSync(repo + path)))
   .map(([file]) => file)
 
-export default defineConfig({
+export default defineConfig(async () => ({
   test: {
+    maxWorkers: await workerSlotLimit(),
     environment: 'node',
     // ApexNodes hc-911: the fork runs JS & TS on standard GitHub-hosted runners, not upstream's 32-core
     // pool. Tests that spawn a cold Python and Git (update-ui.test.mjs's staged-main probe: 1.9s on a dev
@@ -58,4 +61,4 @@ export default defineConfig({
     include: ['**/*.test.ts', '**/*.test.mjs'],
     exclude: ['**/node_modules/**', ...baselineExcludes],
   },
-})
+}))
