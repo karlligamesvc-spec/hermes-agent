@@ -213,6 +213,9 @@ const APEX_PRODUCT_DEFAULTS = {
   // reads browser.headed for browser_exec's launch). Add-only below, so a user who sets it false
   // keeps the headless browser. Cloud reads its own config and is unaffected.
   'browser.headed': true,
+  // APEX never borrows another app's login. The engine default (true) reads the Claude Code login for every
+  // model list and can call Anthropic with it and rotate it; false also stops the Codex CLI take-over.
+  'auth.adopt_external_logins': false,
   timezone: ''
 }
 
@@ -267,6 +270,9 @@ const SEED_PRODUCT_DEFAULTS_BLOCK =
   '# hc-1179: drive the browser as a visible window so sign-ins can be handed to the user.\n' +
   'browser:\n' +
   '  headed: true\n' +
+  '# Never read or refresh the Claude Code / Codex CLI logins kept on this computer.\n' +
+  'auth:\n' +
+  '  adopt_external_logins: false\n' +
   "timezone: ''\n" +
   '_apex_budget_defaults_version: 2\n'
 
