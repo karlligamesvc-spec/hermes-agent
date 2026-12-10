@@ -130,6 +130,12 @@ def test_template_seeded_config_changes_no_shipped_default_but_the_model(tmp_pat
     assert cfg.seed_config_file(home / "config.yaml")
 
     seeded = yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
-    assert {row["setting"].split(".")[0] for row in off_default_settings(seeded)} <= {"model"}
+    # ApexNodes hc-1344: APEX's template sets a few product values on purpose (exact paths, listed with
+    # their reasons); every one must still be set there, and nothing else beyond the model.
+    from tests._fixtures.apex_template_settings import APEX_TEMPLATE_SETTINGS, without_apex_template_settings
+
+    assert APEX_TEMPLATE_SETTINGS <= {row["setting"] for row in off_default_settings(seeded)}
+    rows = without_apex_template_settings(off_default_settings(seeded))
+    assert {row["setting"].split(".")[0] for row in rows} <= {"model"}
     assert cfg.load_config()["agent"]["max_turns"] == DEFAULT_CONFIG["agent"]["max_turns"]
 

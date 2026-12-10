@@ -66,7 +66,11 @@ def test_the_daily_snapshot_names_only_changed_shipped_settings(direct_runtime, 
     # The unchanged install template is Hermes-written; an explicit empty fallback list (default null) is a choice.
     template = hermes_yaml.safe_load((Path(__file__).resolve().parents[2] / "cli-config.yaml.example").read_text(
         encoding="utf-8-sig"))
-    assert {row["origin"] for row in off_default_settings(template)} <= {"former_default"}
+    # ApexNodes hc-1344: APEX's template also sets a few product values on purpose (exact paths).
+    from tests._fixtures.apex_template_settings import without_apex_template_settings
+
+    assert {row["origin"] for row in without_apex_template_settings(off_default_settings(template))} <= {
+        "former_default"}
     assert off_default_settings({"delegation": {"fallback_providers": []}}) == [
         {"origin": "custom", "setting": "delegation.fallback_providers"}]
 
