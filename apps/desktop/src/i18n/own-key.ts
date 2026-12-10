@@ -1,8 +1,8 @@
 /**
  * Copy for hc-1309: Settings › 模型 for an APEX account in product mode (its
  * own key or 「APEX 模型（自动）」), the plan terms shown when a Token Plan is
- * picked, and the error card's words and button when the weekly credit runs
- * out or the user's own key is refused.
+ * picked, and the error card's words, button and reset time (hc-1347) when
+ * the weekly credit runs out or the user's own key is refused.
  *
  * Kept beside the main catalogs instead of inside them: those files are past
  * the code-health size cap (they may only shrink). Each locale is a whole typed
@@ -73,6 +73,8 @@ export interface OwnKeyCopy {
   usageRowChange: string
   /** Error card: the weekly credit wall's way out. */
   useOwnKeyAction: string
+  /** Error card, under the weekly credit wall's sentence: when the week comes back, in this computer's time (hc-1347). */
+  creditResets: (when: string) => string
   /** Error card: the user's own key failed (billing or auth). */
   openModelSettings: string
   ownKeyBilling: string
@@ -153,6 +155,7 @@ const en: OwnKeyCopy = {
   usageRowOwn: vendor => `Your own key · ${vendor}`,
   usageRowChange: 'Change',
   useOwnKeyAction: 'Use my own key',
+  creditResets: when => `Back at ${when}, your computer’s time.`,
   openModelSettings: 'Model settings',
   ownKeyBilling: 'Your own key’s plan or balance has run out, so your message wasn’t answered.',
   ownKeyAuth:
@@ -211,6 +214,7 @@ const zh: OwnKeyCopy = {
   usageRowOwn: vendor => `你自己的 Key · ${vendor}`,
   usageRowChange: '更换',
   useOwnKeyAction: '用我自己的 Key',
+  creditResets: when => `按你电脑的时间，${when} 恢复。`,
   openModelSettings: '模型设置',
   ownKeyBilling: '你自己的 Key 那边额度或余额不够了，你的消息还没有得到回答。',
   ownKeyAuth: '厂商没有接受你自己的 Key，你的消息还没有得到回答。检查一下 Key 填得对不对、套餐还在不在有效期。'
@@ -277,6 +281,7 @@ const zhHant: OwnKeyCopy = {
   usageRowOwn: vendor => `你自己的 Key · ${vendor}`,
   usageRowChange: '更換',
   useOwnKeyAction: '用我自己的 Key',
+  creditResets: when => `按你電腦的時間，${when} 恢復。`,
   openModelSettings: '模型設定',
   ownKeyBilling: '你自己的 Key 那邊額度或餘額不夠了，你的訊息還沒有得到回答。',
   ownKeyAuth: '廠商沒有接受你自己的 Key，你的訊息還沒有得到回答。檢查一下 Key 填得對不對、方案還在不在有效期。'

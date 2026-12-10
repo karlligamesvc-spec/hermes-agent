@@ -107,6 +107,10 @@ _SEAM_MODULES = (
     "douyin_read",
     # hc-1329 the Douyin login folder: file tools refuse it, the terminal asks first.
     "douyin_guard",
+    # hc-1347 the APEX weekly credit wall's reset time reaches the error card.
+    "credit_reset_time",
+    # hc-1346 a turn no one is watching (cron) makes no paid generation and publishes nothing (switch on).
+    "unattended_gate",
 )
 
 

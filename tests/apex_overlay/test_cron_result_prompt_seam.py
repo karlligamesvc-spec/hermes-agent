@@ -137,13 +137,18 @@ def test_the_page_is_named_only_where_it_is_on_screen(root, signed_in, monkeypat
 
 
 def test_the_settings_page_it_names_is_the_one_desktop_shows():
-    """Settings › 助手与记录 (hc-1133 activity tab) holds 定时运行 in product mode's settings."""
+    """Settings › 助手与记录 (hc-1133 activity tab) holds 定时运行 in product mode's settings.
+
+    hc-1349 moved product mode's Settings list with an account (was product-settings.ts ``PRODUCT_VIEWS``) into
+    the policy table, app/shell/product-policy.ts ``ACCOUNT_SETTINGS_VIEWS``; the array is read as one block.
+    """
     desktop = Path(__file__).parents[2] / "apps" / "desktop" / "src"
     menu = (desktop / "i18n" / "account-menu.ts").read_text(encoding="utf-8")
-    settings = (desktop / "app" / "settings" / "product-settings.ts").read_text(encoding="utf-8")
+    policy = (desktop / "app" / "shell" / "product-policy.ts").read_text(encoding="utf-8")
     nav = (desktop / "i18n" / "zh.ts").read_text(encoding="utf-8")
+    account_views = policy.split("export const ACCOUNT_SETTINGS_VIEWS", 1)[1].split("= [", 1)[1].split("]", 1)[0]
     assert "activity: '助手与记录'" in menu
-    assert "'activity'" in settings.split("const PRODUCT_VIEWS", 1)[1].split("\n", 1)[0]
+    assert "'activity'" in account_views
     assert "'scheduled-runs': '定时运行'" in nav
 
 

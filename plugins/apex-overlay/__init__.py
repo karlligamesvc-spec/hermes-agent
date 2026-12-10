@@ -184,6 +184,12 @@ _TOOL_SEAMS = (
         "file tools may read the Douyin login kept on this computer, and the terminal may run "
         "Douyin's CLI or open its login folder without asking.",
     ),
+    (
+        "credit_reset_time",
+        "apex-overlay: hc-1347 weekly credit reset seam did not fully apply (see prior error). "
+        "When the APEX week is used up, the error card no longer shows when it comes back; the "
+        "relay's own sentence (Monday 00:00 Beijing) still does.",
+    ),
 )
 
 
@@ -308,6 +314,13 @@ _CONTEXT_SEAMS = (
         "prior warning). In Desktop product mode, the agent may try to fill a "
         "login or solve a human check in its browser window itself, instead of "
         "stopping and handing the sign-in to the user.",
+    ),
+    (
+        "unattended_gate",
+        "apex-overlay: hc-1346 unattended gate did not register (see prior "
+        "warning). With desktop_features.unattended_gate on, a scheduled run "
+        "can still make paid generations and publish outward with no one "
+        "watching.",
     ),
 )
 
