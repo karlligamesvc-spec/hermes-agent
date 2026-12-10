@@ -1143,7 +1143,14 @@ async def login_device(name, server_url, oauth_config):
     )
     httpx = sdk_httpx()
     try:
-        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+        from agent.proxy_bypass import is_loopback_url  # health: allow PLC0415 -- next to its only use
+
+        client_kwargs = {"timeout": 10, "follow_redirects": False}
+        if is_loopback_url(server_url):
+            # ApexNodes: a loopback server (the Desktop ChatCut proxy) is never reached through the system
+            # proxy a user in China usually has set; the proxy cannot reach this machine's 127.0.0.1.
+            client_kwargs["trust_env"] = False
+        async with httpx.AsyncClient(**client_kwargs) as client:
             await _discover(client, provider)
             await _register(client, provider, cfg)
             tokens = await _authorize(client, provider, cfg)

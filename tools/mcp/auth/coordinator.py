@@ -938,7 +938,13 @@ class HermesMCPOAuthProvider(_SDKOAuthClientProvider):
                 return True, None
             return (True, asm) if asm else (False, None)
 
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        from agent.proxy_bypass import is_loopback_url  # health: allow PLC0415 -- next to its only use
+
+        client_kwargs = {"timeout": 10.0}
+        if is_loopback_url(server_url):
+            # ApexNodes: as login_device (tools.mcp.auth.flows): loopback discovery never goes through a proxy.
+            client_kwargs["trust_env"] = False
+        async with httpx.AsyncClient(**client_kwargs) as client:
             prm_urls = build_protected_resource_metadata_discovery_urls(None, server_url)
             prm = await _first_valid(prm_urls, "PRM", _parse_prm)
             if prm:
