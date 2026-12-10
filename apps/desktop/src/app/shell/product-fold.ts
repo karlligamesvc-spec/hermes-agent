@@ -41,6 +41,10 @@
  * while the sessions sit right of the chat, the right edge's button while that
  * side is open or holds the sessions, Toggle status bar while the bar is
  * hidden, Toggle terminal / logs while that pane is on screen.
+ *
+ * hc-1349: which controls fold, and which shortcuts and ⌘K rows go with each,
+ * is the policy table's (product-policy.ts); this module only acts on it. A
+ * developer view revealed for the session folds nothing.
  */
 
 import { useStore } from '@nanostores/react'
@@ -49,81 +53,39 @@ import { computed } from 'nanostores'
 import { settingsRowFolded } from '@/app/settings/product-settings'
 import { $paneVisible } from '@/components/pane-shell/tree/store'
 import { $fileBrowserOpen, $panesFlipped } from '@/store/layout'
-import { $singleThreadMode } from '@/store/single-thread'
 import { $statusbarVisible } from '@/store/statusbar-prefs'
 import { titlebarAppActionsClusterCounts, type TitlebarAppActionsSide } from '@/store/titlebar-app-actions'
 
+import {
+  $policyLayers,
+  CONTROL_PALETTE_ROW_PREFIXES,
+  CONTROL_PALETTE_ROWS,
+  CONTROL_SHORTCUTS,
+  type FoldControls,
+  OWN,
+  resolvePolicy
+} from './product-policy'
+
 /** Which developer controls are folded right now (true = off screen, its shortcut inert). */
-export interface ProductFold {
-  devCommands: boolean
-  flip: boolean
-  hud: boolean
-  layout: boolean
-  logs: boolean
-  rightEdge: boolean
-  statusbar: boolean
-  terminal: boolean
-}
+export type ProductFold = FoldControls
 
-const NOTHING_FOLDED: ProductFold = {
-  devCommands: false,
-  flip: false,
-  hud: false,
-  layout: false,
-  logs: false,
-  rightEdge: false,
-  statusbar: false,
-  terminal: false
-}
+const NOTHING_FOLDED: ProductFold = OWN.controls
 
-// Every input is a boolean store, which notifies only when its value flips: a
-// sash drag rewrites the tree every frame, and must not re-render the shell.
+// hc-1349: the policy table (product-policy.ts) decides; the layout inputs are the user's own arrangement. Every
+// layout input is a boolean store, which notifies only when its value flips: a sash drag rewrites the tree every
+// frame, and must not re-render the shell. The layers change only with the mode, the switch or a session reveal.
 export const $productFold = computed(
-  [
-    $singleThreadMode,
-    $panesFlipped,
-    $fileBrowserOpen,
-    $statusbarVisible,
-    $paneVisible('terminal'),
-    $paneVisible('logs')
-  ],
-  (productMode, flipped, rightOpen, statusbarShown, terminalShown, logsShown): ProductFold =>
-    productMode
-      ? {
-          devCommands: true,
-          flip: !flipped,
-          hud: true,
-          layout: true,
-          logs: !logsShown,
-          rightEdge: !flipped && !rightOpen,
-          statusbar: statusbarShown,
-          terminal: !terminalShown
-        }
-      : NOTHING_FOLDED
-)
+  [$policyLayers, $panesFlipped, $fileBrowserOpen, $statusbarVisible, $paneVisible('terminal'), $paneVisible('logs')],
+  (layers, flipped, rightOpen, statusbarShown, terminalShown, logsShown): ProductFold => {
+    const controls = resolvePolicy('controls', layers, { flipped, logsShown, rightOpen, statusbarShown, terminalShown })
 
-/** The shortcut that reaches each folded control. */
-const FOLDED_SHORTCUTS: Readonly<Record<string, keyof ProductFold>> = {
-  'keybinds.openPanel': 'devCommands',
-  'layout.editMode': 'layout',
-  'nav.agents': 'devCommands',
-  'nav.cron': 'devCommands',
-  'nav.messaging': 'devCommands',
-  'nav.profiles': 'devCommands',
-  'nav.skills': 'devCommands',
-  'view.flipPanes': 'flip',
-  'view.newTerminal': 'terminal',
-  'view.showTerminal': 'terminal',
-  'view.toggleHud': 'hud',
-  'view.toggleRightSidebar': 'rightEdge',
-  'view.toggleStatusbar': 'statusbar',
-  'view.toggleTabStrip': 'devCommands',
-  'workspace.openFolder': 'devCommands'
-}
+    return Object.values(controls).some(Boolean) ? controls : NOTHING_FOLDED
+  }
+)
 
 /** A shortcut whose control is folded does nothing (like hc-960's model-picker chord). */
 export function unlessFolded(actionId: string, run: () => void): () => void {
-  const control = FOLDED_SHORTCUTS[actionId]
+  const control = CONTROL_SHORTCUTS[actionId]
 
   return () => {
     if (!control || !$productFold.get()[control]) {
@@ -136,7 +98,7 @@ export function unlessFolded(actionId: string, run: () => void): () => void {
 export function withFoldedShortcuts<T extends Record<string, () => void>>(handlers: T): T {
   const gated: Record<string, () => void> = { ...handlers }
 
-  for (const actionId of Object.keys(FOLDED_SHORTCUTS)) {
+  for (const actionId of Object.keys(CONTROL_SHORTCUTS)) {
     if (gated[actionId]) {
       gated[actionId] = unlessFolded(actionId, gated[actionId])
     }
@@ -155,49 +117,15 @@ export function useFoldedShortcuts(): ReadonlySet<string> {
     return NONE
   }
 
-  return new Set(Object.keys(FOLDED_SHORTCUTS).filter(actionId => fold[FOLDED_SHORTCUTS[actionId]]))
+  return new Set(Object.keys(CONTROL_SHORTCUTS).filter(actionId => fold[CONTROL_SHORTCUTS[actionId]]))
 }
-
-/** Folded ⌘K rows by palette id (contributed rows as `${source}:${id}`, the way the palette keys them). */
-const FOLDED_ROWS: Readonly<Record<string, keyof ProductFold>> = {
-  'core:keybinds.panel': 'devCommands',
-  'core:layout.editMode': 'layout',
-  'core:layout.reset': 'layout',
-  'core:logs.toggle': 'logs',
-  'core:plugins.reload': 'devCommands',
-  'core:profile.export': 'devCommands',
-  'core:profile.import': 'devCommands',
-  'core:session.yolo': 'devCommands',
-  'core:view.showTerminal': 'terminal',
-  'core:view.toggleStatusbar': 'statusbar',
-  'core:view.toggleTabStrip': 'devCommands',
-  'cap-mcp': 'devCommands',
-  'cap-plugins': 'devCommands',
-  'cap-skills': 'devCommands',
-  'cap-toolsets': 'devCommands',
-  'cc-restart-gateway': 'devCommands',
-  'cc-sessions': 'devCommands',
-  'cc-system': 'devCommands',
-  'nav-agents': 'devCommands',
-  'nav-cron': 'devCommands',
-  'nav-messaging': 'devCommands',
-  'nav-profiles': 'devCommands',
-  'nav-skills': 'devCommands',
-  'nav-starmap': 'devCommands',
-  'session-import': 'devCommands'
-}
-
-/**
- * Open folder as project and every coding project under it; the hide-only tabs' Toggle rows; hc-1324: a typed
- * folder path's Open folder as project, and the MCP-server and installed-plugin rows into 技能与工具. Plus the rows
- * into folded Settings.
- */
-const FOLDED_ROW_PREFIXES = ['project-', 'core:strip-tab.', 'open-folder-', 'mcp-', 'sp-plugin:']
 
 function rowControl(id: string): keyof ProductFold | undefined {
   return (
-    FOLDED_ROWS[id] ??
-    (FOLDED_ROW_PREFIXES.some(prefix => id.startsWith(prefix)) || settingsRowFolded(id) ? 'devCommands' : undefined)
+    CONTROL_PALETTE_ROWS[id] ??
+    (CONTROL_PALETTE_ROW_PREFIXES.some(prefix => id.startsWith(prefix)) || settingsRowFolded(id)
+      ? 'devCommands'
+      : undefined)
   )
 }
 

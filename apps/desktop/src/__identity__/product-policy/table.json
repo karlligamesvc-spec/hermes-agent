@@ -1,0 +1,1819 @@
+{
+  "controlPaletteRowPrefixes": [
+    "project-",
+    "core:strip-tab.",
+    "open-folder-",
+    "mcp-",
+    "sp-plugin:"
+  ],
+  "controlPaletteRows": {
+    "core:keybinds.panel": "devCommands",
+    "core:layout.editMode": "layout",
+    "core:layout.reset": "layout",
+    "core:logs.toggle": "logs",
+    "core:plugins.reload": "devCommands",
+    "core:profile.export": "devCommands",
+    "core:profile.import": "devCommands",
+    "core:session.yolo": "devCommands",
+    "core:view.showTerminal": "terminal",
+    "core:view.toggleStatusbar": "statusbar",
+    "core:view.toggleTabStrip": "devCommands",
+    "cap-mcp": "devCommands",
+    "cap-plugins": "devCommands",
+    "cap-skills": "devCommands",
+    "cap-toolsets": "devCommands",
+    "cc-restart-gateway": "devCommands",
+    "cc-sessions": "devCommands",
+    "cc-system": "devCommands",
+    "nav-agents": "devCommands",
+    "nav-cron": "devCommands",
+    "nav-messaging": "devCommands",
+    "nav-profiles": "devCommands",
+    "nav-skills": "devCommands",
+    "nav-starmap": "devCommands",
+    "session-import": "devCommands"
+  },
+  "controlShortcuts": {
+    "keybinds.openPanel": "devCommands",
+    "layout.editMode": "layout",
+    "nav.agents": "devCommands",
+    "nav.cron": "devCommands",
+    "nav.messaging": "devCommands",
+    "nav.profiles": "devCommands",
+    "nav.skills": "devCommands",
+    "view.flipPanes": "flip",
+    "view.newTerminal": "terminal",
+    "view.showTerminal": "terminal",
+    "view.toggleHud": "hud",
+    "view.toggleRightSidebar": "rightEdge",
+    "view.toggleStatusbar": "statusbar",
+    "view.toggleTabStrip": "devCommands",
+    "workspace.openFolder": "devCommands"
+  },
+  "developerView": [
+    "closedPages",
+    "controls",
+    "settingsViews"
+  ],
+  "modes": {
+    "developer": {
+      "closedPages": [],
+      "developerViewEntry": false,
+      "heldContributions": [],
+      "sidebarRowMeta": null,
+      "thoughts": null,
+      "controls": {
+        "resting": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+statusbarShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+statusbarShown+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+statusbarShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+statusbarShown+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        }
+      },
+      "settingsViews": {
+        "apex-account": null,
+        "own-key": null
+      }
+    },
+    "developer-borrowed": {
+      "closedPages": [],
+      "developerViewEntry": false,
+      "heldContributions": [],
+      "sidebarRowMeta": null,
+      "thoughts": null,
+      "controls": {
+        "resting": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+statusbarShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+statusbarShown+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+statusbarShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+statusbarShown+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        }
+      },
+      "settingsViews": {
+        "apex-account": null,
+        "own-key": null
+      }
+    },
+    "product": {
+      "closedPages": [
+        "analysis",
+        "projects",
+        "project-drawer",
+        "workflows",
+        "deliverables",
+        "deliverable-drawer",
+        "skills",
+        "messaging",
+        "agents",
+        "profiles",
+        "session-import",
+        "starmap",
+        "webhooks"
+      ],
+      "developerViewEntry": false,
+      "heldContributions": [
+        "hermes-bots:pane",
+        "hermes-bots:new-agent",
+        "hermes-bots:mention-completions",
+        "hermes-bots:mention-middleware"
+      ],
+      "sidebarRowMeta": null,
+      "thoughts": "hidden",
+      "controls": {
+        "resting": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": true,
+          "statusbar": false,
+          "terminal": true
+        },
+        "flipped": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": true
+        },
+        "rightOpen": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": true
+        },
+        "flipped+rightOpen": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": true
+        },
+        "statusbarShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": true,
+          "statusbar": true,
+          "terminal": true
+        },
+        "flipped+statusbarShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": true
+        },
+        "rightOpen+statusbarShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": true
+        },
+        "flipped+rightOpen+statusbarShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": true
+        },
+        "terminalShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": true,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+terminalShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+terminalShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+terminalShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+terminalShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": true,
+          "statusbar": true,
+          "terminal": false
+        },
+        "flipped+statusbarShown+terminalShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+terminalShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+terminalShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": false
+        },
+        "logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": true,
+          "statusbar": false,
+          "terminal": true
+        },
+        "flipped+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": true
+        },
+        "rightOpen+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": true
+        },
+        "flipped+rightOpen+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": true
+        },
+        "statusbarShown+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": true,
+          "statusbar": true,
+          "terminal": true
+        },
+        "flipped+statusbarShown+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": true
+        },
+        "rightOpen+statusbarShown+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": true
+        },
+        "flipped+rightOpen+statusbarShown+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": true
+        },
+        "terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": true,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": true,
+          "statusbar": true,
+          "terminal": false
+        },
+        "flipped+statusbarShown+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": false
+        }
+      },
+      "settingsViews": {
+        "apex-account": [
+          "config:personalization",
+          "config:memory",
+          "config:voice",
+          "notifications",
+          "config:appearance",
+          "im",
+          "activity",
+          "usage",
+          "config:model",
+          "account",
+          "plans",
+          "about"
+        ],
+        "own-key": [
+          "config:personalization",
+          "config:memory",
+          "config:voice",
+          "notifications",
+          "config:appearance",
+          "im",
+          "usage",
+          "config:model",
+          "providers",
+          "about"
+        ]
+      }
+    },
+    "product-borrowed": {
+      "closedPages": [
+        "analysis",
+        "projects",
+        "project-drawer",
+        "workflows",
+        "deliverables",
+        "deliverable-drawer",
+        "skills",
+        "messaging",
+        "agents",
+        "profiles",
+        "session-import",
+        "starmap",
+        "webhooks"
+      ],
+      "developerViewEntry": true,
+      "heldContributions": [
+        "hermes-bots:pane",
+        "hermes-bots:new-agent",
+        "hermes-bots:mention-completions",
+        "hermes-bots:mention-middleware"
+      ],
+      "sidebarRowMeta": [
+        "preview",
+        "updated"
+      ],
+      "thoughts": "folded",
+      "controls": {
+        "resting": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": true,
+          "statusbar": false,
+          "terminal": true
+        },
+        "flipped": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": true
+        },
+        "rightOpen": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": true
+        },
+        "flipped+rightOpen": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": true
+        },
+        "statusbarShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": true,
+          "statusbar": true,
+          "terminal": true
+        },
+        "flipped+statusbarShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": true
+        },
+        "rightOpen+statusbarShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": true
+        },
+        "flipped+rightOpen+statusbarShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": true
+        },
+        "terminalShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": true,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+terminalShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+terminalShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+terminalShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+terminalShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": true,
+          "statusbar": true,
+          "terminal": false
+        },
+        "flipped+statusbarShown+terminalShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+terminalShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+terminalShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": true,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": false
+        },
+        "logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": true,
+          "statusbar": false,
+          "terminal": true
+        },
+        "flipped+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": true
+        },
+        "rightOpen+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": true
+        },
+        "flipped+rightOpen+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": true
+        },
+        "statusbarShown+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": true,
+          "statusbar": true,
+          "terminal": true
+        },
+        "flipped+statusbarShown+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": true
+        },
+        "rightOpen+statusbarShown+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": true
+        },
+        "flipped+rightOpen+statusbarShown+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": true
+        },
+        "terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": true,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": true,
+          "statusbar": true,
+          "terminal": false
+        },
+        "flipped+statusbarShown+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": true,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+terminalShown+logsShown": {
+          "devCommands": true,
+          "flip": false,
+          "hud": true,
+          "layout": true,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": true,
+          "terminal": false
+        }
+      },
+      "settingsViews": {
+        "apex-account": [
+          "config:personalization",
+          "config:memory",
+          "config:voice",
+          "notifications",
+          "config:appearance",
+          "im",
+          "activity",
+          "usage",
+          "config:model",
+          "account",
+          "plans",
+          "about"
+        ],
+        "own-key": [
+          "config:personalization",
+          "config:memory",
+          "config:voice",
+          "notifications",
+          "config:appearance",
+          "im",
+          "usage",
+          "config:model",
+          "providers",
+          "about"
+        ]
+      }
+    },
+    "product-developer-view": {
+      "closedPages": [],
+      "developerViewEntry": false,
+      "heldContributions": [
+        "hermes-bots:pane",
+        "hermes-bots:new-agent",
+        "hermes-bots:mention-completions",
+        "hermes-bots:mention-middleware"
+      ],
+      "sidebarRowMeta": null,
+      "thoughts": "hidden",
+      "controls": {
+        "resting": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+statusbarShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+statusbarShown+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+terminalShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+statusbarShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "statusbarShown+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+statusbarShown+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "rightOpen+statusbarShown+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        },
+        "flipped+rightOpen+statusbarShown+terminalShown+logsShown": {
+          "devCommands": false,
+          "flip": false,
+          "hud": false,
+          "layout": false,
+          "logs": false,
+          "rightEdge": false,
+          "statusbar": false,
+          "terminal": false
+        }
+      },
+      "settingsViews": {
+        "apex-account": null,
+        "own-key": null
+      }
+    }
+  }
+}

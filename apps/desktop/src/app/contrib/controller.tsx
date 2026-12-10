@@ -1,3 +1,6 @@
+// hc-1349: the ⌘K row for the policy table's session layer, registered while the table shows it.
+import '../shell/developer-view-row'
+
 import { useStore } from '@nanostores/react'
 import { atom, computed } from 'nanostores'
 import type { CSSProperties, ReactElement, PointerEvent as ReactPointerEvent } from 'react'

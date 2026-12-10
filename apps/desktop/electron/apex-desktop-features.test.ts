@@ -75,6 +75,19 @@ describe('hc-1014 install switches for desktop_features', () => {
     assert.equal(desktopFeatureOnForLaunch('single_thread', env, payload), expected)
   })
 
+  test.each([
+    ['1', { product_policy_borrowed: true }],
+    ['0', { product_policy_borrowed: false }],
+    ['maybe', {}],
+    [undefined, {}]
+  ])('hc-1349: APEXNODES_PRODUCT_POLICY_BORROWED=%j becomes %j, beside the other switches', (raw, expected) => {
+    assert.deepEqual(desktopFeatureInstallSwitches({ APEXNODES_PRODUCT_POLICY_BORROWED: raw }), expected)
+    assert.deepEqual(
+      desktopFeatureInstallSwitches({ APEXNODES_PRODUCT_POLICY_BORROWED: raw, APEXNODES_SINGLE_THREAD: '1' }),
+      { ...expected, single_thread: true }
+    )
+  })
+
   test('main answers hermes:clientConfig:get through clientConfigForRenderer with process.env', () => {
     const main = readFileSync(join(__dirname, 'main.ts'), 'utf8')
 
