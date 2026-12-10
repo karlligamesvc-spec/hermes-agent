@@ -28,9 +28,28 @@ function parseRemote(value: string): null | URL {
   }
 }
 
+// The browser reads an address the WHATWG URL way: leading and trailing C0 controls and spaces
+// go, and so does every tab and newline, before the scheme is read. A JSON `\u0001` or an HTML
+// `&#1;` can put one in front of `https:`, so the checks here read the address the same way.
+function asParsed(value: string): string {
+  const text = value.replace(/[\t\n\r]/g, '')
+  let start = 0
+  let end = text.length
+
+  while (start < end && text.charCodeAt(start) <= 0x20) {
+    start += 1
+  }
+
+  while (end > start && text.charCodeAt(end - 1) <= 0x20) {
+    end -= 1
+  }
+
+  return text.slice(start, end)
+}
+
 /** True when `value` names a resource on another machine (http/https, either spelling). */
 export function isRemoteMediaSrc(value: string): boolean {
-  return REMOTE_RE.test(value)
+  return REMOTE_RE.test(asParsed(value))
 }
 
 /** True for an address under one of our own media prefixes, after URL normalisation. */
@@ -42,14 +61,15 @@ export function isTrustedRemoteMediaUrl(value: string): boolean {
   const url = parseRemote(value)
 
   // A protocol-relative `//host/…` takes the page's own scheme, which is not https here.
-  if (!/^\s*https:/i.test(value) || !url || url.protocol !== 'https:' || url.username || url.password || url.port) {
+  if (!/^\s*https:/i.test(asParsed(value)) || !url || url.protocol !== 'https:' || url.username || url.password || url.port) {
     return false
   }
 
   return TRUSTED_REMOTE_MEDIA_PREFIXES.some(prefix => {
     const trusted = new URL(prefix)
 
-    return url.host === trusted.host && url.pathname.startsWith(trusted.pathname)
+    // hostname, not host: host carries the port, which the check above already refuses.
+    return url.hostname === trusted.hostname && url.pathname.startsWith(trusted.pathname)
   })
 }
 

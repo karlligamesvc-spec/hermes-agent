@@ -180,7 +180,8 @@ export function fetchLinkTitle(url: string): Promise<string> {
 // main process, with the whole address (query included). A reply's link is model output, so that
 // was a request with no click to whatever address a planted instruction wrote, which can carry data
 // out. Titles now come only from the text the reply wrote; the URL slug stands in. Tests of the
-// fetch path itself turn it back on.
+// fetch path itself turn it on and off again; __resetLinkTitleCache leaves it alone, so the
+// reply tests see the value the app ships with.
 let autoLinkTitles = false
 
 export function __setAutoLinkTitlesForTest(value: boolean): void {
@@ -469,7 +470,6 @@ export function MarkdownLinkText({ className, text }: { className?: string; text
 }
 
 export function __resetLinkTitleCache(): void {
-  autoLinkTitles = false
   titleCache.clear()
   titleInflight.clear()
   titleSubs.clear()

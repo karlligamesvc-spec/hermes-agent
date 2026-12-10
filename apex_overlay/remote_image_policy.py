@@ -22,6 +22,11 @@ A streamed reply's draft hides exactly the tags the classifier extracts
 (``gateway.stream_consumer_directives.strip_image_tags_for_display``), so the draft gets the same
 rewrite: an outside image shows as its link while streaming too, not as raw image markdown.
 
+The rewrite can join a tag with the text around it into a new image (``!![x](u)`` loses one ``!``
+and reads ``![x](u)`` again; ``![x](<img src=u>)`` becomes ``![x](u)``), so whatever outside address
+the classifier still extracts is dropped from the batch afterwards: it is never fetched, and its text
+goes with it.
+
 Fail-safe in the closed direction: if the rewrite raises, the classifier extracts nothing and the text
 goes out as written, so nothing is fetched. ``apply()`` returns False only when a target symbol is
 missing; the seam test turns that into a CI failure.
@@ -130,7 +135,11 @@ def _guard_extract(original: Callable[[str], Any]) -> Callable[[str], Any]:
         except Exception:
             logger.warning("apex_overlay: outside-image rewrite failed; sending no images", exc_info=True)
             return [], content
-        return original(content)
+        images, cleaned = original(content)
+        # The rewrite can join a tag with its neighbours into a new image (`!![x](u)` loses one `!`,
+        # `![x](<img src=u>)` becomes `![x](u)`): an outside address the classifier still extracts is
+        # dropped here, so it is never fetched (its text goes with it).
+        return [(url, alt) for url, alt in images if is_trusted_image_url(url)], cleaned
 
     setattr(extract_images, _MARK, True)
     return extract_images

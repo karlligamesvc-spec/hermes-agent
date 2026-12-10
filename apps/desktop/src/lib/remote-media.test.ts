@@ -25,6 +25,11 @@ describe('isRemoteMediaSrc', () => {
     ['https:evil.example/a.png', true],
     ['//evil.example/a.png', true],
     ['\\\\evil.example\\a.png', true],
+    // The URL parser drops leading C0 controls and every tab or newline before it reads the scheme;
+    // a JSON `\u0001` or an HTML `&#1;` can put one there.
+    ['\u0001https://evil.example/a.png', true],
+    ['h\tttps://evil.example/a.png', true],
+    ['/\n/evil.example/a.png', true],
     ['  https://evil.example/a.png', true],
     ['/home/me/a.png', false],
     ['file:///home/me/a.png', false],

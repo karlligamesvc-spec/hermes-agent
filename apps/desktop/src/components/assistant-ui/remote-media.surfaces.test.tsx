@@ -16,6 +16,7 @@ import { loadsFrom, remotePlaceholder } from '@/test/remote-media'
 
 import { DirectiveContent } from './directive-text'
 import ListingEmbed from './embeds/listing-embed'
+import { RemoteMediaGate } from './remote-media-gate'
 
 vi.mock('@assistant-ui/react', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -68,6 +69,19 @@ describe('outside images on the other surfaces', () => {
 
     await expectHeldThenLoaded(container)
     expect(loadsFrom(container, /second\.png/)).not.toEqual([])
+  })
+
+  it('holds an address the browser reads as remote, even with a control character in front', async () => {
+    // What a JSON `\u0001` (tool results, artifacts) or an HTML `&#1;` hands the gate.
+    const src = `\u0001${LEAK}`
+
+    const { container } = render(
+      <RemoteMediaGate kind="image" src={src}>
+        <img alt="" src={src} />
+      </RemoteMediaGate>
+    )
+
+    await expectHeldThenLoaded(container)
   })
 
   it('holds a markdown image in tool output and AI summaries', async () => {

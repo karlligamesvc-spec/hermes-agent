@@ -41,6 +41,7 @@ function installTitleBridge(title: string) {
 
 afterEach(() => {
   __resetLinkTitleCache()
+  __setAutoLinkTitlesForTest(false)
   closeRightRail()
   vi.restoreAllMocks()
   cleanup()

@@ -88,6 +88,10 @@ def test_every_gateway_caller_reaches_the_classifier_through_the_class():
         ("![a](https://apex-nodes.com/api/v1/media/../../account/x.png)", [], ["[a]("], []),
         ("![a](https://apex-nodes.com@evil.example/api/v1/media/x.png)", [], ["[a]("], []),
         ("![a](http://apex-nodes.com/api/v1/media/x.png)", [], ["[a]("], []),
+        # A rewrite can join a tag with its neighbours into a new image: dropped, never fetched.
+        (f"!![x]({EVIL})", [], [], ["![x]("]),
+        (f'![x](<img src="{EVIL}">)', [], [], ["![x]("]),
+        (f"!![x]({EVIL}) ![b]({OURS})", [(OURS, "b")], [], []),
         # Our media server still arrives as an image.
         (f"![result]({OURS})", [(OURS, "result")], [], [OURS]),
         (f'<img src="{OURS}">', [(OURS, "")], [], [OURS]),
@@ -153,6 +157,7 @@ def test_a_streamed_draft_shows_the_link_and_hides_our_image():
     draft = consumer.strip_image_tags_for_display(f"看 ![chart]({EVIL})\n![done]({OURS})\n完")
 
     assert f"[chart]({EVIL})" in draft
+    assert "![chart]" not in draft  # a link, not raw image markdown (the line above alone matches both)
     assert OURS not in draft
 
 
