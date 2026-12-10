@@ -2678,7 +2678,9 @@ def prepare_env_credential_pool_entries(env_var: str, value: str, providers: lis
                     endpoint_state = {"base_url": base_url, "endpoint_id": detected.get("id", ""),
                                       "model": detected.get("model", ""), "label": detected.get("label", ""), "key_hash": key_hash}
         elif provider == "kimi-coding":
-            base_url = _resolve_kimi_base_url(value, pconfig.inference_base_url, base_url)
+            # v1.0.0 moved the key-prefix rule into the bundled provider profile; the env-seed path
+            # (_seed_from_env) resolves it the same way.
+            base_url = resolve_provider_base_url(provider, value, pconfig.inference_base_url, base_url, bundled_only=True)
         payload = _env_payload(env_var=env_var, token=token, base_url=base_url or pconfig.inference_base_url)
         prepared.append({"provider": provider, "source": f"env:{env_var}", "payload": payload, "endpoint_state": endpoint_state})
     return prepared
