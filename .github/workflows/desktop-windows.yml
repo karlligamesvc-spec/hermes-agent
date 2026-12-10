@@ -24,6 +24,11 @@ name: Build ApexNodes Desktop (Windows)
 # the publish job uploads that accepted candidate run's artifact instead, after
 # checking the run and the bundle (apps/desktop/scripts/release-candidate-promotion.mjs). The
 # PE identity proof then comes from the candidate's own build job.
+#
+# hc-1372: the build takes no credential. The publish job alone takes the COS key
+# for desktop/, from the protected apex-desktop-publish environment;
+# desktop-release.yml passes the two names explicitly. A direct dispatch never runs
+# the publish job, so it never reaches that environment.
 
 on:
   workflow_call:
@@ -54,6 +59,13 @@ on:
       identity_verified:
         description: Whether packaged APEX.exe PE metadata matched the Desktop package identity
         value: ${{ jobs.build.outputs.identity_verified || jobs.publish.outputs.identity_verified }}
+    # Not required: the values come from the publish job's environment, and its
+    # credential check fails when they are missing.
+    secrets:
+      COS_SECRET_ID:
+        required: false
+      COS_SECRET_KEY:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -287,6 +299,8 @@ jobs:
     name: Publish to Tencent COS
     needs: [preflight, build]
     if: ${{ !cancelled() && (inputs.publish || inputs.candidate_run_id != '') && needs.preflight.result == 'success' && (needs.build.result == 'success' || (inputs.candidate_run_id != '' && needs.build.result == 'skipped')) }}
+    # hc-1372: the COS key for desktop/ exists only in this environment.
+    environment: apex-desktop-publish
     runs-on: windows-latest
     timeout-minutes: 180
     permissions:
@@ -356,6 +370,33 @@ jobs:
         with:
           python-version: '3.12'
 
+      # hc-1372: the same hash-locked install as the Mac publish job, before any
+      # step of this job sees the COS key. It used to run inside the upload step,
+      # with the key already in its environment. Also runs in a promotion rehearsal.
+      - name: Install the COS uploader dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --require-hashes --no-deps -r scripts/release/cos-uploader-build-requirements.txt
+          python -m pip install --quiet --require-hashes --no-build-isolation -r scripts/release/cos-uploader-requirements.txt
+          python -c "import qcloud_cos"
+
+      # hc-1372: a promotion rehearsal (publish=false) proves the environment delivers
+      # the key, so a real publish never finds it missing. Prints nothing about it.
+      - name: Assert the COS publish credentials reached this job
+        shell: bash
+        env:
+          COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
+          COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${COS_SECRET_ID:-}" ] || [ -z "${COS_SECRET_KEY:-}" ]; then
+            echo "::error::COS_SECRET_ID/COS_SECRET_KEY did not reach this job: is the apex-desktop-publish environment set up?" >&2
+            exit 1
+          fi
+          echo "COS publish credentials present"
+
+      # hc-1372: no "skip when the key is absent" any more: a publish without its key fails.
       - name: Publish installer + updater feed to Tencent COS
         if: ${{ inputs.publish }}
         shell: pwsh
@@ -364,17 +405,11 @@ jobs:
           COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
         run: |
           $ErrorActionPreference = "Stop"
-          if (-not $env:COS_SECRET_ID -or -not $env:COS_SECRET_KEY) {
-            Write-Host "COS_SECRET_ID/COS_SECRET_KEY not set; skipping COS publish (artifact still uploaded)."
-            exit 0
-          }
           . ./scripts/release/publish-desktop-cos.ps1
 
           $bucket = "apexnodes-runtime-202606250443-1300912302"
           $baseUrl = "https://$bucket.cos.ap-guangzhou.myqcloud.com"
 
-          python -m pip install --quiet cos-python-sdk-v5==1.9.44
-          if ($LASTEXITCODE -ne 0) { throw "COS SDK dependency install failed" }
           $python = (Get-Command python).Source
           # --windows-release: the uploader writes only desktop/win-x64/ keys with it,
           # and refuses them without it. This job runs only inside a release that

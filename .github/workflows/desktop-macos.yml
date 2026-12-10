@@ -1,15 +1,21 @@
 # Signed + notarized macOS DMGs on a hosted (US) runner. Local mainland-CN
 # builds fail intermittently on Apple's timestamp service during codesign, so
 # release builds run here — same pattern as desktop-windows.yml, plus
-# Developer ID signing and notarization fed from repo secrets.
+# Developer ID signing and notarization fed from a protected environment.
 #
-# Required repo secrets:
-#   MAC_CERT_P12_BASE64   base64 -i <Developer ID Application>.p12
-#   MAC_CERT_PASSWORD     password of that .p12
-#   APPLE_API_KEY         App Store Connect API key .p8 CONTENT (BEGIN PRIVATE KEY…)
-#   APPLE_API_KEY_ID      key id, e.g. 279K2XSRWL
-#   APPLE_API_ISSUER      issuer UUID (App Store Connect → Users and Access → Keys)
-#   COS_SECRET_ID/KEY     optional, already set for desktop-windows → COS publish
+# Credentials (hc-1372) live in protected environments, never in repository
+# secrets, and each job names the one environment it needs:
+#   apex-desktop-signing (the build job only)
+#     MAC_CERT_P12_BASE64   base64 -i <Developer ID Application>.p12
+#     MAC_CERT_PASSWORD     password of that .p12
+#     APPLE_API_KEY         App Store Connect API key .p8 CONTENT (BEGIN PRIVATE KEY…)
+#     APPLE_API_KEY_ID      key id
+#     APPLE_API_ISSUER      issuer UUID (App Store Connect → Users and Access → Keys)
+#   apex-desktop-publish (the publish job only)
+#     COS_SECRET_ID/KEY     a COS key that may write desktop/ only
+# desktop-release.yml passes these names explicitly; the job's environment supplies
+# the values. A direct dispatch builds a signed diagnostic once the owner approves
+# apex-desktop-signing, and never runs the publish job.
 #
 # Publishes the electron-builder artifacts UNDER THEIR ORIGINAL NAMES
 # (APEX-<version>-mac-<arch>.dmg/.zip + *.blockmap + latest-mac.yml) to
@@ -69,6 +75,23 @@ on:
       runtime_version:
         description: Pinned runtime release label carried in each installer
         value: ${{ jobs.build.outputs.runtime_version || jobs.publish.outputs.runtime_version }}
+    # Not required: the values come from each job's environment, and a missing one
+    # fails the step that needs it.
+    secrets:
+      MAC_CERT_P12_BASE64:
+        required: false
+      MAC_CERT_PASSWORD:
+        required: false
+      APPLE_API_KEY:
+        required: false
+      APPLE_API_KEY_ID:
+        required: false
+      APPLE_API_ISSUER:
+        required: false
+      COS_SECRET_ID:
+        required: false
+      COS_SECRET_KEY:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -102,6 +125,8 @@ jobs:
     needs: preflight
     # A promotion publishes the accepted candidate's artifact; it builds nothing.
     if: ${{ inputs.candidate_run_id == '' }}
+    # hc-1372: the signing certificate and notary key exist only in this environment.
+    environment: apex-desktop-signing
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
     outputs:
@@ -144,6 +169,25 @@ jobs:
       # what it depends on; Electron's postinstall is allowed in pnpm-workspace.yaml (allowBuilds).
       - name: Install dependencies (apps/desktop workspace)
         run: pnpm install --frozen-lockfile --prod=false --filter "{./apps/desktop}..."
+
+      # hc-906: the legacy-upgrade proof needs a genuine F8 (Desktop 0.17.31-era) install. v0.22's
+      # dependencies (CPython 3.14, no PyYAML) cannot run F8's code, so F8's own builder builds F8's own
+      # runtime here (cached by its immutable inputs) and the smoke receives it via --legacy-source.
+      # hc-1372: it downloads F8's dependencies, so it runs before the certificate import below.
+      - name: Cache the genuine F8 legacy runtime
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/legacy-f8/out
+          key: apex-legacy-f8-${{ runner.os }}-${{ matrix.arch }}-f8d9cbebee9b-uv0.11.28-v1
+
+      - name: Build the genuine F8 runtime for the legacy-upgrade proof
+        working-directory: apps/desktop
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth 1 origin f8d9cbebee9baa018cf8a8866ecb896e9f70fa5a
+          node scripts/legacy-runtime-fixture.mjs --work "$RUNNER_TEMP/legacy-f8"
 
       - name: Import Developer ID certificate
         env:
@@ -190,24 +234,6 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: node scripts/bundled-runtime-package.mjs build "$RUNNER_TEMP/bundled-engine" --notarize
-
-      # hc-906: the legacy-upgrade proof needs a genuine F8 (Desktop 0.17.31-era) install. v0.22's
-      # dependencies (CPython 3.14, no PyYAML) cannot run F8's code, so F8's own builder builds F8's own
-      # runtime here (cached by its immutable inputs) and the smoke receives it via --legacy-source.
-      - name: Cache the genuine F8 legacy runtime
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/legacy-f8/out
-          key: apex-legacy-f8-${{ runner.os }}-${{ matrix.arch }}-f8d9cbebee9b-uv0.11.28-v1
-
-      - name: Build the genuine F8 runtime for the legacy-upgrade proof
-        working-directory: apps/desktop
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git fetch --no-tags --depth 1 origin f8d9cbebee9baa018cf8a8866ecb896e9f70fa5a
-          node scripts/legacy-runtime-fixture.mjs --work "$RUNNER_TEMP/legacy-f8"
 
       - name: Prove fresh offline install, real legacy upgrade, reopen and rollback
         working-directory: apps/desktop
@@ -272,7 +298,9 @@ jobs:
           set -euo pipefail
           APP="$(find release/mac* -maxdepth 1 -name '*.app' | head -1)"
           RES="$APP/Contents/Resources"
-          npx --yes @electron/asar list "$RES/app.asar" > /tmp/asar-list.txt
+          # hc-1372: the lockfile's @electron/asar, never a fresh npx download into a job
+          # whose keychain holds the signing identity.
+          pnpm exec asar list "$RES/app.asar" > /tmp/asar-list.txt
           grep -qx "/dist/index.html" /tmp/asar-list.txt || { echo "::error::app.asar missing /dist/index.html — refusing to ship a white-screen build"; exit 1; }
           # These ship via extraResources NEXT TO the asar, not inside it.
           [ -f "$RES/install-stamp.json" ] || { echo "::error::Resources/install-stamp.json missing — bootstrap would have no pinned ref"; exit 1; }
@@ -381,6 +409,8 @@ jobs:
     name: Publish installer + updater feed (${{ matrix.arch }})
     needs: [preflight, build]
     if: ${{ !cancelled() && (inputs.publish || inputs.candidate_run_id != '') && needs.preflight.result == 'success' && (needs.build.result == 'success' || (inputs.candidate_run_id != '' && needs.build.result == 'skipped')) }}
+    # hc-1372: the COS key for desktop/ exists only in this environment.
+    environment: apex-desktop-publish
     runs-on: ubuntu-latest
     # Each upload sizes its own budget (up to 90 minutes for one installer).
     timeout-minutes: 200
@@ -452,26 +482,43 @@ jobs:
 
       # Also runs in a promotion rehearsal (publish=false), which proves this
       # runner's uploader toolchain without writing to COS.
+      # hc-1372: every package, its version and its hashes come from the committed
+      # lock, before any step of this job sees the COS key. setuptools is installed
+      # first and the lock is built without isolation, so crcmod (an sdist) is built
+      # by a hash-checked setuptools, not one pip fetches unchecked.
       - name: Install the COS uploader dependency
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet cos-python-sdk-v5==1.9.44
+          python3 -m pip install --quiet --require-hashes --no-deps -r scripts/release/cos-uploader-build-requirements.txt
+          python3 -m pip install --quiet --require-hashes --no-build-isolation -r scripts/release/cos-uploader-requirements.txt
           python3 -c "import qcloud_cos"
+
+      # hc-1372: a promotion rehearsal (publish=false) proves the environment delivers
+      # the key, so a real publish never finds it missing. Prints nothing about it.
+      - name: Assert the COS publish credentials reached this job
+        shell: bash
+        env:
+          COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
+          COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${COS_SECRET_ID:-}" ] || [ -z "${COS_SECRET_KEY:-}" ]; then
+            echo "::error::COS_SECRET_ID/COS_SECRET_KEY did not reach this job: is the apex-desktop-publish environment set up?" >&2
+            exit 1
+          fi
+          echo "COS publish credentials present"
 
       # Installer + electron-updater feed, original electron-builder names, one
       # per-arch prefix per matrix job (see the header comment for why flat
       # desktop/ would clobber latest-mac.yml across arches).
-      - name: Publish installer + updater feed to COS (skipped when secrets absent)
+      # hc-1372: no "skip when the key is absent" any more: a publish without its key fails.
+      - name: Publish installer + updater feed to COS
         if: ${{ inputs.publish }}
         env:
           COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
           COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
         run: |
           set -euo pipefail
-          if [ -z "$COS_SECRET_ID" ] || [ -z "$COS_SECRET_KEY" ]; then
-            echo "COS_SECRET_ID/COS_SECRET_KEY not set; skipping COS publish (artifact still uploaded)."
-            exit 0
-          fi
           PREFIX="desktop/mac-${{ matrix.arch }}"
           cd apps/desktop/release
           # latest-mac.yml must exist — without it the updater feed is dead.

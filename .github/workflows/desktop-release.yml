@@ -35,6 +35,18 @@ name: Desktop synchronized release
 # a failed publish job builds nothing. Never publish the missing platform from
 # another commit under this version. If it cannot be finished from this commit, it
 # stays at its previous version until the next fixed version, and this run stays red.
+#
+# Release credentials (hc-1372) live in two protected GitHub environments, not in
+# repository secrets: apex-desktop-signing holds the Developer ID certificate and
+# the App Store Connect notary key, and only the Mac build job uses it;
+# apex-desktop-publish holds the COS key for desktop/, and only the two publish jobs
+# use it. Each environment waits for the owner's approval and admits only the branches
+# its settings name, so no other workflow, job or branch can read them. The calls
+# below pass each credential by name instead of `secrets: inherit`: a reusable
+# workflow receives only the names its caller passes, and the job's environment then
+# supplies the value. A direct dispatch of desktop-macos.yml or desktop-windows.yml
+# never reaches apex-desktop-publish: its publish jobs need the inputs only this file
+# passes.
 on:
   workflow_dispatch:
     inputs:
@@ -99,7 +111,14 @@ jobs:
     with:
       publish: ${{ inputs.publish }}
       candidate_run_id: ${{ inputs.candidate_run_id }}
-    secrets: inherit
+    secrets:
+      MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+      MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
+      COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
 
   windows:
     name: Build Windows x64
@@ -109,7 +128,10 @@ jobs:
     with:
       publish: ${{ inputs.publish }}
       candidate_run_id: ${{ inputs.candidate_run_id }}
-    secrets: inherit
+    # The Windows build is unsigned: only its publish job takes a credential.
+    secrets:
+      COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
+      COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
 
   verify-release-parity:
     name: Verify same SHA/version and public feeds

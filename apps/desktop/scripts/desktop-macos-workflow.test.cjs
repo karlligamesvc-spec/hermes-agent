@@ -91,7 +91,7 @@ test('manual macOS builds are artifact-only and the release workflow owns produc
   const dispatchBlock = source.slice(source.indexOf('  workflow_dispatch:'), source.indexOf('\npermissions:'))
   const publishStep = namedStep(
     source,
-    'Publish installer + updater feed to COS (skipped when secrets absent)'
+    'Publish installer + updater feed to COS'
   )
 
   assert.doesNotMatch(dispatchBlock, /inputs:/)
@@ -115,7 +115,7 @@ printf '%s\\n' "$6" >> "$CALLS.flags"
 case "$5" in *dmg) [ "$FAIL_ASSET" = 1 ] && exit 1 ;; esac
 exit 0
 `, { mode: 0o755 })
-  const script = bashRunBody(namedStep(workflowSource(), 'Publish installer + updater feed to COS (skipped when secrets absent)'))
+  const script = bashRunBody(namedStep(workflowSource(), 'Publish installer + updater feed to COS'))
     .replaceAll('${{ matrix.arch }}', 'arm64')
   try {
     for (const fails of [false, true]) {
@@ -422,7 +422,7 @@ test('both platform workflows prove the legacy upgrade on a genuine F8 runtime b
 // hc-1204: promotion. desktop-release.yml dispatched with candidate_run_id publishes the
 // accepted candidate run's installer artifacts and builds nothing.
 const PROMOTION_PLATFORMS = [
-  { file: workflowPath, platform: 'mac-arm64', publishStep: 'Publish installer + updater feed to COS (skipped when secrets absent)' },
+  { file: workflowPath, platform: 'mac-arm64', publishStep: 'Publish installer + updater feed to COS' },
   { file: windowsWorkflowPath, platform: 'win-x64', publishStep: 'Publish installer + updater feed to Tencent COS' }
 ]
 
@@ -502,7 +502,7 @@ test('the Mac artifact carries everything its publish step uploads', () => {
   const paths = [...upload.matchAll(/^ {12}apps\/desktop\/release\/(\S+)$/gm)].map(match => match[1])
   assert.deepEqual(paths, ['*.dmg', '*.zip', '*.blockmap', 'latest-mac.yml'])
   assert.match(upload, /^ {10}if-no-files-found: error$/m)
-  const loop = bashRunBody(namedStep(jobs.publish, 'Publish installer + updater feed to COS (skipped when secrets absent)')).match(/^for f in (.*); do$/m)?.[1]
+  const loop = bashRunBody(namedStep(jobs.publish, 'Publish installer + updater feed to COS')).match(/^for f in (.*); do$/m)?.[1]
   assert.deepEqual(loop?.split(' '), paths, 'the publish loop uploads exactly the artifact set, feed last')
 })
 
@@ -653,4 +653,192 @@ test('the minimum-macOS step unpacks the engine archive inside the app and fails
       else assert.match(run.stderr, /need a newer macOS than the declared [\d.]+:\n14\.0\.0 {2}\.runtime\/node\/bin\/node/)
     }
   } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+// hc-1372: release credentials live in two protected environments. desktop-release.yml passes each
+// one by name (never `secrets: inherit`), and only the job that uses a credential takes the
+// environment that holds it, so a direct dispatch, another job or another workflow never reads it.
+const SIGNING_ENV = 'apex-desktop-signing'
+const PUBLISH_ENV = 'apex-desktop-publish'
+const SIGNING_SECRETS = ['APPLE_API_ISSUER', 'APPLE_API_KEY', 'APPLE_API_KEY_ID', 'MAC_CERT_P12_BASE64', 'MAC_CERT_PASSWORD']
+const PUBLISH_SECRETS = ['COS_SECRET_ID', 'COS_SECRET_KEY']
+const CREDENTIAL_JOBS = [
+  { file: workflowPath, jobs: { build: [SIGNING_ENV, SIGNING_SECRETS], publish: [PUBLISH_ENV, PUBLISH_SECRETS] } },
+  { file: windowsWorkflowPath, jobs: { publish: [PUBLISH_ENV, PUBLISH_SECRETS] } }
+]
+const CREDENTIAL_CHECK_STEP = 'Assert the COS publish credentials reached this job'
+const UPLOADER_INSTALL_STEP = 'Install the COS uploader dependency'
+
+function withoutComments(text) {
+  return text.split('\n').filter(line => !/^\s*#/.test(line)).join('\n')
+}
+
+function secretsRead(text) {
+  return [...new Set([...withoutComments(text).matchAll(/\bsecrets\.([A-Za-z0-9_]+)/g)].map(match => match[1]))].sort()
+}
+
+function jobEnvironment(job) {
+  return job.match(/^ {4}environment: (.+)$/m)?.[1] ?? null
+}
+
+test('release credentials pass by name and reach only the jobs whose protected environment holds them (hc-1372)', () => {
+  const caller = fs.readFileSync(synchronizedWorkflowPath, 'utf8')
+  assert.doesNotMatch(withoutComments(caller), /secrets: inherit|toJSON\(secrets\)/)
+  const callers = releaseJobs(caller)
+  for (const [name, job] of Object.entries(callers)) {
+    const expected = { macos: [...SIGNING_SECRETS, ...PUBLISH_SECRETS].sort(), windows: PUBLISH_SECRETS }[name] ?? []
+    assert.deepEqual(secretsRead(job), expected, `desktop-release.yml job ${name}`)
+    if (!expected.length) continue
+    const passed = [...job.slice(job.indexOf('\n    secrets:\n')).matchAll(/^ {6}([A-Z0-9_]+): \$\{\{ secrets\.([A-Z0-9_]+) \}\}$/gm)]
+    assert.deepEqual(passed.map(match => match[1]).sort(), expected, `${name} passes exactly what its workflow uses`)
+    for (const [, as, from] of passed) assert.equal(as, from, `${name} passes ${from} under its own name`)
+  }
+
+  for (const { file, jobs: expected } of CREDENTIAL_JOBS) {
+    const name = path.basename(file)
+    const source = fs.readFileSync(file, 'utf8')
+    assert.doesNotMatch(withoutComments(source), /secrets: inherit|toJSON\(secrets\)/, name)
+    const call = workflowCallBlock(source)
+    const declared = [...call.slice(call.indexOf('\n    secrets:\n')).matchAll(/^ {6}([A-Z0-9_]+):\n {8}required: false$/gm)]
+    assert.deepEqual(declared.map(match => match[1]).sort(), Object.values(expected).flatMap(([, names]) => names).sort(),
+      `${name} declares exactly the credentials its jobs read`)
+    for (const [jobName, job] of Object.entries(releaseJobs(source))) {
+      const [environment, names] = expected[jobName] ?? [null, []]
+      assert.equal(jobEnvironment(job), environment, `${name} job ${jobName} environment`)
+      assert.deepEqual(secretsRead(job), names, `${name} job ${jobName} reads only its environment's credentials`)
+    }
+  }
+})
+
+test('a job that holds release credentials runs no third-party code it did not pin by hash (hc-1372)', () => {
+  for (const { file, jobs: expected } of CREDENTIAL_JOBS) {
+    const name = path.basename(file)
+    const jobs = releaseJobs(fs.readFileSync(file, 'utf8'))
+    for (const jobName of Object.keys(expected)) {
+      const job = withoutComments(jobs[jobName])
+      assert.doesNotMatch(job, /\bnpx\b|\bdlx\b|\bnpm (?:i|install|exec)\b|\buvx\b|\bpipx\b|\b(?:curl|wget|iwr|Invoke-WebRequest)\b[^\n]*\|/,
+        `${name} ${jobName} fetches a package at run time`)
+      for (const [line] of job.matchAll(/^.*\bpnpm install\b.*$/gm)) assert.match(line, / --frozen-lockfile /, `${name} ${jobName}: ${line.trim()}`)
+      const pips = [...job.matchAll(/^.*\bpip install\b.*$/gm)].map(([line]) => line.trim())
+      for (const line of pips) {
+        assert.match(line, / --require-hashes /, `${name} ${jobName}: ${line}`)
+        assert.match(line, / -r scripts\/release\/cos-uploader-(?:build-)?requirements\.txt$/, `${name} ${jobName}: ${line}`)
+      }
+      for (const [, action] of job.matchAll(/^ {8}uses: (\S+)/gm)) {
+        assert.match(action, /^(?:\.\/\.github\/actions\/[\w-]+|[\w.-]+\/[\w.-]+@[0-9a-f]{40})$/, `${name} ${jobName} pins ${action} by commit`)
+      }
+      if (jobName !== 'publish') continue
+      // The uploader's packages are installed before any step can read the key, then the key is checked.
+      const steps = jobs[jobName].split(/\n(?= {6}- name: )/)
+      const firstCredential = steps.findIndex(step => secretsRead(step).length)
+      const install = steps.findIndex(step => step.startsWith(`      - name: ${UPLOADER_INSTALL_STEP}\n`))
+      const check = steps.findIndex(step => step.startsWith(`      - name: ${CREDENTIAL_CHECK_STEP}\n`))
+      assert.equal(pips.length, 2, `${name} installs the build lock, then the uploader lock`)
+      assert.ok(install > 0 && install < firstCredential, `${name} installs the uploader before any step reads the key`)
+      assert.equal(check, firstCredential, `${name} checks the key in the first step that reads it`)
+      assert.equal(secretsRead(steps[install]).length, 0)
+    }
+  }
+  // The signing identity enters the keychain after every step that downloads dependencies.
+  const build = stepNames(releaseJobs(workflowSource()).build)
+  const unlock = build.indexOf('Import Developer ID certificate')
+  for (const step of ['Install dependencies (apps/desktop workspace)', 'Cache the genuine F8 legacy runtime', 'Build the genuine F8 runtime for the legacy-upgrade proof']) {
+    assert.ok(build.indexOf(step) >= 0 && build.indexOf(step) < unlock, `${step} must run before the certificate import`)
+  }
+
+  for (const lock of ['cos-uploader-build-requirements.txt', 'cos-uploader-requirements.txt']) {
+    const text = fs.readFileSync(path.resolve(__dirname, '../../../scripts/release', lock), 'utf8')
+    const requirements = text.split(/\n(?=[^\s#])/).filter(block => /^[^\s#]/.test(block))
+    assert.ok(requirements.length, `${lock} pins nothing`)
+    for (const requirement of requirements) {
+      assert.match(requirement, /^[A-Za-z0-9._-]+==\S+ \\\n/, `${lock}: ${requirement.split('\n')[0]}`)
+      assert.match(requirement, /--hash=sha256:[0-9a-f]{64}/, `${lock}: ${requirement.split('\n')[0]} has no hash`)
+    }
+  }
+})
+
+test('the publish credential check fails a publish or rehearsal the environment gave no key (hc-1372)', () => {
+  const bodies = [workflowSource(), fs.readFileSync(windowsWorkflowPath, 'utf8')].map(source => {
+    const step = namedStep(releaseJobs(source).publish, CREDENTIAL_CHECK_STEP)
+    assert.doesNotMatch(step, /^ {8}if:/m, 'the check runs in a rehearsal too')
+    assert.match(step, /^ {8}shell: bash$/m)
+    return bashRunBody(ownStepLines(step))
+  })
+  assert.equal(bodies[0], bodies[1], 'both platforms run the same check')
+  for (const [env, status] of [
+    [{ COS_SECRET_ID: 'fixture-id', COS_SECRET_KEY: 'fixture-secret' }, 0],
+    [{ COS_SECRET_ID: '', COS_SECRET_KEY: 'fixture-secret' }, 1],
+    [{ COS_SECRET_ID: 'fixture-id', COS_SECRET_KEY: '' }, 1],
+    [{}, 1]
+  ]) {
+    const result = spawnSync('bash', ['-c', bodies[0]], { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' })
+    assert.equal(result.status, status, JSON.stringify(Object.keys(env)))
+    assert.doesNotMatch(result.stdout + result.stderr, /fixture-(?:id|secret)/, 'the check never prints the key')
+  }
+  // The upload steps no longer turn a missing key into a green, empty publish.
+  for (const [source, step] of [[workflowSource(), 'Publish installer + updater feed to COS'], [fs.readFileSync(windowsWorkflowPath, 'utf8'), 'Publish installer + updater feed to Tencent COS']]) {
+    assert.doesNotMatch(namedStep(releaseJobs(source).publish, step), /skipping COS publish|exit 0/)
+  }
+})
+
+test('no uploaded artifact can carry signing material (hc-1372)', async t => {
+  const allowed = [
+    /^apps\/desktop\/release\/(?:\*\.(?:dmg|zip|blockmap|exe|msi)|latest(?:-mac)?\.yml)$/,
+    /^\$\{\{ runner\.temp \}\}\/bundled-engine\/[\w*.-]+\.json$/
+  ]
+  let uploads = 0
+  for (const file of [workflowPath, windowsWorkflowPath, synchronizedWorkflowPath]) {
+    const source = fs.readFileSync(file, 'utf8')
+    for (const step of source.split(/\n(?= {6}- name: )/).filter(block => /^ {8}uses: actions\/upload-artifact@/m.test(block))) {
+      uploads++
+      const paths = step.match(/^ {10}path: \|\n((?: {12}\S.*\n?)+)/m)?.[1].trim().split('\n').map(line => line.trim())
+      assert.ok(paths?.length, `${path.basename(file)}: an upload without a path list`)
+      for (const entry of paths) assert.ok(allowed.some(pattern => pattern.test(entry)), `${path.basename(file)} uploads ${entry}`)
+    }
+  }
+  assert.equal(uploads, 5, 'every upload step was checked')
+
+  // The certificate, keychain and notary key live directly in RUNNER_TEMP, outside every uploaded
+  // directory; the decoded certificate is deleted in the step that imports it.
+  const build = releaseJobs(workflowSource()).build
+  const certificate = bashRunBody(namedStep(build, 'Import Developer ID certificate'))
+  assert.match(certificate, /^KEYCHAIN="\$RUNNER_TEMP\/build\.keychain-db"$/m)
+  assert.ok(certificate.indexOf('> "$RUNNER_TEMP/cert.p12"') < certificate.indexOf('rm -f "$RUNNER_TEMP/cert.p12"'))
+  assert.match(bashRunBody(namedStep(build, 'Materialize App Store Connect API key (.p8)')), /> "\$RUNNER_TEMP\/AuthKey\.p8"$/m)
+
+  // The engine notarization receipt that the proof artifact carries holds notarytool's answer only.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-notary-receipt-'))
+  const saved = Object.fromEntries(['PATH', 'APPLE_API_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER'].map(key => [key, process.env[key]]))
+  t.after(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+  const bin = path.join(root, 'bin')
+  fs.mkdirSync(bin)
+  fs.writeFileSync(path.join(bin, 'ditto'), '#!/bin/sh\nfor last; do :; done\n: > "$last"\n', { mode: 0o755 })
+  fs.writeFileSync(path.join(bin, 'xcrun'), `#!/bin/sh
+case "$2" in
+  submit) printf '{"id":"owned-submission","status":"Accepted","message":"owned fixture"}' ;;
+  log) printf '{"jobId":"owned-submission","status":"Accepted","issues":[]}' ;;
+esac
+`, { mode: 0o755 })
+  const key = path.join(root, 'AuthKey.p8')
+  fs.writeFileSync(key, '-----BEGIN PRIVATE KEY-----\nowned-fixture-key-material\n-----END PRIVATE KEY-----\n')
+  process.env.PATH = `${bin}:${process.env.PATH}`
+  process.env.APPLE_API_KEY = key
+  process.env.APPLE_API_KEY_ID = 'owned-fixture-key-id'
+  process.env.APPLE_API_ISSUER = 'owned-fixture-issuer'
+  const { notarizeMacRuntimePayload } = await import(pathToFileURL(path.resolve(__dirname, '../../../scripts/mac-runtime-payload.mjs')).href)
+  const out = path.join(root, 'bundled-engine')
+  fs.mkdirSync(out)
+  assert.equal(notarizeMacRuntimePayload(path.join(root, 'payload'), out).status, 'Accepted')
+  assert.deepEqual(fs.readdirSync(out), ['runtime-payload-notary.json'], 'the submission zip is removed')
+  const receipt = fs.readFileSync(path.join(out, 'runtime-payload-notary.json'), 'utf8')
+  assert.deepEqual(Object.keys(JSON.parse(receipt)), ['submission', 'log'])
+  for (const secret of ['owned-fixture-key-id', 'owned-fixture-issuer', 'owned-fixture-key-material', key]) {
+    assert.ok(!receipt.includes(secret), `the receipt carries ${secret}`)
+  }
 })
