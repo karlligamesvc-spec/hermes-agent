@@ -1,9 +1,11 @@
 import { ErrorPrimitive, useAuiState } from '@assistant-ui/react'
 import type { FC } from 'react'
 
+import { useI18n } from '@/i18n'
 import { type OwnKeyCopy, useOwnKeyCopy } from '@/i18n/own-key'
 import { type SingleThreadUpstreamCopy, useSingleThreadUpstreamCopy } from '@/i18n/single-thread-upstream-copy'
 import { type ErrorSurface, httpErrorSentence, modelChoiceExit } from '@/lib/error-surface'
+import { formatBusinessDayTime } from '@/lib/time'
 import { useModelChoiceHidden } from '@/store/model-choice'
 import { useSingleThreadMode } from '@/store/single-thread'
 
@@ -31,19 +33,32 @@ export function serviceSaid(errorText: string): null | string {
  * sentence is the body (it says when the week resets and that the user's own
  * key goes on); when the user's own key fails on billing or auth, the card says
  * it was their key, and the vendor's words go under it.
+ *
+ * hc-1347: on that wall, `resetsAt` is when the week comes back (epoch
+ * seconds, from the relay's 402 through the engine), while it is still ahead;
+ * the relay's sentence says Monday 00:00 Beijing, this line says it in the
+ * reader's own time. Display only: nothing is sent when it comes.
  */
 export function productErrorBody(input: {
   apexAccount: boolean
   copy: SingleThreadUpstreamCopy
   errorText: string
+  now?: number
   ownKey: OwnKeyCopy
   surface: ErrorSurface | undefined
-}): { body: string; words: null | string } {
+}): { body: string; resetsAt: null | number; words: null | string } {
   const { copy, errorText, ownKey, surface } = input
   const exit = modelChoiceExit(surface, input.apexAccount)
 
   if (exit === 'use-own-key') {
-    return { body: httpErrorSentence(errorText) || copy.errorBody.billing, words: null }
+    const resetsAt = surface?.resetsAt
+    const ahead = resetsAt !== undefined && resetsAt * 1000 > (input.now ?? Date.now())
+
+    return {
+      body: httpErrorSentence(errorText) || copy.errorBody.billing,
+      resetsAt: ahead ? resetsAt : null,
+      words: null
+    }
   }
 
   const said = serviceSaid(errorText)
@@ -51,11 +66,12 @@ export function productErrorBody(input: {
   if (exit === 'model-settings') {
     return {
       body: surface?.layer === 'billing' ? ownKey.ownKeyBilling : ownKey.ownKeyAuth,
+      resetsAt: null,
       words: said ?? httpErrorSentence(errorText)
     }
   }
 
-  return { body: (surface && copy.errorBody[surface.layer]) || copy.errorBody.generic, words: said }
+  return { body: (surface && copy.errorBody[surface.layer]) || copy.errorBody.generic, resetsAt: null, words: said }
 }
 
 /**
@@ -69,6 +85,7 @@ export const AssistantErrorMessage: FC = () => {
   const singleThread = useSingleThreadMode()
   const copy = useSingleThreadUpstreamCopy()
   const ownKey = useOwnKeyCopy()
+  const { locale } = useI18n()
   const apexAccount = useModelChoiceHidden()
   const surface = useAuiState(s => s.message.metadata?.custom?.errorSurface as ErrorSurface | undefined)
 
@@ -82,11 +99,16 @@ export const AssistantErrorMessage: FC = () => {
     return <ErrorPrimitive.Message className={BODY_CLASS} />
   }
 
-  const { body, words } = productErrorBody({ apexAccount, copy, errorText, ownKey, surface })
+  const { body, resetsAt, words } = productErrorBody({ apexAccount, copy, errorText, ownKey, surface })
 
   return (
     <span className={BODY_CLASS} data-slot="aui_error-body">
       {body}
+      {resetsAt !== null && (
+        <span className="mt-1 block text-(--ui-text-tertiary)" data-slot="aui_error-resets-at">
+          {ownKey.creditResets(formatBusinessDayTime(resetsAt * 1000, locale))}
+        </span>
+      )}
       {words && (
         <span className="mt-1 block text-(--ui-text-tertiary)" data-slot="aui_error-service-said">
           {copy.serviceSaid}

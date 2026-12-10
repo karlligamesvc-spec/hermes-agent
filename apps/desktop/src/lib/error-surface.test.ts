@@ -47,6 +47,17 @@ describe('parseErrorSurface', () => {
     // Absent identity yields no keys, not empty strings.
     expect(parseErrorSurface({ layer: 'provider', code: 'x', retryable: true })?.provider).toBeUndefined()
   })
+
+  // hc-1347: the engine's `resets_at` (epoch seconds) on the APEX weekly-credit 402.
+  it('carries when the limit lifts, only as a positive number', () => {
+    const wall = { layer: 'billing', code: 'billing', retryable: false }
+
+    expect(parseErrorSurface({ ...wall, resets_at: 1_900_000_000 })?.resetsAt).toBe(1_900_000_000)
+
+    for (const resets_at of ['2026-12-13T16:00:00+00:00', 0, -5, Number.NaN, Number.POSITIVE_INFINITY, null, true]) {
+      expect(parseErrorSurface({ ...wall, resets_at })).toEqual(wall)
+    }
+  })
 })
 
 describe('formatErrorDiagnostics', () => {

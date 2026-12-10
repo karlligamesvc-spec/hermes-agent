@@ -11,7 +11,8 @@
 //
 // What it walks through, the user's way:
 //   1. sign in; the first turn goes through the relay on the account's key;
-//   2. the week's credit runs out: the card shows the relay's own sentence and 「用我自己的 Key」;
+//   2. the week's credit runs out: the card shows the relay's own sentence, when the week comes back in
+//      this computer's time (hc-1347: the relay's `resets_at`, carried by the engine), and 「用我自己的 Key」;
 //   3. that button opens Settings › 模型; Kimi Code, a key, 保存并使用;
 //   4. the open conversation leaves the relay at once;
 //   5. after a relaunch the one thread runs on the user's key at the vendor, and a platform tool
@@ -40,6 +41,9 @@ const OWN_KEY = 'sk-kimi-e2e-0001'
 /** api-relay's sentence for the weekly-credit wall (apexnodes_billing/weekly_credit.py exhausted_message). */
 const WALL =
   '本周 ¥100 的额度已经用完，下周一 0 点（北京时间）自动恢复。也可以接入你自己的模型 Key 继续对话；生成视频、配音、查数据这些平台能力仍要用到额度。'
+
+/** hc-1347: the relay's `resets_at` on that 402 (ISO-8601, UTC), three days from now, on the second. */
+const WALL_RESETS_AT = Math.floor(Date.now() / 1000) + 3 * 86_400
 
 const PROBE = /own key probe (one|wall|direct|tool|back)/
 
@@ -205,7 +209,15 @@ async function withAccount(body: (walk: Walk) => Promise<void>) {
 
     return wall
       ? {
-          body: { error: { code: 'weekly_credit_exhausted', message: WALL, param: null, type: 'insufficient_quota' } },
+          body: {
+            error: {
+              code: 'weekly_credit_exhausted',
+              message: WALL,
+              param: null,
+              resets_at: new Date(WALL_RESETS_AT * 1000).toISOString().replace('.000Z', '+00:00'),
+              type: 'insufficient_quota'
+            }
+          },
           status: 402
         }
       : null
@@ -416,7 +428,19 @@ test('an APEX account chats on its own key and back; the platform tools keep the
     await walk.send('own key probe wall')
     const exit = page.locator('[data-model-choice-exit="use-own-key"]').last()
     await exit.waitFor({ state: 'visible', timeout: 90_000 })
-    await expect(page.locator('[data-slot="aui_error-body"]').last()).toHaveText(WALL)
+
+    // hc-1347: when the week comes back, in this computer's time, worked out in the page with Intl.
+    const when = await page.evaluate(
+      at =>
+        new Intl.DateTimeFormat('zh-CN', { day: 'numeric', hour: 'numeric', minute: '2-digit', month: 'short' }).format(
+          at
+        ),
+      WALL_RESETS_AT * 1000
+    )
+
+    const resets = `按你电脑的时间，${when} 恢复。`
+    await expect(page.locator('[data-slot="aui_error-resets-at"]').last()).toHaveText(resets)
+    await expect(page.locator('[data-slot="aui_error-body"]').last()).toHaveText(`${WALL}${resets}`)
     await page.screenshot({ path: test.info().outputPath('1-weekly-credit-card.png') })
 
     // 3. 「用我自己的 Key」 → Settings › 模型 → Kimi Code.

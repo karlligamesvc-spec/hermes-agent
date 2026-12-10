@@ -184,6 +184,12 @@ _TOOL_SEAMS = (
         "file tools may read the Douyin login kept on this computer, and the terminal may run "
         "Douyin's CLI or open its login folder without asking.",
     ),
+    (
+        "credit_reset_time",
+        "apex-overlay: hc-1347 weekly credit reset seam did not fully apply (see prior error). "
+        "When the APEX week is used up, the error card no longer shows when it comes back; the "
+        "relay's own sentence (Monday 00:00 Beijing) still does.",
+    ),
 )
 
 

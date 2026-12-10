@@ -149,6 +149,70 @@ describe('an APEX account on the relay hits the weekly-credit wall', () => {
     expect(location).toBe('/settings?tab=config:model')
   })
 
+  // hc-1347: the relay's 402 carries `resets_at`; the engine passes it on as the surface's `resetsAt`.
+  const inThreeDays = Math.floor(Date.now() / 1000) + 3 * 86_400
+
+  /** The day and time the card should show, worked out here with Intl, not with the app's formatter. */
+  const dayTime = (epoch: number, tag: string) =>
+    new Intl.DateTimeFormat(tag, { day: 'numeric', hour: 'numeric', minute: '2-digit', month: 'short' }).format(
+      epoch * 1000
+    )
+
+  const resetsLine = () => document.querySelector('[data-slot="aui_error-resets-at"]')?.textContent ?? null
+
+  it('says when the week comes back, in this computer’s time, and keeps 「用我自己的 Key」', async () => {
+    account(true)
+    renderCard(failedTurn(`HTTP 402: ${WALL}`, { ...RELAY_WALL, resetsAt: inThreeDays }))
+
+    await screen.findAllByRole('alert')
+
+    const line = `按你电脑的时间，${dayTime(inThreeDays, 'zh-CN')} 恢复。`
+    expect(resetsLine()).toBe(line)
+    expect(body()).toBe(`${WALL}${line}`)
+    expect(exitButton()?.textContent).toBe(zh.useOwnKeyAction)
+    // Display only: no retry is offered, now or at the reset.
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
+  })
+
+  it('says it in English for an English window', async () => {
+    account(true)
+    renderCard(failedTurn(`HTTP 402: ${WALL}`, { ...RELAY_WALL, resetsAt: inThreeDays }), 'en')
+
+    await screen.findAllByRole('alert')
+
+    expect(resetsLine()).toBe(`Back at ${dayTime(inThreeDays, 'en-US')}, your computer’s time.`)
+  })
+
+  it.each([
+    ['an engine without the reset', RELAY_WALL],
+    ['a reset already past', { ...RELAY_WALL, resetsAt: Math.floor(Date.now() / 1000) - 60 }]
+  ])('shows no time for %s; the relay’s sentence still says when', async (_case, surface) => {
+    account(true)
+    renderCard(failedTurn(`HTTP 402: ${WALL}`, surface))
+
+    await screen.findAllByRole('alert')
+
+    expect(resetsLine()).toBeNull()
+    expect(body()).toBe(WALL)
+  })
+
+  it('shows no time on the user’s own key’s billing wall, whatever the vendor said', async () => {
+    account(true)
+    renderCard(
+      failedTurn('HTTP 402: Insufficient Balance', {
+        code: 'billing',
+        layer: 'billing',
+        provider: 'deepseek',
+        resetsAt: inThreeDays,
+        retryable: false
+      })
+    )
+
+    await screen.findAllByRole('alert')
+
+    expect(resetsLine()).toBeNull()
+  })
+
   it('still says the credit ran out when the engine carried no sentence', async () => {
     account(true)
     renderCard(failedTurn('Billing or credits exhausted', RELAY_WALL))
