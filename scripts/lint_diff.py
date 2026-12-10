@@ -666,7 +666,7 @@ def main(argv: list[str] | None = None) -> int:
     excused_ty: list[dict] = []
     if args.upstream_blocking_ty is not None:  # ApexNodes hc-1344
         blocking_ty, excused_ty = _excuse_upstream_ty(
-            blocking_ty, json.loads(args.upstream_blocking_ty.read_text(encoding="utf-8"))
+            blocking_ty, json.loads(args.upstream_blocking_ty.read_text(encoding="utf-8-sig"))
         )
 
     buf: list[str] = [f"# 🔎 Lint report: `{args.head_ref}` vs `{args.base_ref}`\n"]
