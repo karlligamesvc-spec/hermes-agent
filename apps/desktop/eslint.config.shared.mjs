@@ -1,9 +1,13 @@
 /**
  * Shared ESLint flat config for all Hermes TS workspaces.
  *
+ * ApexNodes (hc-1344): Hermes v1.0.0 moved every other workspace to oxlint and dropped this file and
+ * its packages from the repository root. The APEX Desktop baseline still lints with eslint, so the
+ * file lives here and apps/desktop declares what it imports.
+ *
  * Usage in a workspace's eslint.config.mjs:
  *
- *   import config from '../../eslint.config.shared.mjs'
+ *   import config from './eslint.config.shared.mjs'
  *
  *   export default [
  *     ...config,
