@@ -46,6 +46,8 @@ const read = (...parts: string[]) => readFileSync(join(SRC, ...parts), 'utf8')
 /** The only files allowed to draw the avatar: each renders only in single-thread product mode
  *  (hc-1077 added the several-assistants rows, mounted only by sidebar.tsx in that mode). */
 const AVATAR_SURFACES = [
+  // hc-1353: the pill as a button and the home under it (assistant_home on only).
+  'app/single-thread/assistant-home.tsx',
   'app/single-thread/bot-sheet.tsx',
   // hc-1087 / hc-1091: the relay cards, our @ list and the plan card (single-thread product mode with relay on only).
   'app/single-thread/handoff/cards.tsx',
