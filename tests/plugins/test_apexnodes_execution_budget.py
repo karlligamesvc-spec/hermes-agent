@@ -49,6 +49,8 @@ NETWORK_PLUGINS = (
     "apexnodes-image-tools",
     # hc-1248: write_draft waits up to 330 s for one draft, under the shared default: no budget of its own.
     "apexnodes-writing-tools",
+    # hc-1376: translate_image keeps the whole call (upload, queue, local copy) under 400 s: no budget of its own.
+    "apexnodes-image-translate",
 )
 EXTRA_PROBES = {"generate_image": {"prompt": "一只猫在弹钢琴"}}
 

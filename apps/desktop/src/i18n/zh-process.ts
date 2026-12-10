@@ -154,6 +154,7 @@ export const zhProcess: ProcessCopy = {
     live_record_stop: step('正在结束录制', '结束录制', said('录好了')),
     honesty_verify: step('正在检查文案说法', '检查文案说法', said('检查好了')),
     write_draft: step('正在写稿', '写稿', said('稿子写好了')),
+    translate_image: step('正在翻译图片', '翻译图片', said('图片翻好了')),
     doc_file_write: step('正在生成文档', '生成文档', said('文档做好了')),
     xlsx_file_write: step('正在生成表格', '生成表格', said('表格做好了')),
     pptx_file_write: step('正在生成演示文稿', '生成演示文稿', said('演示文稿做好了')),

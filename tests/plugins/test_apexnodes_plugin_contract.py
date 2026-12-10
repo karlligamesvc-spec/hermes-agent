@@ -71,8 +71,11 @@ CONTRACT_PATH = REPO_ROOT / "tests" / "contracts" / "plugin_tools_contract.json"
 # 新行为 music_verified_cache:按 SHA-256 存进 tool-cache/music,字节对不上就报错、不留文件，签名链接不进结果。
 # v21(hc-1315):video_breakdown 听原片前 300 秒的声音(音效、配乐、环境声),两条腿各加一个
 # 听声音端点(/media/audio-tags、/tools/v1/audio/tags);平台没开时 404,复刻卡照旧不带声音列。
-EXPECTED_CONTRACT_SHA256 = "edac49c0a6df630e3ba77154d50b3d0d2ea6eea0b6f0ace974e8bb1592ad17ed"
-EXPECTED_CONTRACT_VERSION = 21
+# v22(hc-1376):新插件 apexnodes-image-translate 的 translate_image(图片里的字翻成另一种语言，版式不变),
+# 两条腿都走 /tools/v1/image/translate/{check,jobs,jobs/{job_id}},外加各自的参考图上传端点;三条行为:
+# image 和 target_lang 必填、提交后跟到任务结束(translate_job_follow)、只在平台开通时列出(listed_only_when_enabled)。
+EXPECTED_CONTRACT_SHA256 = "df2197265e21aa277263212173ef7ae2461c487312a9cc0203e0084bf374881b"
+EXPECTED_CONTRACT_VERSION = 22
 
 CONTRACT = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
 
@@ -111,6 +114,8 @@ PROBES: dict[str, dict] = {
     "video_breakdown": {"video_path": "/probe/原片.mp4"},
     "write_draft": {"kind": "voiceover", "brief": "30 秒介绍一款保温杯", "facts": ["容量 500ml"]},
     "find_music": {"platform": "douyin", "mood": "light", "scene": "food"},
+    # hc-1376: a picture already in the media space (a media: handle passes as it is).
+    "translate_image": {"image": "media:" + "d" * 32 + "/product.jpg", "target_lang": "en"},
 }
 ANALYSIS_TOOLS = ("video_highlights", "video_moment_search")
 
@@ -254,6 +259,26 @@ class RecordedCall:
         self.raw = raw
 
 
+_TRANSLATE_PREFIX = "/tools/v1/image/translate/"
+_TRANSLATED_REF = "media:" + "e" * 32 + "/product_en.jpg"
+
+
+def _translate_answer(path: str, data: dict | None = None) -> dict:
+    """hc-1376, the platform's wire shapes: check, a submit (running), then the job (done)."""
+    if path.endswith("/check"):
+        return {"ok": True, "image_translate": {"enabled": True, "configured": True, "per_minute": 1.0}}
+    if path.endswith("/jobs"):
+        return {"ok": True, "job_id": "t1", "status": "running", "elapsed_seconds": 0, "poll_after_seconds": 0,
+                "starts_in_seconds": 0.0}
+    done = data if data is not None else {
+        "translated": True, "model": "qwen-mt-image-2.0", "source_lang": "auto", "target_lang": "en", "terms": 0,
+        "keep_subject_text": True, "images_billed": 1, "queued_seconds": 0.0, "image_ref": _TRANSLATED_REF,
+        "image_url": "https://apex.test/api/v1/media/image/tok", "file_name": "product_en.jpg", "width": 800,
+        "height": 800, "file_size_bytes": 1,
+    }
+    return {"ok": True, "job_id": "t1", "status": "done", "elapsed_seconds": 3, "data": done}
+
+
 class LegacyHarness:
     leg = "legacy"
 
@@ -304,6 +329,8 @@ class LegacyHarness:
     def _canned(path: str) -> dict:
         if path.startswith(_VH_JOB_PATHS):
             return _analysis_answer(path)
+        if path.startswith(_TRANSLATE_PREFIX):
+            return _translate_answer(path)
         if "/media/batch/status/" in path:
             return {"ok": True, "job_id": "j1", "status": "completed", "product": None}
         if path.endswith("/media/batch/submit"):
@@ -359,7 +386,7 @@ class GatewayHarness:
                 raise answer
             return answer
 
-        def _fake_download_media(url, *, headers=None, filename_hint=""):
+        def _fake_download_media(url, *, headers=None, timeout=600, filename_hint=""):
             if harness.download_media_fails:
                 raise gateway_module.GatewayError("direct link fetch failed (test)")
             downloaded = harness.tmp_path / "downloaded.mp4"
@@ -400,6 +427,8 @@ class GatewayHarness:
     def _canned(path: str) -> dict:
         if path.startswith(_VH_JOB_PATHS):
             return _analysis_answer(path)
+        if path.startswith(_TRANSLATE_PREFIX):
+            return _translate_answer(path)
         # 按服务端真实线形 can 响应(app/routers/tools_gateway.py):
         # /social/{p}/{action}、/video/generate = {ok, data, cost_cents} 信封;
         # /asr/transcribe、/social/batch/* = 平铺。hc-978:转写是 /asr/jobs 提交(running)
@@ -491,7 +520,9 @@ def test_contract_covers_exactly_the_shared_tool_surface():
     assert contract_tools == {t for tools in CONTRACT["plugins"].values() for t in tools}
     # hc-563 冻结在 14;hc-600 有意加入四个洞察工具(contract_version 3)。这个数字是
     # 漂移绊线,只能与 contract_version 一起动 —— 与 cloud 侧同一断言保持一致。
-    assert len(contract_tools) == 24  # hc-1143 social_api (v14), hc-1136 video_breakdown (v15), write_draft (v19), hc-1220 find_music (v20)
+    # hc-1143 social_api (v14), hc-1136 video_breakdown (v15), write_draft (v19), hc-1220 find_music (v20),
+    # hc-1376 translate_image (v22).
+    assert len(contract_tools) == 25
     assert set(PROBES) == contract_tools
 
 
@@ -1245,8 +1276,89 @@ def _check_music_verified_cache(h, tool_name, _spec):
     assert "error" in result and not list(cached.parent.iterdir()), "other bytes: an error and no file left"
 
 
+def _check_translate_job_follow(h, tool_name, _spec):
+    """hc-1376: a handle passes as it is, any other file goes up first; the submit carries a key and the
+    job is read until it ends; the picture is usable here (this media space, or the Desktop's download)."""
+    handler = REGISTRY[tool_name]["handler"]
+    home = h.tmp_path / "translate-home"
+    h.monkeypatch.setenv("HERMES_HOME", str(home))
+    if h.leg == "legacy":
+        expected = home / "workspace" / "media" / _TRANSLATED_REF[len("media:"):]
+        expected.parent.mkdir(parents=True)
+        expected.write_bytes(b"jpeg")
+    else:
+        expected = h.tmp_path / "downloaded.mp4"  # what the fake download_media wrote
+    jobs = "/tools/v1/image/translate/jobs"
+    result, calls = h.invoke(tool_name, {**PROBES[tool_name], "terms": [{"src": "保温杯", "tgt": "Tumbler"}, "杯=Cup"]})
+    assert [(c.method, c.path) for c in calls] == [("POST", jobs), ("GET", jobs + "/t1")]
+    headers = {name.lower(): value for name, value in (calls[0].headers or {}).items()}
+    assert headers.get("idempotency-key", "").startswith("translate-")
+    assert calls[0].body == {"image": {"ref": PROBES[tool_name]["image"]}, "target_lang": "en",
+                             "terms": [{"src": "保温杯", "tgt": "Tumbler"}, {"src": "杯", "tgt": "Cup"}]}
+    assert result["status"] == "done" and result["image_path"] == str(expected)
+    assert result["media_tag"] == f"MEDIA:{expected}"
+    outside = h.tmp_path / "upload.png"
+    outside.write_bytes(b"png-bytes")
+    uploaded = "media:" + "f" * 32 + "/upload.png"
+    upload_answer = {"ok": True, "data": {"image_ref": uploaded}} if h.leg == "gateway" else {"ok": True, "image_ref": uploaded}
+    h._canned = lambda path: upload_answer if path == _UPLOAD_PATHS[h.leg] else _translate_answer(path)  # type: ignore[method-assign]
+    _result, calls = h.invoke(tool_name, {"image": f"@image:`{outside}`", "target_lang": "ja"})
+    assert calls[0].path == _UPLOAD_PATHS[h.leg] and b"png-bytes" in _uploaded_bytes(calls[0])
+    assert calls[1].body["image"] == {"ref": uploaded}
+    no_text = {"translated": False, "message": "这张图里没有找到要翻的字。"}
+    h._canned = lambda path: _translate_answer(path, no_text)  # type: ignore[method-assign]
+    result, _calls = h.invoke(tool_name, h.probe_args(tool_name))
+    assert "error" not in result and result["translated"] is False, "no text to translate is a result"
+    failure = {"status_code": 422, "detail": {"code": "image_translate_refused", "message": "这张图没通过内容审核。"}}
+    h._canned = lambda path: _translate_answer(path) if path.endswith("/jobs") else {  # type: ignore[method-assign]
+        "ok": False, "job_id": "t1", "status": "failed", "error": failure}
+    result, _calls = h.invoke(tool_name, h.probe_args(tool_name))
+    assert result["error"] == "这张图没通过内容审核。"
+    # A lost answer to the submit is sent again with the same key (the server hands back the same job).
+    lost = (urllib.error.URLError("connection reset") if h.leg == "legacy"
+            else _gateway_module().GatewayError("unreachable (test)", code="network_unreachable"))
+    dropped: list[str] = []
+
+    def drop_first_submit(path):
+        if path.endswith("/jobs") and not dropped:
+            dropped.append(path)
+            return lost
+        return _translate_answer(path)
+
+    h._canned = drop_first_submit  # type: ignore[method-assign]
+    result, calls = h.invoke(tool_name, h.probe_args(tool_name))
+    keys = [{n.lower(): v for n, v in (c.headers or {}).items()}.get("idempotency-key") for c in calls if c.method == "POST"]
+    assert result["status"] == "done" and len(keys) == 2 and keys[0] and keys[0] == keys[1]
+    h._canned = type(h)._canned  # type: ignore[method-assign]
+    h.monkeypatch.setitem(handler.__globals__, "_DEADLINE_SECONDS", 0)
+    result, calls = h.invoke(tool_name, h.probe_args(tool_name))
+    assert result["status"] == "running" and result["job_id"] == "t1" and [c.method for c in calls] == ["POST"]
+    h.monkeypatch.setitem(handler.__globals__, "_DEADLINE_SECONDS", 400)
+    result, calls = h.invoke(tool_name, {**PROBES[tool_name], "job_id": "t1"})
+    assert result["status"] == "done" and [(c.method, c.path) for c in calls] == [("GET", jobs + "/t1")]
+
+
+def _check_listed_only_when_enabled(h, tool_name, _spec):
+    check = REGISTRY[tool_name]["check_fn"]
+    assert check() is True
+    assert [c.path for c in h.calls] == ["/tools/v1/image/translate/check"]
+    h._canned = lambda path: {"ok": True, "image_translate": {"enabled": False}}  # type: ignore[method-assign]
+    assert check() is False
+    if h.leg == "legacy":
+        missing = urllib.error.HTTPError(LEGACY_BASE + "/x", 404, "error", {}, io.BytesIO(b'{"detail": "Not Found"}'))
+    else:
+        missing = _gateway_module()._error_from_response(
+            _GatewayHttpResponse(404, {"detail": "Not Found"}), path="/tools/v1/image/translate/check")
+    h._canned = lambda path: missing  # type: ignore[method-assign]
+    assert check() is False, "a platform from before hc-1376 hides the tool"
+
+
 # name → callable;跑腿集合 = 契约行为声明的 legs(fork 双腿都在场)。
 BEHAVIOR_CHECKS = {
+    # hc-1376 translate_image (v22).
+    "image_and_target_required": _required_args_check({}),
+    "translate_job_follow": _check_translate_job_follow,
+    "listed_only_when_enabled": _check_listed_only_when_enabled,
     # hc-1248 write_draft (v19).
     "kind_and_brief_required": _required_args_check({}),
     "not_written_passes_reason_and_rules": _check_not_written_passes_reason_and_rules,

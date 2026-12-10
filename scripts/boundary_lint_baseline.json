@@ -19,6 +19,7 @@
     "plugins/apexnodes-image-tools/__init__.py hermes_cli.config_backend.config_exists": 1,
     "plugins/apexnodes-image-tools/__init__.py plugins.apexnodes_gateway": 1,
     "plugins/apexnodes-image-tools/__init__.py plugins.apexnodes_media_catalog": 1,
+    "plugins/apexnodes-image-translate/__init__.py plugins.apexnodes_gateway": 1,
     "plugins/apexnodes-live-tools/__init__.py plugins.apexnodes_gateway": 1,
     "plugins/apexnodes-live-tools/__init__.py tools.environments.local.served_profile_child_env": 1,
     "plugins/apexnodes-social-tools/__init__.py plugins.apexnodes_gateway": 1,

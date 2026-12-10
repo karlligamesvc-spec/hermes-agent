@@ -111,6 +111,10 @@ plugins:
     # 网关 /tools/v1/writing/draft);写作规则只在服务端。与 apex-nodes
     # app/runtime_plugins/apexnodes-writing-tools 逐字节相同。
     - apexnodes-writing-tools
+    # ApexNodes translate_image(hc-1376):商品图、详情页里的字翻成另一种语言，版式不变(经平台工具网关
+    # /tools/v1/image/translate/jobs);平台给账号开通后才列出。与 apex-nodes
+    # app/runtime_plugins/apexnodes-image-translate 逐字节相同。
+    - apexnodes-image-translate
     # ApexNodes 定时运行模板(hc-1321):每天 3 个选题、对标账号更新提醒、每周数据复盘。
     # 只有模板,没有工具和钩子;桌面产品模式的「选择模板」只列这三个。只在桌面端启用,云端不启用。
     - apexnodes-automation-blueprints

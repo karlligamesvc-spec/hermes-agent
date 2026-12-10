@@ -151,6 +151,11 @@ export const PLATFORM_TOOL_PLUGINS: readonly PlatformToolPlugin[] = Object.freez
     id: 'apexnodes-writing-tools',
     capability: '写稿',
     tools: Object.freeze(['write_draft'])
+  }),
+  Object.freeze({
+    id: 'apexnodes-image-translate',
+    capability: '图片翻译',
+    tools: Object.freeze(['translate_image'])
   })
 ]) as readonly PlatformToolPlugin[]
 

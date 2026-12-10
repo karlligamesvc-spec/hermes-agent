@@ -168,6 +168,7 @@ export const zhHantAssistantTool: AssistantToolOverrides = {
     live_record_stop: { done: '已結束直播錄製', pending: '正在結束直播錄製', pendingAction: '正在結束' },
     honesty_verify: { done: '已檢查文案說法', pending: '正在檢查文案說法', pendingAction: '正在檢查' },
     write_draft: { done: '已寫好稿子', pending: '正在寫稿', pendingAction: '正在寫' },
+    translate_image: { done: '已翻譯圖片', pending: '正在翻譯圖片', pendingAction: '正在翻譯' },
     doc_file_write: { done: '已生成文件', pending: '正在生成文件', pendingAction: '正在生成' },
     xlsx_file_write: { done: '已生成試算表', pending: '正在生成試算表', pendingAction: '正在生成' },
     pptx_file_write: { done: '已生成簡報', pending: '正在生成簡報', pendingAction: '正在生成' },

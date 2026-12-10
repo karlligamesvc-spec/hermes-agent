@@ -1,0 +1,11 @@
+name: apexnodes-image-translate
+version: "0.1.0"
+description: >-
+  translate_image (hc-1376): the text in a product picture or a detail page translated into another
+  language with the layout kept, on the platform's account (POST /tools/v1/image/translate/jobs, then
+  GET /tools/v1/image/translate/jobs/{job_id}; APEX Desktop through the tools gateway, cloud
+  containers through the Scheduler's /api/v1 mount). One platform-wide queue; listed only when
+  GET /tools/v1/image/translate/check answers enabled. Byte-identical to hermes-agent fork
+  plugins/apexnodes-image-translate/.
+provides_tools:
+  - translate_image

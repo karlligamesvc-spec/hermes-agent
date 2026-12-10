@@ -336,6 +336,7 @@ const MANAGED_PLUGIN_NAMES = [
   // the platform's writing model through the tools gateway (/tools/v1/writing/draft); the
   // writing rules stay on the server. Byte-identical to the apex-nodes cloud copy.
   'apexnodes-writing-tools',
+  'apexnodes-image-translate', // hc-1376 translate_image, listed only when the platform opened it
   // ApexNodes automation templates (hc-1321): 每天 3 个选题, 对标账号更新提醒 and 每周数据复盘
   // in 定时运行 › 选择模板 (product mode offers only these). Templates only: no
   // tools, no hooks. Desktop only; the cloud does not enable it.
