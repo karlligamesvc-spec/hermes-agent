@@ -21,6 +21,7 @@ import threading
 import pytest
 
 from apex_overlay import film_project, media_tools
+from tests._fixtures.apex_windows_x64 import windows_x64_interpreter_only
 
 ROOT = Path(__file__).resolve().parents[2]
 DESKTOP = ROOT / 'apps/desktop/electron'
@@ -201,6 +202,7 @@ def test_a_toolkit_ready_json_names_that_is_not_this_engines_pin_is_not_installe
 
 
 @pytest.mark.platforms("macos", "windows")
+@windows_x64_interpreter_only  # ApexNodes hc-1344: v1's arm64 lane
 def test_the_check_from_the_command_line_is_one_line_of_json(tmp_path):
     """As Desktop runs it (``CHECK_ARGS``): the real lock, a fresh home, nothing installed, nothing downloaded.
 

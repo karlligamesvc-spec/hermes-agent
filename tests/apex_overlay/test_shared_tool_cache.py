@@ -28,6 +28,7 @@ import filelock
 import pytest
 
 from apex_overlay import film_project, media_tools
+from tests._fixtures.apex_windows_x64 import windows_x64_interpreter_only
 
 ROOT = Path(__file__).resolve().parents[2]
 #: One lock key on every host: these also run on CI's Linux lane, where native_target() has no answer.
@@ -145,6 +146,7 @@ def test_a_call_scoped_to_another_roots_profile_uses_that_roots_cache(tmp_path, 
 # ── one install for everyone ────────────────────────────────────────────────
 
 @pytest.mark.platforms('any')
+@windows_x64_interpreter_only  # ApexNodes hc-1344: v1's arm64 lane
 @pytest.mark.parametrize('first', ['APEX', 'apex-bot-2'])
 def test_the_browser_is_downloaded_once_for_apex_and_every_assistant(apex, first):
     apex.serve_as(first)
