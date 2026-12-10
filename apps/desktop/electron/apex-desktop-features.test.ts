@@ -50,6 +50,20 @@ describe('hc-1014 install switches for desktop_features', () => {
     })
   })
 
+  test('hc-1352: APEXNODES_MULTI_BOT_TEMPLATES switches the ready-made roles for one install', () => {
+    assert.deepEqual(desktopFeatureInstallSwitches({ APEXNODES_MULTI_BOT_TEMPLATES: '1' }), {
+      multi_bot_templates: true
+    })
+    assert.deepEqual(desktopFeatureInstallSwitches({ APEXNODES_MULTI_BOT_TEMPLATES: '0' }), {
+      multi_bot_templates: false
+    })
+    // Its own name: the switch for several assistants does not turn it on, nor the other way round.
+    assert.deepEqual(desktopFeatureInstallSwitches({ APEXNODES_MULTI_BOT: '1' }), { multi_bot: true })
+    assert.deepEqual(clientConfigForRenderer(STATE, { APEXNODES_MULTI_BOT_TEMPLATES: 'on' }).installSwitches, {
+      multi_bot_templates: true
+    })
+  })
+
   test('the renderer gets the stored payload untouched, with the switches beside it', () => {
     const answer = clientConfigForRenderer(STATE, { APEXNODES_SINGLE_THREAD: '0' })
 

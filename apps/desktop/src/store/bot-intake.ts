@@ -212,6 +212,28 @@ export async function saveBotIntakeAnswers(
   }
 }
 
+/**
+ * hc-1352: the answers a template gives for a new assistant, saved as settled (`noted`) although the
+ * way it talks is left open, so the assistant opens ready instead of asking its cards. SOUL first and
+ * the record second, like every other save here. False leaves the assistant as one made from scratch:
+ * it asks its three cards.
+ */
+export async function seedBotIntake(
+  request: BotIntakeRequest,
+  profile: string,
+  answers: BotIntakeAnswers,
+  locale: Locale
+): Promise<boolean> {
+  try {
+    return (
+      (await writeSoul(request, profile, soul => withDivision(soul, divisionSection(answers, locale)))) &&
+      (await writeRecord(request, profile, { answers, status: 'noted', v: 1 }))
+    )
+  } catch {
+    return false
+  }
+}
+
 /** 撤销: the SOUL goes back to how it was before the intake, and the record says not to ask again. */
 export async function undoBotIntake(request: BotIntakeRequest, profile: string): Promise<boolean> {
   try {

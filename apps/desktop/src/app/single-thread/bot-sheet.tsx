@@ -8,6 +8,9 @@
  * profile (store/single-thread-bot-ops.ts) and hands its name to `onCreated`, which opens its
  * conversation; an edit is saved over the `ui_meta.apex` read when the sheet opened, against that
  * read's revision, and a conflict reloads the latest instead of overwriting it.
+ *
+ * hc-1352: with `desktop_features.multi_bot_templates` on, a new assistant's sheet opens on a list of
+ * ready-made roles first (bot-template-picker.tsx). Off, it is this sheet and nothing else.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -27,6 +30,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useBotTemplatesCopy } from '@/i18n/single-thread-bot-templates'
 import { useSingleThreadBotsCopy } from '@/i18n/single-thread-bots'
 import { cn } from '@/lib/utils'
 import {
@@ -36,6 +40,7 @@ import {
   botNameProblem,
   BotOpError,
   botsLeft,
+  type BotTemplateSeed,
   cleanBotName,
   createBot,
   readBotMeta,
@@ -43,6 +48,9 @@ import {
   type StoredBotMeta
 } from '@/store/single-thread-bot-ops'
 import type { ApexBot } from '@/store/single-thread-bots'
+
+import { BotTemplateLine, BotTemplatePicker, useBotTemplateStep } from './bot-template-picker'
+import { type BotTemplate, freeTemplateName } from './bot-templates'
 
 export type BotSheetTarget = { bot: ApexBot; kind: 'edit' } | { kind: 'new' }
 
@@ -117,6 +125,18 @@ function BotSheetBody({
   const isNew = target.kind === 'new'
   const isApex = target.kind === 'edit' && target.bot.isApex
   const editProfile = target.kind === 'edit' ? target.bot.profile : null
+  const templates = useBotTemplateStep(isNew)
+  const templatesCopy = useBotTemplatesCopy()
+
+  // A role fills in its name and look; 「从零开始」 puts back what the sheet opens with.
+  function pickTemplate(picked: BotTemplate | null) {
+    setName(picked ? freeTemplateName(templatesCopy.templates[picked.id].name, takenNames) : initial.name)
+    setShape(picked?.shape ?? initial.shape)
+    setColor(picked?.color ?? initial.color)
+    setTouched(false)
+    setError(null)
+    templates.pick(picked)
+  }
 
   function applyStored(meta: StoredBotMeta, fresh: number, force: boolean) {
     const storedText = typeof meta.name === 'string' && meta.name.trim() ? meta.name.trim() : null
@@ -186,7 +206,11 @@ function BotSheetBody({
     setError(null)
 
     try {
-      const done = await persistLook(target, { name: cleaned, shape, color }, { count, max, revision, stored })
+      const done = await persistLook(
+        target,
+        { name: cleaned, shape, color },
+        { count, max, revision, seed: templates.seed, stored }
+      )
 
       setBusy(false)
 
@@ -217,12 +241,24 @@ function BotSheetBody({
     }
   }
 
+  if (templates.picking) {
+    return (
+      <DialogContent className="max-w-[28.75rem]" data-single-thread-bot-sheet="new">
+        <DialogHeader>
+          <DialogTitle>{copy.newTitle}</DialogTitle>
+        </DialogHeader>
+        <BotTemplatePicker cancelLabel={copy.cancel} onCancel={onClose} onPick={pickTemplate} />
+      </DialogContent>
+    )
+  }
+
   return (
     <DialogContent className="max-w-[28.75rem]" data-single-thread-bot-sheet={isNew ? 'new' : 'edit'}>
       <DialogHeader>
         <DialogTitle>{isNew ? copy.newTitle : copy.editTitle(storedName)}</DialogTitle>
       </DialogHeader>
       <form className="grid gap-3.5" noValidate onSubmit={event => void submit(event)}>
+        {templates.offered ? <BotTemplateLine onChange={templates.back} template={templates.template} /> : null}
         <BotPreview
           color={isApex ? APEX_AVATAR_COLOR : apexBotColorHex(color)}
           name={cleaned}
@@ -259,10 +295,17 @@ function BotSheetBody({
 async function persistLook(
   target: BotSheetTarget,
   look: ApexBotLook,
-  { count, max, revision, stored }: { count: number; max: number; revision: number; stored: StoredBotMeta }
+  {
+    count,
+    max,
+    revision,
+    seed,
+    stored
+  }: { count: number; max: number; revision: number; seed?: BotTemplateSeed; stored: StoredBotMeta }
 ): Promise<string> {
   if (target.kind === 'new') {
-    return createBot(look, { count, max })
+    // Without a role the call is exactly what it was before templates.
+    return seed ? createBot(look, { count, max }, seed) : createBot(look, { count, max })
   }
 
   await saveBotLook(target.bot.profile, look, { revision, stored })

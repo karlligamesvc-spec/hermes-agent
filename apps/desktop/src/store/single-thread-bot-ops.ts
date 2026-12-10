@@ -27,11 +27,14 @@
  *   same way. Not upstream Bot Mode's `hermes-bots.pinned` / `.hidden`, for the reason above.
  */
 
+import type { BotIntakeAnswers } from '@/app/single-thread/bot-intake-soul'
 import type { ApexAvatarShape, ApexBotColor } from '@/components/apex-avatar-look'
+import type { Locale } from '@/i18n/types'
 
 import { apexBotNameFromSoul, composeApexBotSoul, renameInApexBotSoul } from '../../shared/apex-bot-soul'
 import { PRODUCT_ASSISTANT_ORIGIN } from '../../shared/apex-product-assistant'
 
+import { seedBotIntake } from './bot-intake'
 import { requestGatewayForProfile } from './gateway'
 import { APEX_BOT_META_KEY, APEX_PROFILE, type BotSidebarFlags } from './single-thread-bots'
 import { cancelHandoffsForProfile } from './single-thread-handoff'
@@ -54,6 +57,17 @@ export interface ApexBotLook {
   name: string
   shape?: ApexAvatarShape
   color?: ApexBotColor
+}
+
+/**
+ * hc-1352: what a template adds to a new assistant. Its id goes into `ui_meta.apex.template` with the
+ * rest of the look; `answers` become the assistant's 「分工」 (store/bot-intake.ts `seedBotIntake`),
+ * worded in `locale`.
+ */
+export interface BotTemplateSeed {
+  template: string
+  answers: BotIntakeAnswers
+  locale: Locale
 }
 
 /** `ui_meta.apex` exactly as stored, unknown fields included. */
@@ -257,8 +271,16 @@ async function deleteProfileDir(profile: string): Promise<void> {
 /**
  * Create an assistant and return its profile name. `count` is how many the sidebar lists now (APEX
  * included) and `max` the limit (`multiBotMaxFrom`: `multi_bot_max_v2`, else `multi_bot_max`).
+ *
+ * hc-1352: with `seed`, the assistant is made from a template. Its 「分工」 is written last and is
+ * best-effort: an assistant whose 「分工」 did not save is still made, and asks its three cards on
+ * first open like one made from scratch.
  */
-export async function createBot(look: ApexBotLook, { count, max }: { count: number; max: number }): Promise<string> {
+export async function createBot(
+  look: ApexBotLook,
+  { count, max }: { count: number; max: number },
+  seed?: BotTemplateSeed
+): Promise<string> {
   if (count >= max) {
     throw new BotOpError('full', `already ${count} of ${max} assistants`)
   }
@@ -297,7 +319,12 @@ export async function createBot(look: ApexBotLook, { count, max }: { count: numb
     // A brand-new profile.yaml has no ui_meta revisions: 0 is the only right answer.
     await writeMeta(
       profile,
-      { ...metaToWrite(profile, look, {}), created: Date.now(), origin: PRODUCT_ASSISTANT_ORIGIN },
+      {
+        ...metaToWrite(profile, look, {}),
+        created: Date.now(),
+        origin: PRODUCT_ASSISTANT_ORIGIN,
+        ...(seed ? { template: seed.template } : {})
+      },
       0
     )
   } catch (error) {
@@ -308,6 +335,10 @@ export async function createBot(look: ApexBotLook, { count, max }: { count: numb
   }
 
   await prepareNewBotProfile(profile)
+
+  if (seed) {
+    await seedBotIntake(request, profile, seed.answers, seed.locale)
+  }
 
   return profile
 }

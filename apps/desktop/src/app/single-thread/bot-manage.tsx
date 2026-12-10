@@ -20,6 +20,7 @@ import { useStore } from '@nanostores/react'
 import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 
 import { useSingleThreadBotsCopy } from '@/i18n/single-thread-bots'
+import { readBotTemplatesFlag } from '@/store/bot-templates'
 import { notify } from '@/store/notifications'
 import { requestOnApex, saveBotSidebarFlags } from '@/store/single-thread-bot-ops'
 import {
@@ -84,6 +85,14 @@ export function useBotManage(open: (bot: ApexBot) => void): BotManage {
 
   // Each 「+」 press opens a fresh sheet; the count it starts from is not a press.
   useEffect(() => $botCreateRequest.listen(() => setSheet({ kind: 'new' })), [])
+
+  // hc-1352: whether the sheet starts on ready-made roles. Read here, ahead of any press, so the sheet
+  // opens knowing it; a local read through main.
+  useEffect(() => {
+    void readBotTemplatesFlag()
+
+    return $botCreateRequest.listen(() => void readBotTemplatesFlag())
+  }, [])
 
   const editing = sheet?.kind === 'edit' ? sheet.bot.profile : null
   const takenNames = roster.filter(bot => bot.profile !== editing).map(bot => bot.name)
