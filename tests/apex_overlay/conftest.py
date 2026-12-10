@@ -107,6 +107,8 @@ _SEAM_MODULES = (
     "douyin_read",
     # hc-1329 the Douyin login folder: file tools refuse it, the terminal asks first.
     "douyin_guard",
+    # hc-1370 入站账本: an IM message the platform counts as delivered survives a restart (switch on).
+    "im_inbound_ledger",
 )
 
 

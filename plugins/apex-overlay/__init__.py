@@ -50,6 +50,12 @@ _CN_IM_SEAMS = (
         "model/provider/context lines will reach weixin/wecom/dingtalk/"
         "qqbot/feishu users.",
     ),
+    (
+        "im_inbound_ledger",
+        "apex-overlay: hc-1370 IM inbound ledger seam did not fully apply "
+        "(see prior error). With APEX_IM_INBOUND_LEDGER on, a weixin/qqbot/"
+        "feishu message received just before a restart may still be lost.",
+    ),
 )
 
 

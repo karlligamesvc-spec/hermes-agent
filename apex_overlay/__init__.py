@@ -43,6 +43,8 @@ Layout
   subagent step limit (250) in place; an in-place hook in ``hermes_cli.config_migrations``.
 - ``im_passthrough``    — hc-539 IM ↔ local coding-agent direct passthrough
   (``/cc`` / ``/codex``; wraps ``GatewayRunner._handle_message``).
+- ``im_inbound_ledger`` — hc-1370 入站账本: Feishu/Weixin/QQ messages are recorded before the
+  platform's ACK and replayed after a restart until their turn starts (``APEX_IM_INBOUND_LEDGER``).
 
 See ``apex_overlay/README.md`` for the full pattern (plugin wiring +
 monkey-patch + seam-test).
