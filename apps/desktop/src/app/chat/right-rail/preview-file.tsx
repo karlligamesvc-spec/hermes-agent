@@ -14,6 +14,7 @@ import { requestComposerFocus, requestComposerInsertRefs } from '@/app/chat/comp
 import { droppedFileInlineRef } from '@/app/chat/composer/inline-refs'
 import { HERMES_PATHS_MIME } from '@/app/chat/hooks/use-composer-actions'
 import { RichCodeBlock } from '@/components/assistant-ui/embeds'
+import { RemoteMediaGate } from '@/components/assistant-ui/remote-media-gate'
 import { CodeEditor } from '@/components/chat/code-editor'
 import { FileDiffPanel } from '@/components/chat/diff-lines'
 import { chunkTextLines, useFixedRowWindow } from '@/components/chat/fixed-row-window'
@@ -372,14 +373,18 @@ function MarkdownTable({ className, ...rest }: ComponentProps<'table'>) {
   )
 }
 
+// ApexNodes hc-1358: a previewed .md file is often one the assistant wrote, so an image that names
+// a web address waits for a click (lib/remote-media.ts).
 function MarkdownImage({ alt, src, ...rest }: ComponentProps<'img'>) {
   return (
-    <img
-      alt={alt ?? ''}
-      className="my-3 max-h-96 w-auto max-w-full rounded-lg border border-border object-contain shadow-sm"
-      src={src}
-      {...rest}
-    />
+    <RemoteMediaGate kind="image" src={typeof src === 'string' ? src : ''}>
+      <img
+        alt={alt ?? ''}
+        className="my-3 max-h-96 w-auto max-w-full rounded-lg border border-border object-contain shadow-sm"
+        src={src}
+        {...rest}
+      />
+    </RemoteMediaGate>
   )
 }
 

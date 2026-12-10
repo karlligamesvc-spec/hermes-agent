@@ -4,11 +4,22 @@ import mermaid from 'mermaid'
 import { useEffect, useState } from 'react'
 
 import { Zoomable } from '@/components/ui/zoomable'
+import { useRemoteMediaCopy } from '@/i18n/remote-media'
 import { copySvgAsPng, normalizeSvgSize } from '@/lib/svg-image'
+import { MERMAID_SECURE_KEYS, mermaidMayLoadRemote, stripSvgRemoteRefs } from '@/lib/svg-remote-refs'
 import { cn } from '@/lib/utils'
+
+import { RemoteContentPlaceholder } from '../remote-media-gate'
 
 import type { RichFenceProps } from './types'
 import { useIsDark } from './use-is-dark'
+
+// What mermaid's own last pass keeps (its HTML labels live in a foreignObject).
+const MERMAID_OUTPUT_PROFILE = {
+  ADD_ATTR: ['dominant-baseline'],
+  ADD_TAGS: ['foreignobject'],
+  HTML_INTEGRATION_POINTS: { foreignobject: true }
+}
 
 let lastTheme: 'dark' | 'default' | null = null
 
@@ -22,7 +33,15 @@ function ensureInit(dark: boolean) {
     return
   }
 
-  mermaid.initialize({ fontFamily: 'inherit', securityLevel: 'strict', startOnLoad: false, theme })
+  // ApexNodes hc-1358: `secure` keeps a diagram's own init/front matter away from themeCSS and
+  // the other keys that reach its <style>, where an @import would load from outside.
+  mermaid.initialize({
+    fontFamily: 'inherit',
+    secure: MERMAID_SECURE_KEYS,
+    securityLevel: 'strict',
+    startOnLoad: false,
+    theme
+  })
   lastTheme = theme
 }
 
@@ -44,11 +63,16 @@ function SourcePreview({ code, muted }: { code: string; muted?: boolean }) {
 // to source on parse failure.
 export default function MermaidRenderer({ code, streaming }: RichFenceProps) {
   const isDark = useIsDark()
+  const copy = useRemoteMediaCopy()
   const [svg, setSvg] = useState('')
   const [failed, setFailed] = useState(false)
+  // ApexNodes hc-1358: mermaid lays a diagram out in the live page, so one whose source names an
+  // outside address (an image shape, a CSS url()) is held until the user asks for it.
+  const [drawAnyway, setDrawAnyway] = useState(false)
+  const held = !drawAnyway && mermaidMayLoadRemote(code)
 
   useEffect(() => {
-    if (streaming) {
+    if (streaming || held) {
       return
     }
 
@@ -61,9 +85,10 @@ export default function MermaidRenderer({ code, streaming }: RichFenceProps) {
         ensureInit(isDark)
         const id = `mmd-${Math.random().toString(36).slice(2)}`
         const result = await mermaid.render(id, code)
+        const output = drawAnyway ? result.svg : stripSvgRemoteRefs(result.svg, MERMAID_OUTPUT_PROFILE).svg
 
         if (!cancelled) {
-          setSvg(normalizeSvgSize(result.svg))
+          setSvg(normalizeSvgSize(output))
         }
       } catch {
         if (!cancelled) {
@@ -76,10 +101,23 @@ export default function MermaidRenderer({ code, streaming }: RichFenceProps) {
     return () => {
       cancelled = true
     }
-  }, [code, isDark, streaming])
+  }, [code, drawAnyway, held, isDark, streaming])
 
   if (streaming) {
     return <SourcePreview code={code} muted />
+  }
+
+  if (held) {
+    return (
+      <div className="p-3">
+        <RemoteContentPlaceholder
+          action={copy.drawDiagram}
+          onAllow={() => setDrawAnyway(true)}
+          title={copy.diagramHeld}
+        />
+        <SourcePreview code={code} muted />
+      </div>
+    )
   }
 
   if (failed) {

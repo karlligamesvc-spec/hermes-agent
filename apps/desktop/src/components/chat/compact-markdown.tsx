@@ -2,6 +2,7 @@ import type { ComponentProps, ElementType, FC } from 'react'
 import { memo } from 'react'
 import { Streamdown } from 'streamdown'
 
+import { RemoteMediaGate } from '@/components/assistant-ui/remote-media-gate'
 import { ExternalLink } from '@/lib/external-link'
 import { cn } from '@/lib/utils'
 
@@ -78,6 +79,16 @@ function MarkdownTable({ className, ...rest }: ComponentProps<'table'>) {
   )
 }
 
+// ApexNodes hc-1358: tool output and AI summaries render here, so an image that names a web
+// address waits for a click (lib/remote-media.ts) instead of loading on sight.
+function MarkdownImage({ alt, src, ...rest }: ComponentProps<'img'>) {
+  return (
+    <RemoteMediaGate kind="image" src={typeof src === 'string' ? src : ''}>
+      <img alt={alt ?? ''} className="my-1 max-h-48 max-w-full rounded" src={src} {...rest} />
+    </RemoteMediaGate>
+  )
+}
+
 const COMPONENTS = {
   a: MarkdownAnchor,
   blockquote: tagged('blockquote'),
@@ -87,6 +98,7 @@ const COMPONENTS = {
   h3: tagged('h3'),
   h4: tagged('h4'),
   hr: tagged('hr'),
+  img: MarkdownImage,
   li: tagged('li'),
   ol: tagged('ol'),
   p: tagged('p'),

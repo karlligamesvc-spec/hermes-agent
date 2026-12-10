@@ -46,6 +46,7 @@ import { ArtifactCard } from './artifact-card'
 import { SessionRefLink } from './directive-text'
 import { detectEmbed, extractAlert, MarkdownAlert, RichCodeBlock, UrlEmbed } from './embeds'
 import { ResizableMarkdownTable, ResizableMarkdownTh } from './markdown-table'
+import { RemoteMediaGate } from './remote-media-gate'
 import { paragraphPlainText, TranscriptDirectiveLeaf, useResolvedParagraph } from './transcript-directive'
 
 const onboardingEnabled = isOnboardingEnabled()
@@ -152,7 +153,14 @@ function OpenMediaButton({ kind, path }: { kind: 'audio' | 'video'; path: string
 
 function MediaAttachment({ path }: { path: string }) {
   // hc-1130: product mode hands a result over as a card with its own actions.
-  return useSingleThreadMode() ? <ResultMediaCard path={path} /> : <InlineMediaAttachment path={path} />
+  const media = useSingleThreadMode() ? <ResultMediaCard path={path} /> : <InlineMediaAttachment path={path} />
+
+  // ApexNodes hc-1358: a remote file waits for a click (lib/remote-media.ts).
+  return (
+    <RemoteMediaGate kind={mediaKind(path)} src={path}>
+      {media}
+    </RemoteMediaGate>
+  )
 }
 
 function InlineMediaAttachment({ path }: { path: string }) {
@@ -377,7 +385,12 @@ export function MarkdownImage(props: ComponentProps<'img'>) {
     return <MediaAttachment path={rawSrc} />
   }
 
-  return <MarkdownImageContent {...props} />
+  // ApexNodes hc-1358: a remote image waits for a click (lib/remote-media.ts).
+  return (
+    <RemoteMediaGate kind="image" src={rawSrc}>
+      <MarkdownImageContent {...props} />
+    </RemoteMediaGate>
+  )
 }
 
 function MarkdownImageContent({ className, src, alt, ...props }: ComponentProps<'img'>) {

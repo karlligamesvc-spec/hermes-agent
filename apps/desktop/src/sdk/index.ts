@@ -105,6 +105,7 @@ import { runGatewayRestart } from '@/store/system-actions'
 import type { PaginatedSessions, UsageStats } from '@/types/hermes'
 
 import { planPluginOpenSession } from './plugin-open-session-plan'
+import { Streamdown as GatedStreamdown } from './streamdown'
 
 // -- state: readonly views over the app's live atoms -------------------------
 
@@ -1843,5 +1844,6 @@ export { Blobatar } from 'blobatar/react'
  *  loops, cross-component signals) — the same primitive `host.state` uses. */
 export { atom, computed } from 'nanostores'
 /** Markdown renderer (same pipeline core chat surfaces use) so plugins render
- *  message text as a preview instead of raw Markdown source. */
-export { Streamdown } from 'streamdown'
+ *  message text as a preview instead of raw Markdown source. ApexNodes hc-1358:
+ *  images that name a web address wait for a click (./streamdown.tsx). */
+export const Streamdown = GatedStreamdown

@@ -6,6 +6,7 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useState
 
 import { useSessionView } from '@/app/chat/session-view'
 import { AnsiText } from '@/components/assistant-ui/ansi-text'
+import { RemoteMediaGate } from '@/components/assistant-ui/remote-media-gate'
 import { TimelineTimestamp } from '@/components/assistant-ui/thread/timeline-timestamp'
 import { useElapsedSeconds } from '@/components/chat/activity-timer'
 import { ActivityTimerText } from '@/components/chat/activity-timer-text'
@@ -325,6 +326,18 @@ function toolEntryDisclosureId(messageId: string, part: ToolPart): string {
   return `tool-entry:${messageId}:${toolPartDisclosureId(part)}`
 }
 
+/** ApexNodes hc-1358: the address can come from the call's own arguments (an edit row opens by
+ *  itself), so a web address waits for a click (lib/remote-media.ts). */
+function ToolOutputImage({ alt, src }: { alt: string; src: string }) {
+  return (
+    <RemoteMediaGate kind="image" src={src}>
+      <div className="max-w-72 overflow-hidden rounded-[0.25rem] border border-(--ui-stroke-tertiary)">
+        <ZoomableImage alt={alt} className="h-auto w-full object-cover" src={src} />
+      </div>
+    </RemoteMediaGate>
+  )
+}
+
 /** One tool call's own row: title, result, and the raw details behind it.
  *  The process area shows it only in developer mode (hc-973). */
 export function ToolEntry({ part }: ToolEntryProps) {
@@ -605,11 +618,7 @@ export function ToolEntry({ part }: ToolEntryProps) {
           {part.toolName === 'terminal' && (
             <TerminalTranscript command={view.terminalCommand} exitCode={view.terminalExitCode} />
           )}
-          {view.imageUrl && (
-            <div className="max-w-72 overflow-hidden rounded-[0.25rem] border border-(--ui-stroke-tertiary)">
-              <ZoomableImage alt={copy.outputAlt} className="h-auto w-full object-cover" src={view.imageUrl} />
-            </div>
-          )}
+          {view.imageUrl && <ToolOutputImage alt={copy.outputAlt} src={view.imageUrl} />}
           {hasSearchHits && view.searchHits && (
             <div className="max-w-full text-xs leading-relaxed text-(--ui-text-secondary)">
               {view.searchQuery && (

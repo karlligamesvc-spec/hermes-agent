@@ -1,10 +1,13 @@
 import { useStore } from '@nanostores/react'
-import DOMPurify from 'dompurify'
+import type { Config } from 'dompurify'
 import { useEffect, useMemo, useState } from 'react'
 
+import { useHeldSvg } from '@/components/assistant-ui/embeds/use-held-svg'
+import { RemoteContentPlaceholder } from '@/components/assistant-ui/remote-media-gate'
 import { CopyButton } from '@/components/ui/copy-button'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
+import { useRemoteMediaCopy } from '@/i18n/remote-media'
 import { artifactDownloadName, type ArtifactKind } from '@/lib/artifact-detect'
 import { downloadTextFile } from '@/lib/download-text'
 import { ChevronLeft, ChevronRight, Download, ExternalLink } from '@/lib/icons'
@@ -15,6 +18,7 @@ import type { PreviewTarget } from '@/store/preview'
 import { PreviewEmptyState, PreviewModeSwitcher, type PreviewViewMode, SourceView } from './preview-file'
 
 const MIME_BY_KIND = { code: 'text/plain', html: 'text/html', svg: 'image/svg+xml' } as const
+const SVG_PROFILE: Config = { USE_PROFILES: { svg: true, svgFilters: true } }
 
 // Shiki has no `svg` grammar; code artifacts keep their detected fence language.
 const SOURCE_LANGUAGE_BY_KIND: Record<ArtifactKind, string | undefined> = {
@@ -77,13 +81,20 @@ async function openHtmlInBrowser(content: string): Promise<void> {
  * HTML runs in an `<iframe sandbox="allow-scripts">` — scripts execute in an
  * opaque origin with no same-origin access, no top navigation, no popups, no
  * form submission out of the frame. The parent app is unreachable. SVG is
- * DOMPurify-sanitized with the same profile as the inline ```svg embed.
+ * DOMPurify-sanitized with the same profile as the inline ```svg embed, and
+ * held the same way when it would fetch from outside (ApexNodes hc-1358).
  */
 function ArtifactLiveView({ content, kind, title }: { content: string; kind: ArtifactKind; title: string }) {
-  const svgClean = useMemo(
-    () => (kind === 'svg' ? DOMPurify.sanitize(content, { USE_PROFILES: { svg: true, svgFilters: true } }) : ''),
-    [content, kind]
-  )
+  const copy = useRemoteMediaCopy()
+  const { drawAsWritten, held, svg: svgClean } = useHeldSvg(kind === 'svg' ? content : '', SVG_PROFILE)
+
+  if (kind === 'svg' && held) {
+    return (
+      <div className="grid h-full place-items-center bg-background p-4">
+        <RemoteContentPlaceholder action={copy.drawDiagram} onAllow={drawAsWritten} title={copy.diagramHeld} />
+      </div>
+    )
+  }
 
   if (kind === 'svg') {
     return (

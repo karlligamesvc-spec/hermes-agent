@@ -6,6 +6,7 @@ import { $previewTabs, closeRightRail } from '@/store/preview'
 
 import {
   __resetLinkTitleCache,
+  __setAutoLinkTitlesForTest,
   ExternalLink,
   fetchLinkTitle,
   hostPathLabel,
@@ -219,6 +220,7 @@ describe('external link helpers', () => {
   })
 
   it('renders pretty links with fetched titles and no host suffix', async () => {
+    __setAutoLinkTitlesForTest(true)
     const bridge = vi.fn().mockResolvedValue('From Fajardo: Full-Day Culebra Islands Catamaran Tour')
     installDesktopBridge({ fetchLinkTitle: bridge as unknown as Window['hermesDesktop']['fetchLinkTitle'] })
 
@@ -248,6 +250,7 @@ describe('external link helpers', () => {
   })
 
   it('ignores error-like fetched titles and falls back to slug label', async () => {
+    __setAutoLinkTitlesForTest(true)
     const bridge = vi.fn().mockResolvedValue('GetYourGuide – Error')
     installDesktopBridge({ fetchLinkTitle: bridge as unknown as Window['hermesDesktop']['fetchLinkTitle'] })
 
@@ -285,6 +288,7 @@ describe('external link helpers', () => {
   })
 
   it('still resolves a title when no label was authored', async () => {
+    __setAutoLinkTitlesForTest(true)
     const bridge = installTitleBridge('Homelab Ops Issue 101')
 
     render(<PrettyLink href={FORGEJO_URL} />)

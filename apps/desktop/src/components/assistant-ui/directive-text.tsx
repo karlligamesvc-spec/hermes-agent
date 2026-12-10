@@ -16,6 +16,7 @@ import { parseSessionRefValue, sessionRefFallbackLabel } from '@/lib/session-ref
 import { cn } from '@/lib/utils'
 
 import { referenceKind, referenceRe, referenceStyle, WIRE_REFERENCE_KINDS } from './reference-kinds'
+import { RemoteMediaGate } from './remote-media-gate'
 
 const HERMES_REF_TYPES = WIRE_REFERENCE_KINDS
 type HermesRefType = (typeof HERMES_REF_TYPES)[number]
@@ -399,7 +400,15 @@ export const DirectiveText: TextMessagePartComponent = ({ text }: TextMessagePar
 /** Image refs render as a thumbnail rather than a chip — matches how persisted
  * messages render after the backend embeds the data URL, so the UX is stable
  * across initial send and refresh. */
-const DirectiveImage: FC<{ id: string; label: string }> = ({ id, label }) => {
+// ApexNodes hc-1358: an image ref that names a web address waits for a click (lib/remote-media.ts).
+// Another assistant's delivered message renders through here too, so its text is model output.
+const DirectiveImage: FC<{ id: string; label: string }> = props => (
+  <RemoteMediaGate kind="image" src={props.id}>
+    <DirectiveImageContent {...props} />
+  </RemoteMediaGate>
+)
+
+const DirectiveImageContent: FC<{ id: string; label: string }> = ({ id, label }) => {
   const isUrl = /^(?:https?|data):/i.test(id)
   const [src, setSrc] = useState<string | null>(isUrl ? id : null)
   const [failed, setFailed] = useState(false)

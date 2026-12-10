@@ -176,6 +176,17 @@ export function fetchLinkTitle(url: string): Promise<string> {
   return promise
 }
 
+// ApexNodes hc-1358: a bare link used to fetch its page's title as soon as it rendered, from the
+// main process, with the whole address (query included). A reply's link is model output, so that
+// was a request with no click to whatever address a planted instruction wrote, which can carry data
+// out. Titles now come only from the text the reply wrote; the URL slug stands in. Tests of the
+// fetch path itself turn it back on.
+let autoLinkTitles = false
+
+export function __setAutoLinkTitlesForTest(value: boolean): void {
+  autoLinkTitles = value
+}
+
 export function useLinkTitle(url?: null | string): string {
   const normalizedUrl = useMemo(() => (url ? normalizeExternalUrl(url) : ''), [url])
   const key = useMemo(() => (normalizedUrl ? titleCacheKey(normalizedUrl) : ''), [normalizedUrl])
@@ -184,7 +195,7 @@ export function useLinkTitle(url?: null | string): string {
   useEffect(() => {
     setTitle(key ? (titleCache.get(key) ?? '') : '')
 
-    if (!key || !isTitleFetchable(normalizedUrl)) {
+    if (!key || !autoLinkTitles || !isTitleFetchable(normalizedUrl)) {
       return
     }
 
@@ -458,6 +469,7 @@ export function MarkdownLinkText({ className, text }: { className?: string; text
 }
 
 export function __resetLinkTitleCache(): void {
+  autoLinkTitles = false
   titleCache.clear()
   titleInflight.clear()
   titleSubs.clear()

@@ -12,6 +12,8 @@ import { ExternalLink } from '@/lib/external-link'
 import { type Listing, parseListings, specLine } from '@/lib/listing-embed'
 import { cn } from '@/lib/utils'
 
+import { RemoteMediaGate } from '../remote-media-gate'
+
 import type { RichFenceProps } from './types'
 
 /** The conversation's own type scale, so a card reads at the prose's size. */
@@ -77,7 +79,12 @@ function ListingCard({ listing }: { listing: Listing }) {
     // selector outranks a `my-0` utility, so the fix is the plugin's own
     // opt-out, which excludes this whole subtree.
     <span className={cn(WIDGET_SHELL_CLASS, 'not-prose block overflow-hidden p-0')} data-slot="aui_listing-card">
-      {listing.images.length > 0 && <ListingGallery address={listing.address} images={listing.images} />}
+      {listing.images.length > 0 && (
+        // ApexNodes hc-1358: the photos are addresses the reply wrote; they load on one click.
+        <RemoteMediaGate kind="image" src={listing.images}>
+          <ListingGallery address={listing.address} images={listing.images} />
+        </RemoteMediaGate>
+      )}
 
       <span className="block px-3.5 py-3">
         <span className="flex flex-wrap items-baseline justify-between gap-x-3">
