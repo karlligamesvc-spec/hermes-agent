@@ -50,6 +50,12 @@ _CN_IM_SEAMS = (
         "model/provider/context lines will reach weixin/wecom/dingtalk/"
         "qqbot/feishu users.",
     ),
+    (
+        "im_send_idempotency",
+        "apex-overlay: hc-1371 IM send idempotency seam did not fully apply "
+        "(see prior error). A weixin/qqbot/feishu reply whose send timed out "
+        "may be posted twice, and redelivery markers stay English.",
+    ),
 )
 
 

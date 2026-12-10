@@ -13,6 +13,7 @@ from __future__ import annotations
 from pm import install_hint
 import asyncio
 import contextlib
+import contextvars
 import json
 import logging
 import mimetypes
@@ -24,6 +25,20 @@ from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import urlparse
+
+try:  # ApexNodes hc-1371: one idempotency key per logical message (apex_overlay/im_send_idempotency.py)
+    from apex_overlay.im_send_idempotency import logical_part_key, text_part
+except ImportError:  # this plugin outside the fork: a fresh value per send, as upstream
+    def logical_part_key(part: str) -> Optional[str]:
+        return None
+
+    def text_part(text: str) -> str:
+        return text
+
+# ApexNodes hc-1371: the msg_seq every attempt of one chunk sends (see _send_chunk).
+_PINNED_MSG_SEQ: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar("qq_pinned_msg_seq", default=None)
+# QQ's refusal of a repeated (msg_id, msg_seq): 「消息被去重，请检查请求msgseq」, code 40054005.
+_QQ_DEDUPED_ERRORS = ("去重", "40054005")
 
 try:
     import aiohttp
@@ -572,6 +587,12 @@ class QQAdapter(OwnAccessPolicyMixin, BasePlatformAdapter):
             logger.warning("[QQBot] Failed to parse JSON: %r", raw)
             return None
         return payload if isinstance(payload, dict) else None
+
+    @staticmethod
+    def _logical_msg_seq(chunk: str) -> Optional[int]:
+        """ApexNodes hc-1371: the ``msg_seq`` of ``chunk`` in the active logical message (1..65535), or None."""
+        key = logical_part_key(text_part(chunk))
+        return int(key, 16) % 65535 + 1 if key else None
 
     @staticmethod
     def _next_msg_seq(msg_id: str) -> int:
@@ -1391,7 +1412,7 @@ class QQAdapter(OwnAccessPolicyMixin, BasePlatformAdapter):
         chunks = self.truncate_message(self.format_message(content), self.MAX_MESSAGE_LENGTH)
         last_result = SendResult(success=False, error="No chunks")
         for chunk in chunks:
-            last_result = await self._send_chunk(chat_id, chunk, reply_to)
+            last_result = await self._send_chunk(chat_id, chunk, reply_to, msg_seq=self._logical_msg_seq(chunk))
             if not last_result.success:
                 return last_result
             reply_to = None  # only reply_to the first chunk
@@ -1399,22 +1420,38 @@ class QQAdapter(OwnAccessPolicyMixin, BasePlatformAdapter):
 
     _PERMANENT_SEND_ERRORS = ("invalid", "forbidden", "not found")
 
-    async def _send_chunk(self, chat_id: str, content: str, reply_to: Optional[str] = None) -> SendResult:
+    async def _send_chunk(
+        self, chat_id: str, content: str, reply_to: Optional[str] = None, msg_seq: Optional[int] = None,
+    ) -> SendResult:
         last_exc: Optional[Exception] = None
         sender = self._text_sender(self._guess_chat_type(chat_id))
         if sender is None:
             return SendResult(success=False, error=f"Unknown chat type for {chat_id}")
-        for attempt in range(3):
-            try:
-                return await sender(chat_id, content, reply_to)
-            except Exception as exc:
-                last_exc = exc
-                if any(k in str(exc).lower() for k in self._PERMANENT_SEND_ERRORS + ("bad request",)):
-                    break  # permanent — don't retry
-                if attempt < 2:
-                    delay = 1.0 * (2 ** attempt)
-                    logger.warning("[%s] send retry %d/3 after %.1fs: %s", self._log_tag, attempt + 1, delay, exc)
-                    await asyncio.sleep(delay)
+        # ApexNodes hc-1371: one msg_seq for every attempt. QQ refuses a repeated (msg_id, msg_seq) as
+        # deduplicated, so a reply whose request timed out after QQ had posted it is not posted again.
+        pinned = _PINNED_MSG_SEQ.set(msg_seq or self._next_msg_seq(reply_to or chat_id))
+        try:
+            for attempt in range(3):
+                try:
+                    return await sender(chat_id, content, reply_to)
+                except Exception as exc:
+                    last_exc = exc
+                    lowered = str(exc).lower()
+                    if reply_to and any(k in lowered for k in _QQ_DEDUPED_ERRORS):
+                        # An earlier attempt with this msg_seq was posted: QQ refused the repeat.
+                        logger.info("[%s] send attempt %d was deduplicated by QQ (an earlier one landed): delivered", self._log_tag, attempt + 1)
+                        return SendResult(success=True, raw_response={"deduplicated": True})
+                    if any(k in lowered for k in self._PERMANENT_SEND_ERRORS + ("bad request",)):
+                        break  # permanent — don't retry
+                    if "timeout" in lowered and not reply_to:
+                        # No msg_id: QQ cannot dedup a repeat, and the timed-out post may have landed.
+                        return SendResult(success=False, error=f"QQ send timed out; it may have been delivered: {exc}")
+                    if attempt < 2:
+                        delay = 1.0 * (2 ** attempt)
+                        logger.warning("[%s] send retry %d/3 after %.1fs: %s", self._log_tag, attempt + 1, delay, exc)
+                        await asyncio.sleep(delay)
+        finally:
+            _PINNED_MSG_SEQ.reset(pinned)
 
         error_msg = (str(last_exc) or type(last_exc).__name__) if last_exc else "Unknown error"
         logger.error("[%s] Send failed: %s", self._log_tag, error_msg)
@@ -1527,7 +1564,7 @@ class QQAdapter(OwnAccessPolicyMixin, BasePlatformAdapter):
         )
 
     def _build_text_body(self, content: str, reply_to: Optional[str] = None) -> dict[str, Any]:
-        msg_seq = self._next_msg_seq(reply_to or "default")
+        msg_seq = _PINNED_MSG_SEQ.get() or self._next_msg_seq(reply_to or "default")  # ApexNodes hc-1371
         text = content[: self.MAX_MESSAGE_LENGTH]
         if self._markdown_support:
             return {"markdown": {"content": text}, "msg_type": MSG_TYPE_MARKDOWN, "msg_seq": msg_seq}

@@ -310,7 +310,7 @@ _MARK_CHECK = """
         import gateway.run as run
         import agent.prompt_builder as prompt_builder
         from apex_overlay import (cn_im_banners, cn_im_messages, essential_skill_opt_out, feishu_supervisor,
-                                  first_turn_ack, gateway_bootstrap, im_passthrough)
+                                  first_turn_ack, gateway_bootstrap, im_passthrough, im_send_idempotency)
         runner = run.GatewayRunner
         return {
             "essential_skill_opt_out": wrapped_by(prompt_builder.get_disabled_skill_names,
@@ -327,6 +327,11 @@ _MARK_CHECK = """
             "im_passthrough": wrapped_by(runner._handle_message, im_passthrough._MARK),
             "feishu_supervisor": wrapped_by(platform_registry.PlatformRegistry.create_adapter,
                                             feishu_supervisor._MARK),
+            "im_send_idempotency.send": wrapped_by(base.BasePlatformAdapter._send_with_retry,
+                                                   im_send_idempotency._MARK),
+            "im_send_idempotency.ledger": wrapped_by(base.ledger_bracket, im_send_idempotency._MARK),
+            "im_send_idempotency.redeliver": wrapped_by(runner._redeliver_claimed_obligations,
+                                                        im_send_idempotency._MARK),
         }
 """
 
@@ -370,6 +375,8 @@ def test_register_imports_no_gateway_module_and_seams_land_before_the_startup_lo
         "agent.skill_utils", "agent.prompt_builder", "agent.curator", "hermes_cli.skills_config",
         # hc-1321 apex_blueprint_fill: the template filler and the /blueprint command, likewise.
         "cron.blueprint_catalog", "hermes_cli.blueprint_cmd",
+        # hc-1371 im_send_idempotency: the redelivery markers and the cron live send, armed for their imports.
+        "gateway.delivery_ledger", "cron.scheduler_delivery",
     }, post_import.pending_modules()
 
     from gateway.run import GatewayRunner          # what run_gateway() does
@@ -381,7 +388,7 @@ def test_register_imports_no_gateway_module_and_seams_land_before_the_startup_lo
         "tools.vision_tools", "cron.scheduler", "tools.cronjob_tools", "cron.job_args",
         "agent.title_generator", "agent.context_references", "tui_gateway.server", "agent.context_compressor",
         "agent.skill_utils", "agent.prompt_builder", "agent.curator", "hermes_cli.skills_config",
-        "cron.blueprint_catalog", "hermes_cli.blueprint_cmd"}
+        "cron.blueprint_catalog", "hermes_cli.blueprint_cmd", "gateway.delivery_ledger", "cron.scheduler_delivery"}
 
     # The real start-up loop (GatewayRunner._start_prefilter_platforms) on a bare runner: Feishu must
     # be scheduled in the background instead of being created on the start-up stack.

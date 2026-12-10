@@ -41,6 +41,9 @@ Layout
   itself only when APEX lists it (none do); an in-place hook in ``hermes_cli.default_plugins``.
 - ``desktop_child_budget`` — hc-1344: v1's config migration 57 leaves APEX Desktop's own
   subagent step limit (250) in place; an in-place hook in ``hermes_cli.config_migrations``.
+- ``im_send_idempotency`` — hc-1371: one idempotency key per logical IM message (adapter and base
+  retries, ledgered finals and their redelivery), timeouts ledgered as uncertain, Chinese redelivery
+  markers on weixin/qqbot/feishu, no standalone resend of a scheduled result whose send timed out.
 - ``im_passthrough``    — hc-539 IM ↔ local coding-agent direct passthrough
   (``/cc`` / ``/codex``; wraps ``GatewayRunner._handle_message``).
 

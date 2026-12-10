@@ -12,6 +12,9 @@ commit :data:`VENDORED` names, with that repository's MIT notice beside it (``LI
 - ``core_ships_feishu`` / ``core_ships_qqbot`` (``register.py``) and ``core_ships_weixin`` (``adapter.py``):
   the bundled copy is not a core-shipped twin to stand down for (``_is_this_copy``);
 - ``weixin/adapter.py``: an expired session is reported as retrying until a poll succeeds;
+- ``feishu``, ``qqbot`` and ``weixin`` ``adapter.py``: one platform idempotency value per logical message
+  (Feishu ``uuid``, QQ ``msg_seq``, WeChat ``client_id``) from ``apex_overlay.im_send_idempotency``; QQ
+  counts a deduplicated retry as delivered; a WeChat request timeout reads as a timeout (hc-1371);
 - ``feishu/tools.py``: a bundled platform loads lazily, and the loader registers its ``provides_tools`` at
   discovery from that module, so the Feishu doc and drive tools exist in every process, as before v0.23.6;
 - ``tests/plugins/platforms/<name>/conftest.py`` is the fork's own (the tests import the bundled package).

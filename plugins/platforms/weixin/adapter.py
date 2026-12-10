@@ -62,6 +62,19 @@ LONG_POLL_TIMEOUT_MS, API_TIMEOUT_MS, CONFIG_TIMEOUT_MS, QR_TIMEOUT_MS = 35_000,
 MAX_CONSECUTIVE_FAILURES, RETRY_DELAY_SECONDS, BACKOFF_DELAY_SECONDS = 3, 2, 30
 SESSION_EXPIRED_ERRCODE, RATE_LIMIT_ERRCODE = -14, -2  # -2: iLink frequency limit — backoff and retry
 MESSAGE_DEDUP_TTL_SECONDS = 300
+
+try:  # ApexNodes hc-1371: one idempotency key per logical message (apex_overlay/im_send_idempotency.py)
+    from apex_overlay.im_send_idempotency import logical_part_key, text_part
+except ImportError:  # this plugin outside the fork: a fresh value per send, as upstream
+    def logical_part_key(part: str) -> Optional[str]:
+        return None
+
+    def text_part(text: str) -> str:
+        return text
+
+# ApexNodes hc-1371: asyncio.wait_for's TimeoutError has no text, so the base retry read a send timeout as a
+# formatting failure and resent the whole reply as plain text. This text classifies as a timeout there.
+_SEND_TIMEOUT_ERROR = "iLink request timed out; the message may already have been delivered"
 MEDIA_IMAGE, MEDIA_VIDEO, MEDIA_FILE, MEDIA_VOICE = 1, 2, 3, 4  # getuploadurl media_type
 ITEM_TEXT, ITEM_IMAGE, ITEM_VOICE, ITEM_FILE, ITEM_VIDEO = 1, 2, 3, 4, 5  # item_list entry types
 MSG_TYPE_BOT, MSG_STATE_FINISH = 2, 2
@@ -1095,7 +1108,7 @@ class WeixinAdapter(OwnAccessPolicyMixin, BasePlatformAdapter):
                     logger.warning("[%s] %s delivery failed for %s: %s", self.name, label, path, exc)
             chunks = [c for c in self._split_text(self.format_message(final_content)) if c and c.strip()]
             for idx, chunk in enumerate(chunks):
-                client_id = f"hermes-weixin-{uuid.uuid4().hex}"
+                client_id = f"hermes-weixin-{logical_part_key(text_part(chunk)) or uuid.uuid4().hex}"  # ApexNodes hc-1371
                 await self._send_text_chunk(chat_id=chat_id, chunk=chunk, context_token=context_token, client_id=client_id)
                 last_message_id = client_id
                 if idx < len(chunks) - 1 and self._send_chunk_delay_seconds > 0:
@@ -1103,6 +1116,8 @@ class WeixinAdapter(OwnAccessPolicyMixin, BasePlatformAdapter):
             return SendResult(success=True, message_id=last_message_id)
         except Exception as exc:
             logger.error("[%s] send failed to=%s: %s", self.name, _safe_id(chat_id), shown := describe_proxy_error(exc, env_proxy_for_redaction(self._base_url, self._cdn_base_url, trust_env=gateway_trust_env())) or str(exc))
+            if isinstance(exc, TimeoutError):  # ApexNodes hc-1371
+                return SendResult(success=False, error=_SEND_TIMEOUT_ERROR)
             return SendResult(success=False, error=shown)  # the text may echo the proxy URL
 
     async def _ensure_typing_ticket(self, chat_id: str) -> Optional[str]:
@@ -1157,6 +1172,8 @@ class WeixinAdapter(OwnAccessPolicyMixin, BasePlatformAdapter):
             return SendResult(success=True, message_id=await self._send_file(chat_id, path, caption, **kwargs))
         except Exception as exc:
             logger.error("[%s] %s failed to=%s: %s", self.name, label, _safe_id(chat_id), shown := describe_proxy_error(exc, env_proxy_for_redaction(self._base_url, self._cdn_base_url, trust_env=gateway_trust_env())) or str(exc))
+            if isinstance(exc, TimeoutError):  # ApexNodes hc-1371
+                return SendResult(success=False, error=_SEND_TIMEOUT_ERROR)
             return SendResult(success=False, error=shown)
 
     async def send_document(

@@ -152,6 +152,19 @@ _FEISHU_DOC_UPLOAD_TYPES = {
 _MAX_TEXT_INJECT_BYTES = 100 * 1024
 _FEISHU_CONNECT_ATTEMPTS = 3
 _FEISHU_SEND_ATTEMPTS = 3
+
+try:  # ApexNodes hc-1371: one idempotency key per logical message (apex_overlay/im_send_idempotency.py)
+    from apex_overlay.im_send_idempotency import logical_part_key, text_part
+except ImportError:  # this plugin outside the fork: a fresh value per send, as upstream
+    def logical_part_key(part: str) -> Optional[str]:
+        return None
+
+    def text_part(text: str) -> str:
+        return text
+
+# ApexNodes hc-1371: the uuid of the chunk ``send()`` is posting, read by ``_feishu_send_with_retry`` (a
+# ContextVar, so the method keeps the signature its stubs and wrappers replace it with).
+_CHUNK_UUID: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("feishu_chunk_uuid", default=None)
 _FEISHU_APP_LOCK_SCOPE = "feishu-app-id"
 _DEFAULT_TEXT_BATCH_DELAY_SECONDS = 0.6
 _DEFAULT_TEXT_BATCH_MAX_MESSAGES = 8
@@ -1674,6 +1687,11 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
         # See #26841.
         prefer_post = bool(_MARKDOWN_HINT_RE.search(formatted))
 
+        def _uuid_for(chunk: str) -> Optional[str]:
+            # ApexNodes hc-1371: one uuid per chunk of one logical message, shared by every retry and the
+            # plain-text fallback; a one-chunk reply keeps it whatever a redelivery marker adds to its text.
+            return logical_part_key("whole" if len(chunks) == 1 else text_part(chunk))
+
         async def _send_plain(chunk: str) -> Any:
             return await self._feishu_send_with_retry(
                 chat_id=chat_id,
@@ -1684,6 +1702,13 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
             )
 
         async def _send_one(chunk: str) -> SendResult:
+            pinned = _CHUNK_UUID.set(_uuid_for(chunk))  # ApexNodes hc-1371: this chunk's uuid, fallback included
+            try:
+                return await _send_one_chunk(chunk)
+            finally:
+                _CHUNK_UUID.reset(pinned)
+
+        async def _send_one_chunk(chunk: str) -> SendResult:
             msg_type, payload = self._build_outbound_payload(chunk, prefer_post=prefer_post)
             try:
                 response = await self._feishu_send_with_retry(
@@ -3612,12 +3637,14 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
 
     async def _send_raw_message(
         self, *, chat_id: str, msg_type: str, payload: str, reply_to: Optional[str], metadata: Optional[dict[str, Any]],
+        uuid_value: Optional[str] = None,
     ) -> Any:
+        uuid_value = uuid_value or str(uuid.uuid4())  # ApexNodes hc-1371: the caller's uuid when it has one
         thread_id = (metadata or {}).get("thread_id")
         effective_reply_to = reply_to or ((metadata or {}).get("reply_to_message_id") if thread_id else None)
         if effective_reply_to:
             body = self._build_reply_message_body(
-                content=payload, msg_type=msg_type, reply_in_thread=bool(thread_id), uuid_value=str(uuid.uuid4()),
+                content=payload, msg_type=msg_type, reply_in_thread=bool(thread_id), uuid_value=uuid_value,
             )
             request = self._build_reply_message_request(effective_reply_to, body)
             return await self._run_blocking(self._client.im.v1.message.reply, request)
@@ -3629,7 +3656,7 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
         else:
             receive_id, receive_id_type = chat_id, "open_id" if chat_id.startswith("ou_") else "chat_id"
         body = self._build_create_message_body(
-            receive_id=receive_id, msg_type=msg_type, content=payload, uuid_value=str(uuid.uuid4()),
+            receive_id=receive_id, msg_type=msg_type, content=payload, uuid_value=uuid_value,
         )
         request = self._build_create_message_request(receive_id_type, body)
         return await self._run_blocking(self._client.im.v1.message.create, request)
@@ -3790,13 +3817,18 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
 
     async def _feishu_send_with_retry(
         self, *, chat_id: str, msg_type: str, payload: str, reply_to: Optional[str], metadata: Optional[dict[str, Any]],
+        uuid_value: Optional[str] = None,
     ) -> Any:
         last_error: Optional[Exception] = None
         active_reply_to = reply_to
+        # ApexNodes hc-1371: one uuid for every attempt below. A fresh one per attempt let a request that
+        # timed out after Feishu had posted it be posted again (Feishu dedups a repeated uuid for an hour).
+        uuid_value = uuid_value or _CHUNK_UUID.get() or str(uuid.uuid4())
 
         async def _raw(reply_target: Optional[str]) -> Any:
             return await self._send_raw_message(
                 chat_id=chat_id, msg_type=msg_type, payload=payload, reply_to=reply_target, metadata=metadata,
+                uuid_value=uuid_value,
             )
 
         for attempt in range(_FEISHU_SEND_ATTEMPTS):
