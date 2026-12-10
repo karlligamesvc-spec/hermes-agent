@@ -710,7 +710,10 @@ test('release credentials pass by name and reach only the jobs whose protected e
   }
 })
 
-test('a job that holds release credentials runs no third-party code it did not pin by hash (hc-1372)', () => {
+// Workflow steps only. The native engine build (scripts/build-runtime-bundle.mjs, run by the
+// signing job) still downloads uv, Node and ripgrep by version without a hash check; that
+// gap is outside this guard and is listed as a follow-up in hc-1372.
+test('a job that holds release credentials installs nothing in its workflow steps it did not pin by hash (hc-1372)', () => {
   for (const { file, jobs: expected } of CREDENTIAL_JOBS) {
     const name = path.basename(file)
     const jobs = releaseJobs(fs.readFileSync(file, 'utf8'))
