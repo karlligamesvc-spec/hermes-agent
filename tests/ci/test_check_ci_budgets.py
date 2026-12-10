@@ -39,6 +39,9 @@ def test_real_budget_config_is_valid_and_passes_recent_main_timings(tmp_path):
     budgets = check_ci_budgets.load_budgets(check_ci_budgets.DEFAULT_BUDGETS)
     # Representative successful job execution times from live main run 47334292046 (queue excluded),
     # including GitHub's caller-prefixed reusable-workflow job names.
+    # ApexNodes hc-1344: the fork's tests.yml names its slices "Run tests slice N/M" (10 slices since
+    # hc-1318) and tests-os.yml splits macOS in two, so those rows use the fork's names; the slice
+    # time is fork main's median (green main runs, 2026-12-04..08).
     timings = {
         "jobs": [
             {"name": "Detect affected areas", "workflow_name": "", "conclusion": "success", "duration_s": 5.0},
@@ -46,9 +49,9 @@ def test_real_budget_config_is_valid_and_passes_recent_main_timings(tmp_path):
             {"name": "Repository guards / Repository guards", "workflow_name": "Repository guards", "conclusion": "success", "duration_s": 65.0},
             {"name": "JS & TS checks / JS & TS checks (1/2)", "workflow_name": "JS Tests", "conclusion": "success", "duration_s": 81.0},
             {"name": "JS & TS checks (2/2)", "workflow_name": "JS Tests", "conclusion": "success", "duration_s": 103.0},
-            {"name": "Python tests / Run tests (5/6)", "workflow_name": "Tests", "conclusion": "success", "duration_s": 273.0},
+            {"name": "Python tests / Run tests slice 5/10", "workflow_name": "Tests", "conclusion": "success", "duration_s": 1122.0},
             {"name": "OS-specific tests / Windows-only tests (arm64)", "workflow_name": "OS-specific tests", "conclusion": "success", "duration_s": 333.0, "queue_s": 600.0},
-            {"name": "OS-specific tests / macOS-only tests", "workflow_name": "OS-specific tests", "conclusion": "skipped", "duration_s": 9999.0},
+            {"name": "OS-specific tests / macOS-only tests (1/2)", "workflow_name": "OS-specific tests", "conclusion": "skipped", "duration_s": 9999.0},
             {"name": "Python lints / Python lints", "workflow_name": "Lint (ruff + ty)", "conclusion": "failure", "duration_s": 999.0},
         ]
     }
@@ -135,6 +138,7 @@ def test_fmt_s_rounds_before_splitting_minutes():
 
 def test_nested_reusable_workflow_job_names_match_budgets(tmp_path):
     """Stable/release runs nest reusable callers (e.g. 'Full CI pipeline / Python lints / Python lints')."""
+    # ApexNodes hc-1344: the fork's slice name ("Run tests slice N/M"), over its 1840 s budget.
     timings = {
         "jobs": [
             {
@@ -144,10 +148,10 @@ def test_nested_reusable_workflow_job_names_match_budgets(tmp_path):
                 "duration_s": 145.0,
             },
             {
-                "name": "Release / Full CI pipeline / Python tests / Run tests (1/6)",
+                "name": "Release / Full CI pipeline / Python tests / Run tests slice 1/10",
                 "workflow_name": "Stable Release",
                 "conclusion": "success",
-                "duration_s": 450.0,
+                "duration_s": 1900.0,
             },
             {
                 "name": "Full CI pipeline / Repository guards / Repository guards",
@@ -175,7 +179,7 @@ def test_nested_reusable_workflow_job_names_match_budgets(tmp_path):
     assert parsed[0]["results"][0]["kind"] == "warning"
     detail = parsed[0]["results"][0]["detail"]
     assert "Full CI pipeline / Python lints / Python lints" in detail
-    assert "Release / Full CI pipeline / Python tests / Run tests (1/6)" in detail
+    assert "Release / Full CI pipeline / Python tests / Run tests slice 1/10" in detail
 
     # Strict mode exits 1 when the nested lane exceeds its ceiling.
     assert check_ci_budgets.main(["--timings", str(timings_path), "--strict"]) == 1

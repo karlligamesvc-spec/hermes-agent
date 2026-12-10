@@ -261,7 +261,10 @@ jobs:
     # e2e/core suite, so a release run would fail here. Off (and deferred in
     # scripts/ci/required_results.py) while e2e/core/playwright.config.ts is
     # absent; tests/apex_overlay/test_desktop_e2e_lanes.py pins both. Keep the
-    # bare `if: false` (see e2e-desktop above). Once the suite is ported, restore:
+    # bare `if: false`: a `${{ false && (...) }}` form on a reusable-workflow job
+    # made GitHub's workflow parser fail at startup, and every ci.yaml run then
+    # dispatched 0 jobs (the legacy e2e-desktop job, deleted in v1.0.0, carried
+    # the full note). Once the suite is ported, restore:
     #   if: needs.detect.outputs.e2e_desktop_core == 'true'
     if: false
     uses: ./.github/workflows/e2e-desktop-core.yml

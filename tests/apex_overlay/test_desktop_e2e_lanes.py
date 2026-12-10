@@ -71,7 +71,7 @@ def test_job_is_bare_if_false_exactly_while_its_suite_is_absent(job):
     jobs = _ci()["jobs"]
     cond = jobs[job].get("if")
     if _absent(job):
-        # Parsed `false`, not a `${{ false && ... }}` string: that form broke GitHub's parser (see e2e-desktop).
+        # Parsed `false`, not a `${{ false && ... }}` string: that form broke GitHub's parser (see e2e-desktop-core in ci.yaml).
         assert cond is False, f"{job}: {suite} is absent, so the job must be a bare `if: false`, got {cond!r}"
     else:
         assert cond == f"needs.detect.outputs.{lane} == 'true'", f"{job}: {suite} exists; restore its lane gate"
