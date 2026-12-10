@@ -22,7 +22,7 @@ from agent.coding_agents.direct import CodexDirectHarness
 from agent.coding_agents.registry import get_spec
 
 CWD = str(Path("/").resolve())
-SERVERS = {"apex-tools": {"command": "python", "args": ["-m", "x"], "env": {"HERMES_HOME": "/p"}}}
+TOOL_SERVER = {"command": "python", "args": ["-m", "x"], "env": {"HERMES_HOME": "/p"}}
 
 # What codex 0.146.0 sends before it runs a tool of an MCP server (taken from a recorded thread).
 _TOOL_PROMPT = {
@@ -115,14 +115,14 @@ def _answer(harness) -> dict:
 SETTINGS = CodexThreadSettings(
     permission_mode=ASK,
     developer_instructions="你叫岚。",
-    config={"mcp_servers": SERVERS},
+    config={"mcp_servers.apex-tools": TOOL_SERVER},
 )
 THE_FOUR = {
     "approvalPolicy": "on-request",
     "sandbox": "read-only",
     "approvalsReviewer": "user",
     "developerInstructions": "你叫岚。",
-    "config": {"mcp_servers": SERVERS},
+    "config": {"mcp_servers.apex-tools": TOOL_SERVER},
 }
 
 

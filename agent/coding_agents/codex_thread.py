@@ -57,7 +57,7 @@ class CodexThreadSettings:
     permission_mode: str = ASK
     #: The assistant's identity and memory, as Codex's ``developerInstructions``.
     developer_instructions: str = ""
-    #: Per-thread Codex config, e.g. ``{"mcp_servers": {...}}`` for the assistant's tools.
+    #: Per-thread Codex config overrides, e.g. ``{"mcp_servers.apex-tools": {...}}`` for the assistant's tools.
     config: Mapping[str, Any] = field(default_factory=dict)
     #: Keep a new thread out of Codex's stored history. Such a thread cannot be resumed later.
     ephemeral: bool = False

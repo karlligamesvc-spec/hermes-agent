@@ -149,7 +149,11 @@ def codex_thread_settings(
     """What this assistant's Codex thread is opened with, new or resumed."""
     config: dict[str, Any] = {}
     if choice.tools:
-        config["mcp_servers"] = {SERVER_NAME: tool_server_entry(profile_home, choice.tools)}
+        # A dotted key sets this one server and leaves every other ``mcp_servers`` entry alone,
+        # so the servers the user set up in their own Codex config load in this thread as usual
+        # (Orca adds its tools the same way). The name is the one thing that can clash: a user
+        # server called ``apex-tools`` would be replaced in this thread.
+        config[f"mcp_servers.{SERVER_NAME}"] = tool_server_entry(profile_home, choice.tools)
     return CodexThreadSettings(
         permission_mode=choice.permission_mode,
         developer_instructions=build_brain_preamble(

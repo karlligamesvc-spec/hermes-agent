@@ -140,7 +140,9 @@ def test_a_new_thread_carries_the_mode_the_assistant_and_its_tool_server(tmp_pat
     assert (sent["approvalPolicy"], sent["sandbox"], sent["approvalsReviewer"]) == ("on-request", "read-only", "user")
     assert "你叫「岚」。" in sent["developerInstructions"] and "用户的猫叫「芝麻」。" in sent["developerInstructions"]
     assert "`apex-tools`" in sent["developerInstructions"] and "doc_file_write" in sent["developerInstructions"]
-    server = sent["config"]["mcp_servers"]["apex-tools"]
+    # Only this one server is set, so the user's own Codex servers stay in the thread.
+    assert list(sent["config"]) == ["mcp_servers.apex-tools"]
+    server = sent["config"]["mcp_servers.apex-tools"]
     assert server["command"] == sys.executable
     assert server["args"] == ["-P", "-m", "agent.coding_agents.apex_tools_mcp_server"]
     assert server["env"]["HERMES_HOME"] == str(home)

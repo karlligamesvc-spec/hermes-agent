@@ -8,9 +8,9 @@ call runs on this side through ``tools.calls.handle_function_call``, the engine'
 own dispatch, so the tool's pre-call hooks and its own limits apply as they do in
 an engine turn.
 
-The agent app starts it per thread (Codex: ``config.mcp_servers`` on
-``thread/start`` / ``thread/resume``, see ``brain.py``); nothing is written to the
-user's own agent-app config.
+The agent app starts it per thread (Codex: ``config["mcp_servers.apex-tools"]`` on
+``thread/start`` / ``thread/resume``, see ``brain.py``), next to the servers the user
+set up; nothing is written to the user's own agent-app config.
 
 Run: ``python -P -m agent.coding_agents.apex_tools_mcp_server`` with
 
