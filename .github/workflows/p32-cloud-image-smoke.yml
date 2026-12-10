@@ -52,7 +52,7 @@ jobs:
           [ "${#pin}" -eq 40 ] || { echo "pin must be a full sha"; exit 2; }
           echo "pin=$pin" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "image=hermes-agent:p32-${{ matrix.line }}-${pin:0:8}" >> "$GITHUB_OUTPUT"
+          echo "image=local/p32-${{ matrix.line }}-${pin:0:8}" >> "$GITHUB_OUTPUT"
 
       - name: Free runner disk
         run: |
