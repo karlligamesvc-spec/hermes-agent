@@ -25,6 +25,8 @@ export const DESKTOP_FEATURE_ENV: Readonly<Record<string, string>> = {
   capability_intro: 'APEXNODES_CAPABILITY_INTRO',
   chatcut: 'APEXNODES_CHATCUT',
   jianying: 'APEXNODES_JIANYING',
+  // hc-1353: the assistant home behind the pill over the conversation.
+  assistant_home: 'APEXNODES_ASSISTANT_HOME',
   douyin: 'APEXNODES_DOUYIN'
 }
 

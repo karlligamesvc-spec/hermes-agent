@@ -61,6 +61,14 @@ describe('hc-1014 install switches for desktop_features', () => {
     assert.deepEqual(clientConfigForRenderer(STATE, {}).installSwitches, {})
   })
 
+  test('hc-1353: APEXNODES_ASSISTANT_HOME switches the assistant home for one install', () => {
+    assert.deepEqual(desktopFeatureInstallSwitches({ APEXNODES_ASSISTANT_HOME: '1' }), { assistant_home: true })
+    assert.deepEqual(desktopFeatureInstallSwitches({ APEXNODES_ASSISTANT_HOME: '0' }), { assistant_home: false })
+    assert.deepEqual(clientConfigForRenderer(STATE, { APEXNODES_ASSISTANT_HOME: 'on' }).installSwitches, {
+      assistant_home: true
+    })
+  })
+
   // The same table src/store/single-thread.test.ts runs against the renderer's
   // singleThreadSwitchFrom: main and renderer must settle the switch alike.
   test.each([
