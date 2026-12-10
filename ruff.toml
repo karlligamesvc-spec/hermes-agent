@@ -511,6 +511,12 @@ select = [
 "apps/desktop/electron/fixtures/**" = ["TID251"]
 # Third-party code kept as upstream wrote it (apex_overlay/vendor/README.md); a lint fix would be an unrecorded change.
 "apex_overlay/vendor/**" = ["ALL"]
+# Feishu, QQ Bot and WeChat as hermes-official-plugins ships them (apex_overlay/bundled_im_plugins.py
+# VENDORED); a lint fix would drift from the pinned copy. Only the rules v1.0.0 turned on that those copies
+# trip: S324 (the platforms' upload APIs ask for MD5/SHA-1 checksums) and F402 (a loop variable `t`).
+"plugins/platforms/feishu/**" = ["S324", "F402"]
+"plugins/platforms/qqbot/**" = ["S324", "F402"]
+"plugins/platforms/weixin/**" = ["S324", "F402"]
 "tests/pm/**" = ["TID251"]
 # PLW1514: a text-mode open() without an encoding uses the locale codec on Windows (cp1252 on
 # US installs) and corrupts non-ASCII content. Tests exercise locale edge cases on purpose, and
