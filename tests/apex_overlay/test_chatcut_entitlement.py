@@ -112,8 +112,8 @@ class Clock:
 
 @pytest.fixture
 def scheduler(tmp_path, monkeypatch):
-    from tools.mcp import registration as mcp_tool_registration
-    from tools.mcp import config as mcp_tool_config
+    from tools.mcp import handlers as mcp_tool_handlers
+    from tools.mcp import transport as mcp_tool_transport
 
     home = tmp_path / "apexnodes"
     home.mkdir()
@@ -128,8 +128,8 @@ def scheduler(tmp_path, monkeypatch):
     monkeypatch.setattr(chatcut, "_answers", {})
     monkeypatch.setattr(chatcut, "_refreshing", set())
     # apply() wraps these two module functions; each test gets the originals back.
-    monkeypatch.setattr(mcp_tool_config, "_load_mcp_config", mcp_tool_config._load_mcp_config)
-    monkeypatch.setattr(mcp_tool_registration, "_make_check_fn", mcp_tool_registration._make_check_fn)
+    monkeypatch.setattr(mcp_tool_transport, "_load_mcp_config", mcp_tool_transport._load_mcp_config)
+    monkeypatch.setattr(mcp_tool_handlers, "_make_check_fn", mcp_tool_handlers._make_check_fn)
     fake.home = home
     yield fake
     fake.stop()
@@ -366,13 +366,31 @@ def test_only_a_change_is_followed(scheduler, changes, clock, inline):
     assert changes == ["changed", "changed"]
 
 
+def test_apply_wraps_the_functions_the_mcp_engine_calls(scheduler, changes):
+    """ApexNodes hc-1344: v1.0.0 rewrote the MCP subsystem (``tools.mcp.config`` / ``registration`` /
+    ``discovery`` are gone). ``when_imported`` waits forever for a module that no longer exists, so this asserts
+    the wrappers land on the modules the engine reads them from, and that the engine still looks them up there
+    at call time instead of holding its own reference."""
+    import inspect
+
+    from tools.mcp import handlers, manager, runtime, transport
+
+    assert chatcut.apply(_Recorder()) is True
+
+    assert getattr(transport._load_mcp_config, "__apex_chatcut__", False) is True
+    assert getattr(handlers._make_check_fn, "__apex_chatcut__", False) is True
+    assert "_config._load_mcp_config()" in inspect.getsource(manager.discover_mcp_tools)
+    assert "_config._load_mcp_config()" in inspect.getsource(runtime.reconcile_mcp_servers_with_config)
+    assert "_load_mcp_config" not in vars(manager) and "_load_mcp_config" not in vars(runtime)
+
+
 def test_a_change_rechecks_the_tool_lists_and_reconciles_the_mcp_servers(scheduler, monkeypatch):
-    from tools.mcp import discovery
+    from tools.mcp import manager
     from tools import registry
 
     seen: list[str] = []
     monkeypatch.setattr(registry, "invalidate_check_fn_cache", lambda: seen.append("tools"))
-    monkeypatch.setattr(discovery, "reconcile_mcp_servers_with_config",
+    monkeypatch.setattr(manager, "reconcile_mcp_servers_with_config",
                         lambda: seen.append("mcp") or {"removed": [], "added": [], "pending": []})
     chatcut._follow_change()
 
@@ -382,9 +400,9 @@ def test_a_change_rechecks_the_tool_lists_and_reconciles_the_mcp_servers(schedul
 def test_the_real_engine_connects_only_while_the_account_is_open(scheduler, changes, clock):
     """No connection attempt (which the proxy would refuse and the engine would park) while closed; opened, the
     next reconcile connects and the tools appear; closed again, they go quiet and the connection is dropped."""
-    from tools.mcp import lifecycle as mcp_tool_lifecycle
+    from tools.mcp import runtime as mcp_tool_runtime
     from tools.connectors.mcp import _registered_tool_names
-    from tools.mcp.discovery import discover_mcp_tools, reconcile_mcp_servers_with_config
+    from tools.mcp.manager import discover_mcp_tools, reconcile_mcp_servers_with_config
     from tools.registry import registry
 
     try:
@@ -409,4 +427,4 @@ def test_the_real_engine_connects_only_while_the_account_is_open(scheduler, chan
         reconcile_mcp_servers_with_config()
         assert _registered_tool_names(chatcut.SERVER_NAME) == []
     finally:
-        mcp_tool_lifecycle.shutdown_mcp_servers()
+        mcp_tool_runtime.shutdown_mcp_servers()

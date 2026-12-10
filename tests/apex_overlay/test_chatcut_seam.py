@@ -99,15 +99,15 @@ class FakeProxy:
 @pytest.fixture(autouse=True)
 def gate_state(monkeypatch):
     """Each test starts with no kept answer, and the MCP functions ``apply`` wraps come back afterwards."""
-    from tools.mcp import registration as mcp_tool_registration
-    from tools.mcp import config as mcp_tool_config
+    from tools.mcp import handlers as mcp_tool_handlers
+    from tools.mcp import transport as mcp_tool_transport
 
     monkeypatch.setattr(chatcut, "_answers", {})
     monkeypatch.setattr(chatcut, "_refreshing", set())
     changes: list[str] = []
     monkeypatch.setattr(chatcut, "_follow_change", lambda: changes.append("changed"))
-    monkeypatch.setattr(mcp_tool_config, "_load_mcp_config", mcp_tool_config._load_mcp_config)
-    monkeypatch.setattr(mcp_tool_registration, "_make_check_fn", mcp_tool_registration._make_check_fn)
+    monkeypatch.setattr(mcp_tool_transport, "_load_mcp_config", mcp_tool_transport._load_mcp_config)
+    monkeypatch.setattr(mcp_tool_handlers, "_make_check_fn", mcp_tool_handlers._make_check_fn)
     return changes
 
 
@@ -282,16 +282,16 @@ def proxy(home, monkeypatch):
     monkeypatch.setenv(chatcut.KEY_ENV, APEX_KEY)
     monkeypatch.setenv(chatcut.BASE_ENV, fake.base)
     yield fake
-    from tools.mcp import lifecycle as mcp_tool_lifecycle
+    from tools.mcp import runtime as mcp_tool_runtime
 
-    mcp_tool_lifecycle.shutdown_mcp_servers()
+    mcp_tool_runtime.shutdown_mcp_servers()
     fake.stop()
 
 
 def test_the_engine_reaches_the_proxy_with_the_apex_key_and_admits_only_the_allowlist(proxy, home):
     from tools.connectors.mcp import _registered_tool_names
-    from tools.mcp.config import _load_mcp_config
-    from tools.mcp.discovery import register_mcp_servers
+    from tools.mcp.transport import _load_mcp_config
+    from tools.mcp.manager import register_mcp_servers
     from tools.registry import registry
 
     chatcut.reconcile_at_boot()
