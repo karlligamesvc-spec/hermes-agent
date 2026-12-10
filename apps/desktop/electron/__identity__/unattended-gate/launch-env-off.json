@@ -1,0 +1,73 @@
+{
+  "nothing": {
+    "env": {},
+    "lines": [],
+    "set": []
+  },
+  "no such flag": {
+    "env": {},
+    "lines": [],
+    "set": []
+  },
+  "explicitly false": {
+    "env": {},
+    "lines": [],
+    "set": []
+  },
+  "a non-literal true: string": {
+    "env": {},
+    "lines": [],
+    "set": []
+  },
+  "a non-literal true: number": {
+    "env": {},
+    "lines": [],
+    "set": []
+  },
+  "a top-level key is not the switch": {
+    "env": {},
+    "lines": [],
+    "set": []
+  },
+  "off on this install while the platform says on": {
+    "env": {
+      "APEXNODES_UNATTENDED_GATE": "0"
+    },
+    "lines": [],
+    "set": []
+  },
+  "beside 抖音": {
+    "env": {
+      "APEX_DOUYIN_ACTIVE": "1"
+    },
+    "lines": [
+      "[client-config] APEX_DOUYIN_ACTIVE=1 (desktop_features.douyin)"
+    ],
+    "set": [
+      "APEX_DOUYIN_ACTIVE"
+    ]
+  },
+  "beside everything else": {
+    "env": {
+      "APEX_CHATCUT_ACTIVE": "1",
+      "APEX_DOUYIN_ACTIVE": "1",
+      "APEX_JIANYING_ACTIVE": "1",
+      "APEX_SINGLE_THREAD_ACTIVE": "1",
+      "APEXNODES_MODEL_TIERS": "1"
+    },
+    "lines": [
+      "[client-config] APEXNODES_MODEL_TIERS=1 from platform desktop_features",
+      "[client-config] APEX_SINGLE_THREAD_ACTIVE=1 (desktop_features.single_thread)",
+      "[client-config] APEX_CHATCUT_ACTIVE=1 (desktop_features.chatcut)",
+      "[client-config] APEX_JIANYING_ACTIVE=1 (desktop_features.jianying)",
+      "[client-config] APEX_DOUYIN_ACTIVE=1 (desktop_features.douyin)"
+    ],
+    "set": [
+      "APEXNODES_MODEL_TIERS",
+      "APEX_SINGLE_THREAD_ACTIVE",
+      "APEX_CHATCUT_ACTIVE",
+      "APEX_JIANYING_ACTIVE",
+      "APEX_DOUYIN_ACTIVE"
+    ]
+  }
+}

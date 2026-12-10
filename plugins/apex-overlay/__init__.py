@@ -309,6 +309,13 @@ _CONTEXT_SEAMS = (
         "login or solve a human check in its browser window itself, instead of "
         "stopping and handing the sign-in to the user.",
     ),
+    (
+        "unattended_gate",
+        "apex-overlay: hc-1346 unattended gate did not register (see prior "
+        "warning). With desktop_features.unattended_gate on, a scheduled run "
+        "can still make paid generations and publish outward with no one "
+        "watching.",
+    ),
 )
 
 
