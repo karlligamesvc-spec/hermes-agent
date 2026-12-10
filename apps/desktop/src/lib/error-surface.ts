@@ -38,6 +38,10 @@ export interface ErrorSurface {
   authKind?: 'api_key' | 'oauth'
   /** Auth layer only: display name of the failing provider ("Nous Portal"). */
   providerLabel?: string
+  /** Epoch seconds when the limit lifts (the engine's `resets_at`; upstream's
+   *  spelling). hc-1347: on the APEX relay's weekly-credit 402 it is the next
+   *  Monday 00:00 Beijing, and product mode's card shows it in the reader's time. */
+  resetsAt?: number
 }
 
 /** Validate a wire payload into an ErrorSurface, or null when absent/garbled. */
@@ -53,6 +57,7 @@ export function parseErrorSurface(value: unknown): ErrorSurface | null {
     model?: unknown
     provider?: unknown
     provider_label?: unknown
+    resets_at?: unknown
     retryable?: unknown
   }
 
@@ -69,7 +74,10 @@ export function parseErrorSurface(value: unknown): ErrorSurface | null {
     ...(typeof raw.provider === 'string' && raw.provider ? { provider: raw.provider } : {}),
     ...(typeof raw.model === 'string' && raw.model ? { model: raw.model } : {}),
     ...(raw.auth_kind === 'oauth' || raw.auth_kind === 'api_key' ? { authKind: raw.auth_kind } : {}),
-    ...(typeof raw.provider_label === 'string' && raw.provider_label ? { providerLabel: raw.provider_label } : {})
+    ...(typeof raw.provider_label === 'string' && raw.provider_label ? { providerLabel: raw.provider_label } : {}),
+    ...(typeof raw.resets_at === 'number' && Number.isFinite(raw.resets_at) && raw.resets_at > 0
+      ? { resetsAt: raw.resets_at }
+      : {})
   }
 }
 
@@ -159,6 +167,7 @@ export function formatErrorDiagnostics(input: {
     input.surface ? `layer: ${input.surface.layer}` : null,
     input.surface ? `code: ${input.surface.code}` : null,
     input.surface ? `retryable: ${input.surface.retryable}` : null,
+    input.surface?.resetsAt ? `resets_at: ${new Date(input.surface.resetsAt * 1000).toISOString()}` : null,
     provider ? `provider: ${provider}` : null,
     model ? `model: ${model}` : null,
     input.appVersion ? `app: ${input.appVersion}` : null,

@@ -9,8 +9,8 @@ import { DisclosureCaret } from '@/components/ui/disclosure-caret'
 import { RowButton } from '@/components/ui/row-button'
 import { Tip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { $sidebarRowMeta } from '@/store/layout'
 import type { TileDock } from '@/store/session-states'
+import { $shownSidebarRowMeta } from '@/store/shown-row-meta'
 
 import {
   SIDEBAR_ROW_INSET,
@@ -263,7 +263,7 @@ export function SidebarGroupRow({
   toggle?: { ariaLabel: string; onToggle: () => void; open: boolean }
   totals?: SidebarGroupTotals
 }) {
-  const rowMeta = useStore($sidebarRowMeta)
+  const rowMeta = useStore($shownSidebarRowMeta)
 
   const facts = [
     totals && rowMeta.includes('tokens') && totals.tokens > 0 ? compactNumber(totals.tokens) : null,

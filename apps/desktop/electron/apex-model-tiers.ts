@@ -22,6 +22,7 @@ import { isMultiBotActive, MULTI_BOT_ACTIVE_ENV, SINGLE_ENGINE_ACTIVE_ENV } from
 import { MANAGED_PROVIDER_NAME } from './apex-relay-key-anchors'
 import { applySingleEngineSwitch } from './apex-single-engine'
 import { applySingleThreadSwitch, isSingleThreadActive, SINGLE_THREAD_ACTIVE_ENV } from './apex-single-thread'
+import { applyUnattendedGateSwitch, UNATTENDED_GATE_ACTIVE_ENV } from './apex-unattended-gate'
 
 export const MODEL_TIER_ALIASES = ['apex-flash', 'apex-pro', 'apex-max']
 
@@ -169,8 +170,8 @@ export function applyModelTierSwitches(
  *  APEX-hosted Hypit generation (apex-hypihub.ts), hc-1077 several
  *  assistants (apex-multi-bot.ts), hc-1166 one engine for them
  *  (apex-single-engine.ts), hc-1086 relay (apex-multi-bot-handoff.ts),
- *  hc-1122 ChatCut (apex-chatcut.ts), hc-1219 剪映 drafts (apex-jianying.ts) and hc-1329
- *  抖音 (apex-douyin.ts). */
+ *  hc-1122 ChatCut (apex-chatcut.ts), hc-1219 剪映 drafts (apex-jianying.ts), hc-1329
+ *  抖音 (apex-douyin.ts) and hc-1346 the unattended gate (apex-unattended-gate.ts). */
 export function applyDesktopFeatureSwitches(
   env: Record<string, string | undefined>,
   clientConfigPayload: unknown,
@@ -185,8 +186,20 @@ export function applyDesktopFeatureSwitches(
   const chatcut = applyChatcutSwitch(env, clientConfigPayload, log) ? [CHATCUT_ACTIVE_ENV] : []
   const jianying = applyJianyingSwitch(env, clientConfigPayload, log) ? [JIANYING_ACTIVE_ENV] : []
   const douyin = applyDouyinSwitch(env, clientConfigPayload, log) ? [DOUYIN_ACTIVE_ENV] : []
+  const unattendedGate = applyUnattendedGateSwitch(env, clientConfigPayload, log) ? [UNATTENDED_GATE_ACTIVE_ENV] : []
 
-  return [...set, ...singleThread, ...hosted, ...multiBot, ...singleEngine, ...handoff, ...chatcut, ...jianying, ...douyin]
+  return [
+    ...set,
+    ...singleThread,
+    ...hosted,
+    ...multiBot,
+    ...singleEngine,
+    ...handoff,
+    ...chatcut,
+    ...jianying,
+    ...douyin,
+    ...unattendedGate
+  ]
 }
 
 function trimTrailingSlash(value: string): string {

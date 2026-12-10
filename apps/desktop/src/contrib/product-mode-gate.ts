@@ -22,28 +22,29 @@
  *
  * Nothing persisted changes: the saved layout keeps the pane where the user
  * left it, so developer mode comes back as it was.
+ *
+ * hc-1349: the list is the policy table's `heldContributions`
+ * (app/shell/product-policy.ts). A developer view revealed for the session does
+ * not bring these back: the @ middleware changes what is sent.
  */
 
 import { computed, type ReadableAtom } from 'nanostores'
 
-import { $singleThreadMode } from '@/store/single-thread'
+import { $heldContributions, resolvePolicy } from '@/app/shell/product-policy'
 
 import { registry } from './registry'
 import type { Contribution } from './types'
 
-/** Scoped contribution ids (`<plugin id>:<id>`) product mode holds back. */
-export const PRODUCT_MODE_HIDDEN: ReadonlySet<string> = new Set([
-  'hermes-bots:pane',
-  'hermes-bots:new-agent',
-  'hermes-bots:mention-completions',
-  'hermes-bots:mention-middleware'
-])
+/** Scoped contribution ids (`<plugin id>:<id>`) product mode holds back: every id the policy table ever holds. */
+export const PRODUCT_MODE_HIDDEN: ReadonlySet<string> = new Set(
+  resolvePolicy('heldContributions', { borrowed: false, productMode: true, reveals: {} })
+)
 
-function registerOutsideProductMode(contribution: Contribution): () => void {
+function registerUnlessHeld(contribution: Contribution): () => void {
   let unregister: (() => void) | null = null
 
-  const sync = (productMode: boolean) => {
-    if (productMode) {
+  const sync = (held: ReadonlySet<string>) => {
+    if (held.has(contribution.id)) {
       unregister?.()
       unregister = null
     } else {
@@ -51,12 +52,12 @@ function registerOutsideProductMode(contribution: Contribution): () => void {
     }
   }
 
-  sync($singleThreadMode.get())
-  const unlisten = $singleThreadMode.listen(sync)
+  sync($heldContributions.get())
+  const unlisten = $heldContributions.listen(sync)
 
   return () => {
     unlisten()
-    sync(true)
+    sync(new Set([contribution.id]))
   }
 }
 
@@ -69,7 +70,7 @@ export function registerPluginContributions(contributions: Contribution[]): () =
   }
 
   const rest = contributions.filter(contribution => !PRODUCT_MODE_HIDDEN.has(contribution.id))
-  const disposers = [...(rest.length ? [registry.registerMany(rest)] : []), ...held.map(registerOutsideProductMode)]
+  const disposers = [...(rest.length ? [registry.registerMany(rest)] : []), ...held.map(registerUnlessHeld)]
 
   return () => disposers.forEach(dispose => dispose())
 }
@@ -91,7 +92,7 @@ export function pluginPaneVisibility(paneId: string, $onScreen: ReadableAtom<boo
   let held = heldPaneVisibility.get($onScreen)
 
   if (!held) {
-    held = computed([$onScreen, $singleThreadMode], (onScreen, productMode) => onScreen && !productMode)
+    held = computed([$onScreen, $heldContributions], (onScreen, heldIds) => onScreen && !heldIds.has(paneId))
     heldPaneVisibility.set($onScreen, held)
   }
 

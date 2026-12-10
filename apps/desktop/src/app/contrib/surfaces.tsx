@@ -367,10 +367,10 @@ export const ChatRoutesSurface = memo(function ChatRoutesSurface({
       <Routes location={pageLocation}>
         <Route element={null} index />
         <Route element={null} path=":sessionId" />
-        <Route element={<ProductRouteGate>{page(<SkillsView setStatusbarItemGroup={setStatusbarItemGroup} />)}</ProductRouteGate>} path="skills" />
-        <Route element={<ProductRouteGate>{page(<MessagingView setStatusbarItemGroup={setStatusbarItemGroup} />)}</ProductRouteGate>} path="messaging" />
+        <Route element={<ProductRouteGate page="skills">{page(<SkillsView setStatusbarItemGroup={setStatusbarItemGroup} />)}</ProductRouteGate>} path="skills" />
+        <Route element={<ProductRouteGate page="messaging">{page(<MessagingView setStatusbarItemGroup={setStatusbarItemGroup} />)}</ProductRouteGate>} path="messaging" />
         <Route element={page(<ArtifactsView setStatusbarItemGroup={setStatusbarItemGroup} />)} path="artifacts" />
-        <Route element={<ProductRouteGate>{page(<AccountWorkspace><DeliverablesView /></AccountWorkspace>)}</ProductRouteGate>} path={DELIVERABLES_ROUTE.slice(1)} />
+        <Route element={<ProductRouteGate page="deliverables">{page(<AccountWorkspace><DeliverablesView /></AccountWorkspace>)}</ProductRouteGate>} path={DELIVERABLES_ROUTE.slice(1)} />
         <Route
           element={page(
             <CronView onOpenSession={actions.onResumeSession} setStatusbarItemGroup={setStatusbarItemGroup} />
@@ -391,18 +391,18 @@ export const ChatRoutesSurface = memo(function ChatRoutesSurface({
         />
         <Route element={page(<SearchView setStatusbarItemGroup={setStatusbarItemGroup} />)} path="search" />
         <Route element={page(<AccountWorkspace><HistoryView /></AccountWorkspace>)} path={HISTORY_ROUTE.slice(1)} />
-        <Route element={<ProductRouteGate>{page(<AccountWorkspace><ProjectsView /></AccountWorkspace>)}</ProductRouteGate>} path="projects" />
-        <Route element={<ProductRouteGate>{page(<AccountWorkspace><AnalysisRouteView actions={actions} /></AccountWorkspace>)}</ProductRouteGate>} path={ANALYSIS_ROUTE.slice(1)} />
-        <Route element={<ProductRouteGate>{page(<AccountWorkspace><WorkflowsView /></AccountWorkspace>)}</ProductRouteGate>} path="workflows" />
+        <Route element={<ProductRouteGate page="projects">{page(<AccountWorkspace><ProjectsView /></AccountWorkspace>)}</ProductRouteGate>} path="projects" />
+        <Route element={<ProductRouteGate page="analysis">{page(<AccountWorkspace><AnalysisRouteView actions={actions} /></AccountWorkspace>)}</ProductRouteGate>} path={ANALYSIS_ROUTE.slice(1)} />
+        <Route element={<ProductRouteGate page="workflows">{page(<AccountWorkspace><WorkflowsView /></AccountWorkspace>)}</ProductRouteGate>} path="workflows" />
         {/* Overlays wiring.tsx draws over their route. hc-1324: the developer ones close in product mode. */}
-        <Route element={<ProductRouteGate>{null}</ProductRouteGate>} path="agents" />
+        <Route element={<ProductRouteGate page="agents">{null}</ProductRouteGate>} path="agents" />
         <Route element={null} path="profile" />
         <Route element={null} path="command-center" />
-        <Route element={<ProductRouteGate>{null}</ProductRouteGate>} path="profiles" />
-        <Route element={<ProductRouteGate>{null}</ProductRouteGate>} path="session-import" />
+        <Route element={<ProductRouteGate page="profiles">{null}</ProductRouteGate>} path="profiles" />
+        <Route element={<ProductRouteGate page="session-import">{null}</ProductRouteGate>} path="session-import" />
         <Route element={null} path="settings" />
-        <Route element={<ProductRouteGate>{null}</ProductRouteGate>} path="starmap" />
-        <Route element={<ProductRouteGate>{null}</ProductRouteGate>} path="webhooks" />
+        <Route element={<ProductRouteGate page="starmap">{null}</ProductRouteGate>} path="starmap" />
+        <Route element={<ProductRouteGate page="webhooks">{null}</ProductRouteGate>} path="webhooks" />
         {/* Registry-contributed pages (core features + plugins) render in the
             workspace pane like any built-in view — behind the same blast wall
             as every other contribution mount. */}
@@ -429,12 +429,12 @@ export const ChatRoutesSurface = memo(function ChatRoutesSurface({
       )}
       {projectDetailOpen && (
         <Routes>
-          <Route element={<ProductRouteGate><AccountWorkspace><ProjectDetailRouteDrawer /></AccountWorkspace></ProductRouteGate>} path="projects/:projectId" />
+          <Route element={<ProductRouteGate page="project-drawer"><AccountWorkspace><ProjectDetailRouteDrawer /></AccountWorkspace></ProductRouteGate>} path="projects/:projectId" />
         </Routes>
       )}
       {deliverableDetailOpen && (
         <Routes>
-          <Route element={<ProductRouteGate><AccountWorkspace><DeliverableDetailRouteDrawer /></AccountWorkspace></ProductRouteGate>} path="deliverables/:deliverableId" />
+          <Route element={<ProductRouteGate page="deliverable-drawer"><AccountWorkspace><DeliverableDetailRouteDrawer /></AccountWorkspace></ProductRouteGate>} path="deliverables/:deliverableId" />
         </Routes>
       )}
     </>
