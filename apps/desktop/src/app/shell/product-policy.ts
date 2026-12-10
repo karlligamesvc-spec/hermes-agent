@@ -265,6 +265,7 @@ export function resolvePolicy<K extends keyof PolicyContexts>(
   context: PolicyContexts[K]
 ): ProductPolicy[K]
 export function resolvePolicy<K extends PlainKey>(key: K, layers: PolicyLayers): ProductPolicy[K]
+
 export function resolvePolicy(key: PolicyKey, layers: PolicyLayers, context?: PolicyContexts[keyof PolicyContexts]) {
   if (key in layers.reveals) {
     return layers.reveals[key]
