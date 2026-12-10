@@ -435,6 +435,51 @@ def test_with_an_im_bound_the_result_goes_to_both(home, desktop_turn, broadcasts
     assert "今天的新闻标题" in _meta(row)["display_text"]
 
 
+
+# ── 4b. a turn bound to a gui policy (hc-1344) ──────────────────────────────────────────────────────────────
+# Upstream #158555 files the jobs of a chat whose turn carries a gui policy into its Inbox (cron/inbox.py
+# default_deliver), and APEX Desktop has no Inbox. Today's Desktop turns carry no such policy; these pin that
+# the result still comes back into the chat if they ever do.
+
+
+@pytest.fixture
+def gui_policy():
+    """The frozen launch policy a gui-sourced turn binds (gateway.session_policy), as the policy scope sets it."""
+    from gateway.session_policy import _ACTIVE_POLICY
+
+    token = _ACTIVE_POLICY.set(SimpleNamespace(source="gui"))
+    yield
+    _ACTIVE_POLICY.reset(token)
+
+
+def test_under_a_gui_policy_upstream_would_file_the_job_into_the_inbox(home, desktop_turn, gui_policy):
+    """Landing check for the two tests below: the policy bound here is the one upstream's default reads."""
+    from cron.inbox import INBOX_PLATFORM, default_deliver
+
+    assert default_deliver(None) == default_deliver("origin") == INBOX_PLATFORM
+
+
+def test_under_a_gui_policy_an_omitted_deliver_still_comes_back_into_the_chat(home, desktop_turn, gui_policy,
+                                                                               broadcasts):
+    job = _desktop_job(home)
+
+    assert job["deliver"] == "origin" and job[seam.ORIGIN_KEY] == {"session_id": CHAT, "profile": "default"}
+    assert scheduler._deliver_result(job, "国家统计局公布 10 月 CPI") is None
+    [row] = _rows(home)
+    assert _meta(row)["status"] == "ok" and _meta(row)["display_text"] == "国家统计局公布 10 月 CPI"
+    assert [event for event, _payload in broadcasts] == [seam.BROADCAST_EVENT]
+
+
+def test_under_a_gui_policy_an_explicit_origin_still_comes_back_into_the_chat(home, desktop_turn, gui_policy,
+                                                                              broadcasts):
+    """``origin`` said out loud is what upstream turns into ``inbox`` too: the chat still gets the result."""
+    job = _desktop_job(home, deliver="origin")
+
+    assert job[seam.ORIGIN_KEY] == {"session_id": CHAT, "profile": "default"}
+    scheduler._deliver_result(job, "国家统计局公布 10 月 CPI")
+    [row] = _rows(home)
+    assert _meta(row)["display_text"] == "国家统计局公布 10 月 CPI"
+
 # ── 5. what the engine log says ─────────────────────────────────────────────────────────────────────────────
 # The upstream sender logs "deliver=origin but no origin or home channels — skipping delivery" when no IM home
 # channel is bound, then this seam posts the result: the log must say where it went, once, with ids only.
