@@ -184,6 +184,12 @@ _TOOL_SEAMS = (
         "file tools may read the Douyin login kept on this computer, and the terminal may run "
         "Douyin's CLI or open its login folder without asking.",
     ),
+    (
+        "remote_image_policy",
+        "apex-overlay: hc-1358 outside image seam did not fully apply (see prior error). An image "
+        "address a reply names is fetched by the gateway (or handed to QQ's servers) with no click, "
+        "so a planted instruction can carry data out in the address.",
+    ),
 )
 
 

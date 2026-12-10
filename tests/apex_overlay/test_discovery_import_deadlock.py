@@ -40,6 +40,7 @@ from apex_overlay import (
     gateway_bootstrap,
     im_passthrough,
     post_import,
+    remote_image_policy,
 )
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -86,6 +87,24 @@ _FAKE_MODULES = {
 
             async def _send_with_retry(self, chat_id, content, *args, **kwargs):
                 return None
+
+            @staticmethod
+            def extract_images(content):
+                return [], content
+    """,
+    "stream_consumer_directives": """
+        from PKG import _gate
+        _gate.enter("stream_consumer_directives")
+
+        def strip_image_tags_for_display(text):
+            return text
+    """,
+    "stream_consumer": """
+        from PKG import _gate
+        _gate.enter("stream_consumer")
+
+        def strip_image_tags_for_display(text):
+            return text
     """,
     "platform_registry": """
         from PKG import _gate
@@ -157,6 +176,16 @@ _SEAMS = {
         feishu_supervisor,
         {"_TARGET_REGISTRY_MODULE": "platform_registry"},
         [("platform_registry", "PlatformRegistry.create_adapter", feishu_supervisor._MARK)],
+        ["_APPLIED"],
+    ),
+    # hc-1358: the image classifier, and the draft cleaner in both modules that hold it.
+    "remote_image_policy": (
+        remote_image_policy,
+        {"_TARGET_BASE_MODULE": "base", "_TARGET_DIRECTIVES_MODULE": "stream_consumer_directives",
+         "_TARGET_CONSUMER_MODULE": "stream_consumer"},
+        [("base", "BasePlatformAdapter.extract_images", remote_image_policy._MARK),
+         ("stream_consumer_directives", "strip_image_tags_for_display", remote_image_policy._MARK),
+         ("stream_consumer", "strip_image_tags_for_display", remote_image_policy._MARK)],
         ["_APPLIED"],
     ),
     # hc-1217: armed only in Desktop's messaging gateway (the env mark is set for every case below).
@@ -310,7 +339,9 @@ _MARK_CHECK = """
         import gateway.run as run
         import agent.prompt_builder as prompt_builder
         from apex_overlay import (cn_im_banners, cn_im_messages, essential_skill_opt_out, feishu_supervisor,
-                                  first_turn_ack, gateway_bootstrap, im_passthrough)
+                                  first_turn_ack, gateway_bootstrap, im_passthrough, remote_image_policy)
+        # gateway.run loads the stream consumer lazily; importing it here must land that patch too.
+        import gateway.stream_consumer as stream_consumer
         runner = run.GatewayRunner
         return {
             "essential_skill_opt_out": wrapped_by(prompt_builder.get_disabled_skill_names,
@@ -327,6 +358,10 @@ _MARK_CHECK = """
             "im_passthrough": wrapped_by(runner._handle_message, im_passthrough._MARK),
             "feishu_supervisor": wrapped_by(platform_registry.PlatformRegistry.create_adapter,
                                             feishu_supervisor._MARK),
+            "remote_image_policy.extract": wrapped_by(base.BasePlatformAdapter.extract_images,
+                                                      remote_image_policy._MARK),
+            "remote_image_policy.draft": wrapped_by(stream_consumer.strip_image_tags_for_display,
+                                                    remote_image_policy._MARK),
         }
 """
 
@@ -352,6 +387,9 @@ def test_register_imports_no_gateway_module_and_seams_land_before_the_startup_lo
     from apex_overlay import post_import
     assert set(post_import.pending_modules()) == {
         "gateway.run", "gateway.display_config", "gateway.platforms.base", "gateway.platform_registry",
+        # hc-1358 remote_image_policy: the streamed-draft cleaner, in the module that defines it and the one
+        # that binds it by name.
+        "gateway.stream_consumer_directives", "gateway.stream_consumer",
         # hc-1065 vision_answer: armed the same way, not imported from discovery either.
         "tools.vision_tools",
         # hc-1169 cron_account_env: armed for the cron ticker's import, likewise.
