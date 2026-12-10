@@ -84,6 +84,44 @@ for t in browser_navigate browser_exec browser_vision vision_analyze text_to_spe
   if cut -f1 "$OUT/tools.txt" | grep -qx "$t"; then note "tool $t: present"; else note "tool $t: ABSENT"; fi
 done
 
+# ---------------------------------------------------------------- IM plugin version gate
+# The bundled feishu / qqbot / weixin platform plugins carry `requires_hermes`.
+# The gate reads the install stamp's baseVersion; an all-zero fallback stamp
+# reads as "unknown" and passes. If APEX's build script starts writing a stamp
+# (p32 seam A6), a wrong baseVersion would silently drop all three IM adapters.
+# Run the gate as shipped, with a stamp carrying 1.0.0, and with one carrying
+# 0.0.0 (pyproject's version) -- the last must be BLOCKED, or this check can't
+# see the failure it is here for.
+PIN_LABEL=$(docker image inspect -f '{{index .Config.Labels "org.hermes.fork_revision"}}' "$IMG")
+for bv in 1.0.0 0.0.0; do
+  printf '{"schemaVersion": 2, "commit": "%s", "distribution": "docker", "source": "ci", "updateMechanism": "external", "baseVersion": "%s", "pmRuntime": "/opt/hermes/pm-runtime"}\n' \
+    "$PIN_LABEL" "$bv" > "$RUNNER_TEMP/stamp-$bv.json"
+done
+gate_check() {
+  local label="$1"; shift
+  docker run --rm --network none "$@" -w /opt/hermes --entrypoint /opt/hermes/.venv/bin/python "$IMG" -c '
+import pathlib, sys
+sys.path.insert(0, "/opt/hermes")
+try:
+    import yaml
+    from hermes_cli.plugins_manifest import requires_hermes_error, running_hermes_version
+except Exception as exc:
+    print(f"gate_api=absent ({type(exc).__name__})")
+    raise SystemExit(0)
+print(f"running_version={running_hermes_version()}")
+for name in ("feishu", "qqbot", "weixin"):
+    manifest = pathlib.Path("/opt/hermes/plugins/platforms") / name / "plugin.yaml"
+    if not manifest.is_file():
+        print(f"{name}=no-manifest")
+        continue
+    err = requires_hermes_error(yaml.safe_load(manifest.read_text()) or {})
+    print(f"{name}=" + ("ok" if err is None else f"BLOCKED ({err})"))
+' 2>&1 | sed "s/^/[gate:$label] /" | tee -a "$SUMMARY"
+}
+gate_check shipped
+gate_check stamp-1.0.0 -v "$RUNNER_TEMP/stamp-1.0.0.json:/opt/hermes/install-stamp.json:ro"
+gate_check stamp-0.0.0 -v "$RUNNER_TEMP/stamp-0.0.0.json:/opt/hermes/install-stamp.json:ro"
+
 # ---------------------------------------------------------------- fake relay
 python3 "$HERE/fake_llm.py" "$FAKE_PORT" "$OUT/fake_llm.jsonl" &
 FAKE_PID=$!
@@ -230,11 +268,16 @@ run_scenario() {
 run_scenario open
 # Scenario 2: GitHub blackholed (connect hangs), closer to the CN server, where
 # GitHub is slow or unreachable from containers.
-run_scenario ghblock \
-  --add-host github.com:10.255.255.1 --add-host api.github.com:10.255.255.1 \
-  --add-host codeload.github.com:10.255.255.1 --add-host raw.githubusercontent.com:10.255.255.1 \
-  --add-host objects.githubusercontent.com:10.255.255.1 \
+# The plugin catalog lives on hermes-agent.nousresearch.com, which 301s to
+# nousresearch.github.io; both are blackholed too (run 48643294443 missed them).
+BLOCK_HOSTS=(
+  --add-host github.com:10.255.255.1 --add-host api.github.com:10.255.255.1
+  --add-host codeload.github.com:10.255.255.1 --add-host raw.githubusercontent.com:10.255.255.1
+  --add-host objects.githubusercontent.com:10.255.255.1
   --add-host release-assets.githubusercontent.com:10.255.255.1
+  --add-host hermes-agent.nousresearch.com:10.255.255.1 --add-host nousresearch.github.io:10.255.255.1
+)
+run_scenario ghblock "${BLOCK_HOSTS[@]}"
 
 # ---------------------------------------------------------------- API + webhook on the ghblock container
 IP=$(cat "$OUT/boot-ghblock/ip")
@@ -308,6 +351,35 @@ b = body(4)
 post("bad_signature", {"X-Webhook-Signature": "0" * 64, "X-Request-ID": "p32-bad"}, b)
 PY
 
+# What the running gateway process actually got (NEW re-points TMPDIR at import
+# time only when nobody set it).
+gateway_env() {
+  local scen="$1"
+  docker exec -u hermes "p32-$LINE-$scen" sh -c 'for p in /proc/[0-9]*; do
+      if tr "\0" " " < "$p/cmdline" 2>/dev/null | grep -q "gateway run"; then
+        echo "pid=${p#/proc/} $(tr "\0" "\n" < "$p/environ" | grep -E "^(TMPDIR|TMP|TEMP|HERMES_DISABLE_LAZY_INSTALLS)=" | tr "\n" " ")"
+      fi
+    done' > "$OUT/boot-$scen/gateway-env.txt" 2>&1 || true
+  note "[$scen] gateway_env=$(head -3 "$OUT/boot-$scen/gateway-env.txt" | tr '\n' ' ')"
+}
+
 docker logs "p32-$LINE-ghblock" > "$OUT/boot-ghblock/docker-logs-final.txt" 2>&1 || true
+gateway_env ghblock
+for c in $(docker ps -aq --filter "name=p32-$LINE-"); do docker rm -f "$c" >/dev/null 2>&1 || true; done
+
+# Scenario 3: the env APEX's _build_env would add for p32 (seams A1, A5, B14),
+# with the same blackholed hosts: lazy installs off (default-plugins ensure
+# should be SKIPPED), TMPDIR kept on the /tmp tmpfs, boot-time config migration
+# skipped (config.yaml must come back byte-identical).
+run_scenario apexenv "${BLOCK_HOSTS[@]}" \
+  -e HERMES_DISABLE_LAZY_INSTALLS=1 -e TMPDIR=/tmp -e HERMES_SKIP_CONFIG_MIGRATION=1
+write_home "$RUNNER_TEMP/home-fresh-config" >/dev/null 2>&1
+if sudo cmp -s "$RUNNER_TEMP/home-fresh-config/config.yaml" "$OUT/boot-apexenv/config-after.yaml"; then
+  note "[apexenv] config_after_boot=unchanged"
+else
+  note "[apexenv] config_after_boot=CHANGED"
+fi
+note "[apexenv] home_dirs=$(sudo sh -c "ls -d $RUNNER_TEMP/home-$LINE-apexenv/installs $RUNNER_TEMP/home-$LINE-apexenv/cache/uv $RUNNER_TEMP/home-$LINE-apexenv/cache/scratch 2>/dev/null" | sed "s#$RUNNER_TEMP/home-$LINE-apexenv#HOME#g" | tr '\n' ' ')"
+gateway_env apexenv
 for c in $(docker ps -aq --filter "name=p32-$LINE-"); do docker rm -f "$c" >/dev/null 2>&1 || true; done
 note "done"
