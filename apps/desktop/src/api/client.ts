@@ -26,13 +26,17 @@ const DEFAULT_GATEWAY_REQUEST_TIMEOUT_MS = 30_000
 export const PROMPT_SUBMIT_REQUEST_TIMEOUT_MS = 1_800_000
 
 export class HermesGateway extends JsonRpcGatewayClient {
-  constructor() {
+  // ApexNodes (hc-1344): the shared channel's stall probe (Hermes v1.0.0) drops the socket on its first
+  // failed probe unless `workingSessionCount` reports a running turn, which gets one re-probe first.
+  // The window's gateway and each background-profile gateway pass their own count.
+  constructor(options: { workingSessionCount?: () => number } = {}) {
     super({
       closedErrorMessage: 'Hermes gateway connection closed',
       connectErrorMessage: 'Could not connect to Hermes gateway',
       createRequestId: nextId => nextId,
       notConnectedErrorMessage: 'Hermes gateway is not connected',
-      requestTimeoutMs: DEFAULT_GATEWAY_REQUEST_TIMEOUT_MS
+      requestTimeoutMs: DEFAULT_GATEWAY_REQUEST_TIMEOUT_MS,
+      workingSessionCount: options.workingSessionCount
     })
   }
 }
