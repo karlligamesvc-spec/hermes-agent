@@ -440,18 +440,22 @@ def _save_config(target: Path, changes: dict) -> str | None:
     its comments, order and quoting, and say what changed; why it could not, else None. One write, so
     ``enabled``, ``host`` and ``port`` land together or not at all (a key-by-key write could stop
     halfway)."""
-    from hermes_cli.config import atomic_config_write, read_user_config_raw
+    from hermes_cli.config import _CONFIG_LOCK, atomic_config_write, read_user_config_raw
     from hermes_cli.config_backend import refusing_locked_omissions
+    from hermes_cli.web_model_mutations import config_mutation_commit
     from hermes_yaml import YAMLError
 
     path = target / "config.yaml"
     try:
-        document = read_user_config_raw(path)
-        block = document.get("webapp")
-        document["webapp"] = {**(block if isinstance(block, dict) else {}),
-                              **{key.split(".", 1)[1]: value for key, value in changes.items()}}
-        with refusing_locked_omissions("webapp"):
-            atomic_config_write(path, document)
+        # ApexNodes hc-903 / hc-1344: read and write under the profile's Desktop model journal (when it has
+        # one), so a Desktop model commit landing in between is not written back over with this older read.
+        with config_mutation_commit(target), _CONFIG_LOCK:
+            document = read_user_config_raw(path)
+            block = document.get("webapp")
+            document["webapp"] = {**(block if isinstance(block, dict) else {}),
+                                  **{key.split(".", 1)[1]: value for key, value in changes.items()}}
+            with refusing_locked_omissions("webapp"):
+                atomic_config_write(path, document)
     except (OSError, RuntimeError, ValueError, YAMLError) as exc:  # refused or failed: the file is as it was
         return f"Could not save the Webapp settings in {path}: {exc}"
     if changes.get("webapp.enabled"):

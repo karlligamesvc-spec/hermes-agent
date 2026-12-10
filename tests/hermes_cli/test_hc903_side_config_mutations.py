@@ -5,7 +5,7 @@ profile/auth resolution, YAML/.env writers and existing SQLite journal are real.
 No gateway lifespan, external network, provider key or user HOME is used.
 """
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 import contextlib
 from contextvars import ContextVar
 import inspect
@@ -30,7 +30,7 @@ JOURNAL = ".desktop-model-mutations.sqlite3"
 
 
 def _fixture_services():
-    from hermes_cli import mcp_catalog, mcp_config, plugins_cmd
+    from hermes_cli import mcp_config, plugins_cmd
     from hermes_cli.web_routers import dashboard_ui, memory_providers, messaging, ops
     from plugins.memory.config_schema import ProviderConfigSchema, ProviderField
 
@@ -73,10 +73,6 @@ def _fixture_services():
     messaging._restart_gateway_after_whatsapp_onboarding = lambda *_: {"restart_started": False}
     messaging._multiplex_port_binding_conflict = lambda *_: None
     messaging._notify_multiplexer_hot_serve = lambda *_: False
-    entry = mcp_catalog.CatalogEntry("fixture-catalog", "Fixture", "fixture",
-        mcp_catalog.TransportSpec("http", url="https://fixture.invalid/mcp"), mcp_catalog.AuthSpec("none"))
-    mcp_catalog.get_entry = lambda name: entry if name == entry.name else None
-    mcp_catalog._apply_tool_selection = lambda *_args, **_kw: None
     mcp_config._probe_single_server = lambda *_args, **_kw: [("keep", "Fixture"), ("drop", "Fixture")]
     from hermes_cli import curses_ui
     curses_ui.curses_checklist = lambda *_args, **_kw: {0}
@@ -109,18 +105,35 @@ def _serve():
     socket.socket.connect = owned_only
     socket.socket.connect_ex = lambda sock, address: owned_only(sock, address) or 0
     import uvicorn
-    from hermes_cli import config, mcp_catalog, mcp_config, plugins_cmd, plugins_cmd_capabilities, web_server
+    from hermes_cli import config, mcp_config, plugins_cmd, plugins_cmd_capabilities, web_server
     from hermes_cli.web_routers import dashboard_ui, memory_providers, ops
     _fixture_services()
     entered, release = threading.Event(), threading.Event()
-    paused = ContextVar("fixture_side_pause", default=False)
+    # "yes": pause before the writer takes any lock; "inside": pause where it reads, under a route's write scope.
+    paused = ContextVar("fixture_side_pause", default="")
     once = threading.Event()
 
-    def gate():
-        if paused.get() and not once.is_set():
+    def gate(where="read"):
+        mode = paused.get()
+        if (mode == "yes" or (mode == "inside" and where == "read")) and not once.is_set():
             once.set()
             entered.set()
             assert release.wait(15), "Side writer barrier was not released"
+
+    # hc-1344: v1.0.0 routes (MCP enable / tool filter) enter config_write_scope for the whole handler, so their
+    # first read happens under its locks. "Before any lock" is the scope's entry for them.
+    from hermes_cli.web_routers import _common
+    original_scope = _common.config_write_scope
+
+    @contextlib.contextmanager
+    def gated_scope(profile):
+        gate("scope")
+        with original_scope(profile):
+            yield
+
+    for name, module in list(sys.modules.items()):
+        if name.startswith("hermes_cli.web_routers.") and getattr(module, "config_write_scope", None) is original_scope:
+            module.config_write_scope = gated_scope
 
     original_mutate = config.mutate_config
 
@@ -130,11 +143,10 @@ def _serve():
         return original_mutate(callback, **kwargs)
 
     config.mutate_config = mutate
-    for module in (mcp_config, mcp_catalog):
-        module.mutate_config = mutate
+    mcp_config.mutate_config = mutate
     original_load = config.load_config
     owned_files = {Path(module.__file__).resolve() for module in
-                   (mcp_config, mcp_catalog, plugins_cmd, dashboard_ui, memory_providers, ops)}
+                   (mcp_config, plugins_cmd, dashboard_ui, memory_providers, ops)}
     # hc-1317: the platform catalog refresh reads plugins.enabled/disabled through plugins_cmd while
     # a route resolves its platform, under the profile lock and before any write: a read, not a writer.
     from hermes_cli import catalog_platform_listing
@@ -151,11 +163,10 @@ def _serve():
 
     config.load_config = load
     mcp_config.load_config = load
-    mcp_catalog.load_config = load
 
     @web_server.app.middleware("http")
     async def fixture_scope(request, call_next):
-        token = paused.set(request.headers.get("X-Hc903-Fixture-Pause") == "yes")
+        token = paused.set(request.headers.get("X-Hc903-Fixture-Pause", ""))
         try:
             return await call_next(request)
         finally:
@@ -184,7 +195,10 @@ def _serve():
             if operation == "configure":
                 mcp_config.cmd_mcp_configure(SimpleNamespace(name="existing", exclude=False))
             elif operation == "filter":
-                mcp_catalog._write_tools_filter("existing", "include", ["keep"])
+                # v1.0.0: the CLI tool pickers (``hermes tools``, ``hermes mcp`` picker) save through here.
+                mcp_config.save_mcp_server_tools_filter("existing", include=["keep"])
+            elif operation == "disable":
+                mcp_config.save_mcp_server_enabled("existing", False)
             elif operation == "plugin-field":
                 plugins_cmd._write_config_value("context", "engine", "fixture-plugin")
             elif operation == "plugin-flag":
@@ -217,21 +231,35 @@ def disk(home):
 
 def _mcp_child():
     """Exercise the same CLI writer in another process without a real MCP."""
-    _, home, ready, released = sys.argv[1:5]
+    _, home, ready, released, *mode = sys.argv[1:]
     os.environ.update(HERMES_HOME=home, HERMES_TEST_ISOLATION=home, HOME=str(Path(home).parent))
     from hermes_cli import config, mcp_config
-    original = config.mutate_config
 
-    def mutate(callback, **kwargs):
-        Path(ready).touch()
-        deadline = time.monotonic() + 10
-        while not Path(released).exists():
-            assert time.monotonic() < deadline, "CLI barrier was not released"
-            time.sleep(.01)
-        return original(callback, **kwargs)
+    def paused(original):
+        def run(*args, **kwargs):
+            Path(ready).touch()
+            deadline = time.monotonic() + 10
+            while not Path(released).exists():
+                assert time.monotonic() < deadline, "CLI barrier was not released"
+                time.sleep(.01)
+            return original(*args, **kwargs)
+        return run
 
-    mcp_config.mutate_config = mutate
-    assert mcp_config._save_mcp_server("fixture-background", {"url": "https://fixture.invalid/mcp"})
+    if not mode:
+        mcp_config.mutate_config = paused(config.mutate_config)
+        assert mcp_config._save_mcp_server("fixture-background", {"url": "https://fixture.invalid/mcp"})
+        return
+    # hc-1344: v1.0.0's enable / tool-filter writers read the raw document under their own locks and replace
+    # it. Pause between that read and the replace: the window an older model snapshot would be written back in.
+    config.atomic_config_replace = paused(config.atomic_config_replace)
+    config.atomic_config_write = paused(config.atomic_config_write)
+    if mode == ["webapp"]:
+        from hermes_cli import webapp_launcher
+        assert webapp_launcher._save_config(Path(home), {"webapp.enabled": True}) is None
+    elif mode == ["enabled"]:
+        assert mcp_config.save_mcp_server_enabled("existing", False) is False
+    else:
+        assert mcp_config.save_mcp_server_tools_filter("existing", include=["keep"]) == {"include": ["keep"]}
 
 
 class Runtime:
@@ -345,8 +373,10 @@ CASES = [
     ("mcp-replace", "PUT", "/api/mcp/servers", {"servers": {"fixture-new": {"url": "https://fixture.invalid/mcp"}}}),
     ("mcp-remove", "DELETE", "/api/mcp/servers/existing", None),
     ("mcp-enabled", "PUT", "/api/mcp/servers/existing/enabled", {"enabled": False}),
-    ("mcp-catalog", "POST", "/api/mcp/catalog/install", {"name": "fixture-catalog"}),
-    *[(f"cli-{op}", "POST", f"/__fixture/cli/{op}", None) for op in ("save", "remove", "replace", "configure", "filter")],
+    # hc-1344: v1.0.0 retired the MCP catalog install (410, test_retired_catalog_install_writes_nothing) and
+    # added the per-server tool filter.
+    ("mcp-tools", "PUT", "/api/mcp/servers/existing/tools", {"include": ["keep"]}),
+    *[(f"cli-{op}", "POST", f"/__fixture/cli/{op}", None) for op in ("save", "remove", "replace", "configure", "filter", "disable")],
     *[(f"cli-{op}", "POST", f"/__fixture/cli/{op}", None) for op in ("plugin-field", "plugin-flag", "plugin-toolset")],
     ("memory-declared", "PUT", "/api/memory/providers/fixture/config?surface=declared", {"values": {"endpoint": "https://fixture.invalid"}}),
     ("memory-native", "PUT", "/api/memory/providers/fixture/config", {"values": {"endpoint": "https://fixture.invalid"}}),
@@ -415,16 +445,14 @@ def test_prepared_side_write_preserves_later_model_and_key(runtime, case, method
         assert line.split("=", 1)[1].strip("\"'") == "hc903-fixture-bearer"
     elif case in {"mcp-remove", "cli-remove"}:
         assert "existing" not in saved.get("mcp_servers", {})
-    elif case == "mcp-enabled":
+    elif case in {"mcp-enabled", "cli-disable"}:
         assert saved["mcp_servers"]["existing"]["enabled"] is False
-    elif case == "mcp-catalog":
-        assert saved["mcp_servers"]["fixture-catalog"] == {"url": "https://fixture.invalid/mcp", "enabled": True}
     elif case == "memory-declared":
         assert saved["memory"]["provider"] == "fixture"
         assert json.loads((runtime.home / "fixture/config.json").read_text()) == {"endpoint": "https://fixture.invalid"}
     elif case in {"memory-native", "memory-setup"}:
         assert saved["memory"]["fixture"] == {"keep": "owner-b-independent-field", "endpoint": "https://fixture.invalid"}
-    elif case in {"cli-configure", "cli-filter"}:
+    elif case in {"cli-configure", "cli-filter", "mcp-tools"}:
         assert saved["mcp_servers"]["existing"]["tools"]["include"] == ["keep"]
         assert saved["mcp_servers"]["existing"]["fixture_b"] == "owner-b-independent-field"
     elif case in {"whatsapp", "telegram", "messaging-update"}:
@@ -463,6 +491,88 @@ def test_background_cli_process_preserves_current_model_journal(runtime, tmp_pat
     assert saved["model"] == latest["model"]
     assert saved["mcp_servers"]["fixture-background"] == {"url": "https://fixture.invalid/mcp"}
     assert (runtime.home / JOURNAL).exists()
+
+
+@pytest.mark.parametrize("mode", ["enabled", "tools", "webapp"])
+def test_background_v1_writer_cannot_restore_an_older_model(runtime, tmp_path, mode):
+    """hc-1344: the CLI writer has read the document (and the model in it) under its locks when a Desktop model
+    commit arrives. Holding the journal, it makes that commit wait, so its older model is never written last."""
+    target = runtime.client.get("/api/model/mutation").json()["target_id"]
+    headers = {"X-Apex-Model-Authority": AUTHORITY, "X-Apex-Model-Target": target}
+    first = disk(runtime.home)
+    first["model"]["default"] = "owner-a"
+    response = runtime.client.put("/api/config/raw", json={"yaml_text": yaml.safe_dump(first)},
+                                  headers={**headers, "X-Apex-Model-Revision": "1"})
+    assert response.status_code == 200, response.text
+    assert (runtime.home / JOURNAL).exists()
+    ready, release = tmp_path / "cli-ready", tmp_path / "cli-release"
+    env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "PYTHONUTF8") if key in os.environ}
+    env.update(PYTHONPATH=str(ROOT), HOME=str(runtime.home.parent), HERMES_HOME=str(runtime.home))
+    with (tmp_path / "cli.log").open("w") as log, ThreadPoolExecutor(max_workers=1) as pool:
+        child = subprocess.Popen([sys.executable, str(Path(__file__)), "--mcp-child", str(runtime.home), str(ready),
+                                  str(release), mode], cwd=ROOT, env=env, stdout=log, stderr=log)
+        try:
+            deadline = time.monotonic() + 10
+            while not ready.exists():
+                assert child.poll() is None, (tmp_path / "cli.log").read_text()
+                assert time.monotonic() < deadline
+                time.sleep(.01)
+            latest = disk(runtime.home)
+            latest["model"] = {**latest["model"], "default": "owner-b", "api_key": "hc903-fixture-v1-b"}
+            commit = pool.submit(runtime.client.put, "/api/config/raw", json={"yaml_text": yaml.safe_dump(latest)},
+                                 headers={**headers, "X-Apex-Model-Revision": "2"})
+            # Unfenced, the commit lands now, while the CLI still holds its older read; fenced, it waits.
+            wait([commit], timeout=2)
+            release.touch()
+            assert child.wait(timeout=10) == 0, (tmp_path / "cli.log").read_text()
+            response = commit.result(timeout=10)
+        finally:
+            release.touch()
+            if child.poll() is None:
+                child.terminate()
+                child.wait(timeout=5)
+    assert response.status_code == 200, response.text
+    assert disk(runtime.home)["model"] == latest["model"]
+
+
+def test_untagged_route_write_and_desktop_commit_take_the_locks_in_one_order(runtime):
+    """hc-1344: an untagged MCP toggle (route write scope, then v1.0.0's writer entering the journal) and a Desktop
+    model commit (journal, then the config lock) on a profile that has a journal. Paused under its write scope,
+    the toggle already holds the journal, so the commit waits for it instead of holding the journal while the
+    toggle waits on it: both finish, and the commit's model is what stays."""
+    target = runtime.client.get("/api/model/mutation").json()["target_id"]
+    headers = {"X-Apex-Model-Authority": AUTHORITY, "X-Apex-Model-Target": target}
+    first = disk(runtime.home)
+    first["model"]["default"] = "owner-a"
+    response = runtime.client.put("/api/config/raw", json={"yaml_text": yaml.safe_dump(first)},
+                                  headers={**headers, "X-Apex-Model-Revision": "1"})
+    assert response.status_code == 200, response.text
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        toggle = pool.submit(runtime.client.put, "/api/mcp/servers/existing/enabled", json={"enabled": False},
+                             headers={"X-Hc903-Fixture-Pause": "inside"})
+        try:
+            runtime.wait("entered")
+            # The Desktop model switch's own route: the journal, then CONFIG_MUTATION_LOCK, then a merge over disk.
+            commit = pool.submit(runtime.client.put, "/api/config", json={"config": {"model": {"default": "owner-b"}}},
+                                 headers={**headers, "X-Apex-Model-Revision": "2"})
+            wait([commit], timeout=2)  # let the commit reach the lock it waits on
+        finally:
+            runtime.client.post("/__fixture/release")
+        toggled, committed = toggle.result(), commit.result()
+    assert toggled.status_code == 200, toggled.text
+    assert committed.status_code == 200, committed.text
+    saved = disk(runtime.home)
+    assert saved["model"]["default"] == "owner-b"
+    assert saved["mcp_servers"]["existing"]["enabled"] is False
+
+
+def test_retired_catalog_install_writes_nothing(runtime):
+    """hc-1344: v1.0.0 removed the MCP catalog; its install route answers 410 and leaves the profile alone."""
+    before = (runtime.home / "config.yaml").read_bytes()
+    response = runtime.client.post("/api/mcp/catalog/install", json={"name": "fixture-catalog"})
+    assert response.status_code == 410, response.text
+    assert (runtime.home / "config.yaml").read_bytes() == before
+    assert not (runtime.home / JOURNAL).exists()
 
 
 def test_duplicate_mcp_bearer_has_no_credential_or_config_side_effect(runtime):
