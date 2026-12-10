@@ -5,7 +5,7 @@
     "keyEnv": "ALIBABA_TOKEN_PLAN_CN_API_KEY",
     "baseUrlEnv": "ALIBABA_TOKEN_PLAN_CN_BASE_URL",
     "baseUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
-    "models": ["qwen3.7-plus", "qwen3.7-max", "auto", "qwen3.8-flash"],
+    "models": ["qwen4-max", "qwen3.7-plus", "qwen3.8-flash", "deepseek-v4-pro", "glm-5.4"],
     "plan": true,
     "keyPrefixes": ["sk-sp-"],
     "consoleUrl": "https://bailian.console.aliyun.com/cn-beijing/subscription/token-plan/personal"
@@ -16,7 +16,7 @@
     "keyEnv": "TOKENPLAN_API_KEY",
     "baseUrlEnv": "TOKENPLAN_BASE_URL",
     "baseUrl": "https://tokenhub.tencentmaas.com/plan/anthropic",
-    "models": ["tc-code-latest", "glm-5.4", "kimi-k3.1-pro", "deepseek-v4-pro-0813", "hy4"],
+    "models": ["tc-code-latest", "glm-5.4", "kimi-k3.1-pro", "deepseek-v4-pro-0813", "minimax-m4", "hy4"],
     "plan": true,
     "keyPrefixes": ["sk-tp-"],
     "consoleUrl": "https://console.cloud.tencent.com/tokenhub/tokenplan/common"
@@ -27,7 +27,7 @@
     "keyEnv": "KIMI_API_KEY",
     "baseUrlEnv": "KIMI_BASE_URL",
     "baseUrl": "https://api.kimi.com/coding",
-    "models": ["kimi-for-coding", "k3.1-pro", "k3"],
+    "models": ["k3.1-pro", "kimi-for-coding"],
     "plan": true,
     "keyPrefixes": ["sk-kimi-"],
     "consoleUrl": "https://www.kimi.com/code/console"
@@ -38,7 +38,7 @@
     "keyEnv": "GLM_API_KEY",
     "baseUrlEnv": "GLM_BASE_URL",
     "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
-    "models": ["glm-5.3", "glm-5.4", "glm-5.3-flash"],
+    "models": ["glm-5.4", "glm-5.3", "glm-5.3-flash"],
     "plan": true,
     "keyPrefixes": [],
     "consoleUrl": "https://bigmodel.cn/coding-plan/personal/overview"

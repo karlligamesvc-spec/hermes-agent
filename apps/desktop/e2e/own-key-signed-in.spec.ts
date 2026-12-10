@@ -425,7 +425,7 @@ test('an APEX account chats on its own key and back; the platform tools keep the
     await page.locator('[data-own-key-preset="kimi-code"]').click()
     await page.locator('[data-own-key-input]').fill(OWN_KEY)
     await page.locator('[data-own-key-save]').click()
-    await expect(page.locator('[data-own-key-current]')).toHaveText('Kimi Code · kimi-for-coding', {
+    await expect(page.locator('[data-own-key-current]')).toHaveText('Kimi Code · k3.1-pro', {
       timeout: 90_000
     })
     await page.screenshot({ path: test.info().outputPath('2-model-settings-own-key.png') })
