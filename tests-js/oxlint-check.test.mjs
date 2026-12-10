@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -418,7 +418,11 @@ describe('web React Hooks error rules', () => {
   }, SPAWN_TIMEOUT_MS)
 })
 
-describe('apps/desktop custom Oxlint plugin rules', () => {
+// ApexNodes hc-1344: the APEX Desktop baseline lints with ESLint and carries no upstream Oxlint plugin;
+// this block runs once the baseline ships apps/desktop/oxlint-plugins (tests-js/vitest.config.ts).
+const DESKTOP_RULES = path.join(REPO_ROOT, 'apps', 'desktop', 'oxlint-plugins', 'desktop-rules.mjs')
+
+describe.skipIf(!existsSync(DESKTOP_RULES))('apps/desktop custom Oxlint plugin rules', () => {
   test('fires all three hermes-desktop custom rules on invalid fixtures', () => {
     const dir = makeTempDir('desktop-rules-')
     const pluginPath = path.join(
