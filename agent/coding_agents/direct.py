@@ -14,8 +14,12 @@ import subprocess
 from typing import Iterator
 from uuid import uuid4
 
+from .codex_thread import CodexThreadSettings
 from .events import AgentEvent, AvailabilityInfo
 from .harness import ALLOW_ALWAYS, ALLOW_ONCE, DENY, AgentHarness
+
+# Opening a codex thread boots its MCP servers; a resume also loads history off disk.
+_THREAD_OPEN_TIMEOUT = 60.0
 
 
 def _probe_version(argv: list[str]) -> str | None:
@@ -195,7 +199,21 @@ class CodexDirectHarness(AgentHarness):
     ``turnId`` (rule 1). Spawned through the base's ledger/env so the child is
     accounted for (rule 3) and gets a Hermes-secret-scrubbed env (§4) — codex
     authenticates from the user's own ``~/.codex``.
+
+    ``thread_settings`` opens the thread for an APEX assistant (``codex_thread``):
+    approval policy, sandbox, the assistant's instructions and its tool server
+    ride on ``thread/start`` and again on ``thread/resume``, the assistant's
+    reply is also streamed as ``AGENT_MESSAGE_DELTA`` events, and Codex's
+    question before one of its tool-server calls reaches ``permission_callback``.
+    Without it every request and every event is what it was before.
     """
+
+    def __init__(self, *args, thread_settings: CodexThreadSettings | None = None, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._thread_settings = thread_settings
+        #: What codex answered to ``thread/start`` / ``thread/resume``: the model,
+        #: approval policy and sandbox that actually apply to this thread.
+        self.thread_open_result: dict = {}
 
     def availability(self) -> AvailabilityInfo:
         from agent.transports.codex_app_server import check_codex_binary
@@ -238,7 +256,15 @@ class CodexDirectHarness(AgentHarness):
         self._notify("initialized")
 
     def _start_thread(self) -> str:
-        result = self._request("thread/start", {"cwd": self.cwd})
+        settings = self._thread_settings
+        if settings is None:
+            result = self._request("thread/start", {"cwd": self.cwd})
+        else:
+            # The thread boots its own tool server here, hence the longer wait.
+            result = self._request(
+                "thread/start", {"cwd": self.cwd, **settings.start_params()}, timeout=_THREAD_OPEN_TIMEOUT
+            )
+        self.thread_open_result = result
         thread = result.get("thread") or {}
         thread_id = (
             thread.get("id")
@@ -260,8 +286,17 @@ class CodexDirectHarness(AgentHarness):
         appends to the resumed session and the normalized event stream is
         identical to a fresh thread. The timeout is generous because resume also
         boots the thread's MCP servers and loads history off disk.
+
+        With ``thread_settings`` the resume repeats what the thread was started
+        with. A resume that names only the thread id leaves approval policy and
+        sandbox to the user's own Codex settings and drops the assistant's tool
+        server.
         """
-        result = self._request("thread/resume", {"threadId": thread_id}, timeout=60.0)
+        params: dict = {"threadId": thread_id}
+        if self._thread_settings is not None:
+            params.update({"cwd": self.cwd, **self._thread_settings.resume_params()})
+        result = self._request("thread/resume", params, timeout=_THREAD_OPEN_TIMEOUT)
+        self.thread_open_result = result
         thread = result.get("thread") or {}
         resumed = thread.get("id") or thread.get("sessionId") or thread_id
         return str(resumed)
@@ -270,10 +305,10 @@ class CodexDirectHarness(AgentHarness):
         if self.session_id is None:
             self.open()
         assert self.session_id is not None
-        turn_req_id = self._send(
-            "turn/start",
-            {"threadId": self.session_id, "input": [{"type": "text", "text": text}]},
-        )
+        params: dict = {"threadId": self.session_id, "input": [{"type": "text", "text": text}]}
+        if self._thread_settings is not None:
+            params.update(self._thread_settings.turn)
+        turn_req_id = self._send("turn/start", params)
         yield AgentEvent.session_started(self.session_id)
         yield from self._drain_turn(turn_req_id)
 
@@ -361,6 +396,8 @@ class CodexDirectHarness(AgentHarness):
                 yield AgentEvent.usage(msg.get("params") or {})
             elif method == "item/completed":
                 yield from self._normalize_item((msg.get("params") or {}).get("item") or {})
+            elif method == "item/agentMessage/delta":
+                yield from self._normalize_message_delta(msg.get("params") or {})
         raise TimeoutError("codex turn timed out")
 
     def _answer_approval(self, msg: dict) -> Iterator[AgentEvent]:
@@ -374,15 +411,55 @@ class CodexDirectHarness(AgentHarness):
             codex_decision = "decline" if decision == DENY else "accept"
             self.channel.send({"id": rid, "result": {"decision": codex_decision}})
             return
+        if method == "mcpServer/elicitation/request" and self._thread_settings is not None:
+            yield from self._answer_tool_prompt(rid, params)
+            return
         # Unknown server request — reject cleanly so codex doesn't hang.
         self.channel.send({"id": rid, "error": {"code": -32601, "message": f"unsupported: {method}"}})
+
+    def _answer_tool_prompt(self, rid: object, params: dict) -> Iterator[AgentEvent]:
+        """Answer codex's question before it runs a tool of an MCP server.
+
+        Codex asks through ``mcpServer/elicitation/request`` (not
+        ``*/requestApproval``) and marks its own question with
+        ``_meta.codex_approval_kind == "mcp_tool_call"``; the tool's arguments
+        ride in ``_meta.tool_params``. That one goes to ``permission_callback``.
+        The same request also relays a server's own form or sign-in link, which
+        nobody on this side can fill in, so those are declined.
+        """
+        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+        action = "decline"
+        if meta.get("codex_approval_kind") == "mcp_tool_call":
+            request = {
+                "family": self.spec.id,
+                "kind": "tool_approval",
+                "method": "mcpServer/elicitation/request",
+                "server": params.get("serverName"),
+                "title": params.get("message"),
+                "input": meta.get("tool_params"),
+                "raw": params,
+            }
+            yield AgentEvent.permission_request(request)
+            if self._permission_callback(request) != DENY:
+                action = "accept"
+        self.channel.send({"id": rid, "result": {"action": action, "content": None, "_meta": None}})
+
+    def _normalize_message_delta(self, params: dict) -> Iterator[AgentEvent]:
+        """A piece of the reply while codex is still writing it (assistant threads only)."""
+        delta = params.get("delta")
+        if self._thread_settings is not None and isinstance(delta, str) and delta:
+            yield AgentEvent.message_delta(delta, item_id=str(params.get("itemId") or ""))
 
     def _normalize_item(self, item: dict) -> Iterator[AgentEvent]:
         itype = item.get("type") or ""
         item_id = str(item.get("id") or "")
         if itype == "agentMessage":
             if item.get("text"):
-                yield AgentEvent.message(item["text"])
+                message = AgentEvent.message(item["text"])
+                if self._thread_settings is not None:
+                    # Lets a caller that drew the deltas swap them for the finished text.
+                    message.data["item_id"] = item_id
+                yield message
         elif itype == "reasoning":
             parts = list(item.get("summary") or []) + list(item.get("content") or [])
             if parts:
