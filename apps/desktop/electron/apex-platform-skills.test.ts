@@ -70,6 +70,17 @@ test('platformSkillsUrl: asks for the 抖音 skill only while that switch is on 
   )
 })
 
+test('platformSkillsUrl: asks for the background-removal skill only while that switch is on (hc-1382)', () => {
+  const base = `https://x${PLATFORM_SKILLS_PATH}?caps=next-steps,next-steps-handoff,openfilm,motion`
+
+  assert.equal(platformSkillsUrl('https://x', undefined, { APEX_MATTING_ACTIVE: '0' }), base)
+  assert.equal(platformSkillsUrl('https://x', undefined, { APEX_MATTING_ACTIVE: '1' }), `${base},matting`)
+  assert.equal(
+    platformSkillsUrl('https://x', undefined, { APEX_CHATCUT_ACTIVE: '1', APEX_DOUYIN_ACTIVE: '1', APEX_MATTING_ACTIVE: '1' }),
+    `${base},chatcut,douyin,matting`
+  )
+})
+
 test('platformSkillsUrl: always advertises caps, adds known_hash when held, trims slash + encodes', () => {
   // caps=next-steps: this build renders the 「下一步」 block, so the server includes the skill
   // section that asks for it (an older build without it never gets that section).

@@ -77,6 +77,7 @@ function trimTrailingSlash(value) {
 const PLATFORM_SKILLS_CAPS = 'next-steps,next-steps-handoff,openfilm,motion'
 const CHATCUT_ACTIVE_ENV = 'APEX_CHATCUT_ACTIVE'
 const DOUYIN_ACTIVE_ENV = 'APEX_DOUYIN_ACTIVE'
+const MATTING_ACTIVE_ENV = 'APEX_MATTING_ACTIVE'
 
 /**
  * Build the platform-skills URL for an apiBase, optionally advertising the
@@ -92,7 +93,12 @@ function platformSkillsUrl(apiBase, knownHash?, env: Record<string, string | und
   const known = typeof knownHash === 'string' ? knownHash.trim() : ''
   const query = known ? `&known_hash=${encodeURIComponent(known)}` : ''
 
-  const switched = [env[CHATCUT_ACTIVE_ENV] === '1' && 'chatcut', env[DOUYIN_ACTIVE_ENV] === '1' && 'douyin']
+  const switched = [
+    env[CHATCUT_ACTIVE_ENV] === '1' && 'chatcut',
+    env[DOUYIN_ACTIVE_ENV] === '1' && 'douyin',
+    env[MATTING_ACTIVE_ENV] === '1' && 'matting'
+  ]
+
   const caps = [PLATFORM_SKILLS_CAPS, ...switched.filter(Boolean)].join(',')
 
   return `${base}${PLATFORM_SKILLS_PATH}?caps=${caps}${query}`
