@@ -229,20 +229,22 @@ def model_mutation_fence():
 
 
 @contextlib.contextmanager
-def config_mutation_commit():
+def config_mutation_commit(home=None):
     """Coordinate a short latest-state field edit with existing Desktop writers.
 
     Side-section edits carry no owner claim. When this profile already has a
     Desktop journal, share its actual-write lock so a field edit cannot capture
     and restore an older model snapshot. A CLI-only profile creates no journal.
     Callers enter this before the config lock and keep all preparation outside.
+    ``home``: the profile written, when it is not the active one (hc-1344: ``hermes webapp``
+    writes the profile it was pointed at).
     """
     if _context.get() is not None:
-        with model_mutation_commit():
+        with model_mutation_commit(home):
             yield
         return
     from hermes_constants import get_hermes_home
-    home = get_hermes_home().resolve()
+    home = Path(home or get_hermes_home()).resolve()
     path = home / _JOURNAL
     if _side_committing.get() == home or not (path.exists() or path.is_symlink()):
         yield

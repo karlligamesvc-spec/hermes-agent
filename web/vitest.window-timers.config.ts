@@ -8,11 +8,18 @@ import { defineConfig } from "vitest/config";
 
 import web from "./vitest.config";
 
-export default defineConfig({
-  ...web,
-  test: {
-    ...web.test,
-    environment: "./src/test/window-timers-probe/environment.ts",
-    include: ["src/test/window-timers-probe/*.probe.{ts,tsx}"],
-  },
+// hc-1344: since v1.0.0 vitest.config.ts exports a function (it awaits the worker-slot limit). Resolve
+// it first: spreading the function itself copies nothing, and the probe would run without the setup
+// file it is there to check.
+export default defineConfig(async (env) => {
+  const base = typeof web === "function" ? await web(env) : web;
+
+  return {
+    ...base,
+    test: {
+      ...base.test,
+      environment: "./src/test/window-timers-probe/environment.ts",
+      include: ["src/test/window-timers-probe/*.probe.{ts,tsx}"],
+    },
+  };
 });

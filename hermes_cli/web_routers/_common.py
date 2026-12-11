@@ -41,11 +41,16 @@ def config_write_scope(profile: Optional[str]):
     rule is "fence before config locks" (handlers such as config_env take it that way), and the
     config writers it guards also enter it; without it here a tagged write would take
     ``CONFIG_MUTATION_LOCK`` first and the fence second — the opposite order, a deadlock window.
-    The fence is reentrant and a no-op for untagged (CLI / non-Desktop) requests."""
-    from hermes_cli.web_model_mutations import model_mutation_commit
+    hc-1344: an untagged request on a profile that has a Desktop journal shares that journal here
+    too (``config_mutation_commit``). v1.0.0's MCP enable / tool-filter writers enter it themselves,
+    under this scope: entered only there, an untagged toggle would hold ``CONFIG_MUTATION_LOCK``
+    while a Desktop commit held the journal and waited for that lock, and the toggle then waited
+    out the journal's 30 s busy timeout and failed. Reentrant either way; a profile with no journal
+    creates none."""
+    from hermes_cli.web_model_mutations import config_mutation_commit
 
     with _profile_scope(profile):
-        with model_mutation_commit():
+        with config_mutation_commit():
             with CONFIG_MUTATION_LOCK:
                 yield
 

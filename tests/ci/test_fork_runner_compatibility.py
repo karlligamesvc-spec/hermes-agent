@@ -13,7 +13,7 @@ import re
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FORK_REQUIRED_WORKFLOWS = (
-    "e2e-desktop.yml",
+    # e2e-desktop.yml left with upstream v1.0.0 (#163576 deleted the dead visual E2E lane).
     "js-tests.yml",
     "nix.yml",
     "rust-tests.yml",

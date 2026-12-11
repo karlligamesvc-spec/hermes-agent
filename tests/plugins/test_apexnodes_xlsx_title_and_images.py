@@ -24,7 +24,7 @@ import types
 import warnings
 import zipfile
 from pathlib import Path, PurePosixPath
-from xml.etree import ElementTree as ET
+from defusedxml import ElementTree as ET
 
 import pytest
 from PIL import Image

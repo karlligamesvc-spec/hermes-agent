@@ -37,6 +37,10 @@ Layout
   (v0.18: attaches via the platform registry; Feishu is a bundled plugin now).
 - ``bundled_im_plugins`` — hc-1318: Feishu, Weixin and QQ Bot stay bundled in the
   fork after v0.23.6 moved them out of core (``plugins/platforms/<name>``).
+- ``default_plugin_allowlist`` — hc-1344: a catalog plugin marked ``default`` installs by
+  itself only when APEX lists it (none do); an in-place hook in ``hermes_cli.default_plugins``.
+- ``desktop_child_budget`` — hc-1344: v1's config migration 57 leaves APEX Desktop's own
+  subagent step limit (250) in place; an in-place hook in ``hermes_cli.config_migrations``.
 - ``im_passthrough``    — hc-539 IM ↔ local coding-agent direct passthrough
   (``/cc`` / ``/codex``; wraps ``GatewayRunner._handle_message``).
 
