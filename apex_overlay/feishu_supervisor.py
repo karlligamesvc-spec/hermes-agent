@@ -227,11 +227,11 @@ def _load_overlay_settings(adapter: Any) -> None:
             "the Feishu-native heartbeat is wanted (hc-493)."
         )
     adapter._heartbeat_interval = _to_int(
-        extra.get("heartbeat_interval_seconds", os.getenv("FEISHU_HEARTBEAT_INTERVAL_SECONDS", 60)),
+        extra.get("heartbeat_interval_seconds", os.getenv("FEISHU_HEARTBEAT_INTERVAL_SECONDS", "60")),
         default=60, min_value=10,
     )
     adapter._heartbeat_initial_delay = _to_int(
-        extra.get("heartbeat_initial_delay_seconds", os.getenv("FEISHU_HEARTBEAT_INITIAL_DELAY_SECONDS", 60)),
+        extra.get("heartbeat_initial_delay_seconds", os.getenv("FEISHU_HEARTBEAT_INITIAL_DELAY_SECONDS", "60")),
         default=60, min_value=5,
     )
 

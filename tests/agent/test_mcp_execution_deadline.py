@@ -89,7 +89,7 @@ def test_extended_deadline_is_a_barrier_for_direct_and_bridged_batches():
 # ApexNodes hc-941: the registry-level budget only widens its own call (kept beside upstream's executor test).
 def test_registered_deadline_extends_only_its_own_call():
     name = "mcp__deadline_probe__slow"
-    from tools.mcp.registration import _register_candidates, _tool_candidates
+    from tools.mcp.handlers import _register_candidates, _tool_candidates
 
     tool = SimpleNamespace(name="slow", description="analysis", inputSchema={"type": "object"})
     candidates = _tool_candidates("deadline_probe", [tool], lambda name: True, 1000)

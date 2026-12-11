@@ -247,8 +247,15 @@ def test_reload_env_cannot_take_them_away(homes, installed, monkeypatch):
     from gateway.run import load_gateway_config_for_runner
     from hermes_cli.config import reload_env
     from hermes_cli.config_env_routing import loaded_plugin_env
+    from hermes_cli import env_loader
     from hermes_cli.env_loader import launch_supplied
 
+    # The gateway Desktop starts has these in its environment when its first dotenv load records the launch
+    # values (load_hermes_dotenv). The test harness clears that record after every test (v1.0.0's
+    # tests/_fixtures/pooled_state_reset.py), so take it here, as the launch would, and check it landed.
+    monkeypatch.setattr(env_loader, "_LAUNCH_ENVIRON", None)
+    env_loader._capture_launch_environ()
+    assert all(launch_supplied(name) for name in ("FEISHU_APP_ID", "WEIXIN_TOKEN"))
     _note_bundled_im_plugins_loaded(monkeypatch)
     assert {"FEISHU_APP_ID", "WEIXIN_TOKEN"} <= loaded_plugin_env()  # names reload_env drops when .env owns them
     reload_env()  # the real RPC body

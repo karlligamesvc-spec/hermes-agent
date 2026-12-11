@@ -236,6 +236,22 @@ def test_every_bundled_platform_skip_is_a_test_id_pytest_collects():
     assert [nodeid for nodeid in entries if nodeid not in collected] == [], "no longer collected: drop or rename the entry"
 
 
+# --- catalog defaults (hc-1344) ----------------------------------------------------------------------
+
+
+def test_catalog_defaults_stay_out_unless_a_suite_restores_upstream():
+    from hermes_cli import default_plugins, plugin_catalog
+
+    entries = plugin_catalog.load_catalog()
+    assert default_plugins._filter_defaults(entries) == []  # the fork: nothing installs by itself
+    undo = apex_upstream_defaults._catalog_defaults_install(None)
+    try:  # what the default-plugin suites run with: upstream's picks
+        assert "hermes-mobile-app-connector" in {entry.name for entry in default_plugins._filter_defaults(entries)}
+    finally:
+        undo()
+    assert default_plugins._filter_defaults(entries) == []  # and the restore does not outlive its test
+
+
 # --- the suite list -------------------------------------------------------------------------------
 
 

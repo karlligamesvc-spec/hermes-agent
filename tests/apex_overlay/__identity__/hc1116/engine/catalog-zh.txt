@@ -36,6 +36,7 @@ gateway.errors.no_credentials	"⚠️ 我无法连接 AI 模型服务，因此�
 gateway.errors.provider_kept_failing	"⚠️ AI 模型服务持续失败。使用 /retry 重试，或用 /model 切换模型。详情见网关日志（`hermes logs`）。"
 gateway.errors.unreachable	"⚠️ 目前无法连接 AI 模型服务——配置的模型端点未运行或无法访问。请稍等片刻后使用 /retry；如果持续出现，请在主机上运行 `hermes doctor`。"
 gateway.errors.usage_limit_resets	"⏱️ 已达到 AI 模型服务的用量上限；将在 {window} 后重置。之后请使用 /retry，或用 /model 切换模型。"
+gateway.errors.workspace_recreated	"⚠️ 此聊天的 worktree 已不存在，Hermes 已在 {path} 新建了一个。旧 worktree 中未提交的更改不在其中。"
 gateway.exec_approval.header	"Hermes 想要运行一条需要你确认的命令"
 gateway.help.header	"📖 **Hermes 命令**\n"
 gateway.help.more_use_commands	"\n... 还有 {count} 个。使用 `/help 1` 查看完整分页列表。"

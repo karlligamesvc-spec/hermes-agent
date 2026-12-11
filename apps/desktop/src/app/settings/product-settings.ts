@@ -30,6 +30,10 @@
  * keys and archived chats (`settingsRowFolded`, through product-fold's palette
  * filter), ⌘/ and ⌘K's Keyboard shortcuts, and the pool-slot error's
  * 打开高级设置.
+ *
+ * hc-1349: the two lists are the policy table's `settingsViews`
+ * (app/shell/product-policy.ts); a developer view revealed for the session
+ * keeps every tab, with developer mode's pages and names.
  */
 
 import { useStore } from '@nanostores/react'
@@ -41,9 +45,9 @@ import { useModelTierCopy } from '@/i18n/model-tier'
 import { useSettingsProductCopy } from '@/i18n/settings-product'
 import { $modelChoiceHidden } from '@/store/model-choice'
 import { useModelTierMode } from '@/store/model-tiers'
-import { $singleThreadMode } from '@/store/single-thread'
 
 import { SETTINGS_ROUTE } from '../routes'
+import { $policyLayers, ACCOUNT_SETTINGS_VIEWS, resolvePolicy } from '../shell/product-policy'
 
 import { SECTIONS } from './constants'
 import type { DesktopConfigSection, SettingsView } from './types'
@@ -54,27 +58,11 @@ export const SETTINGS_USAGE_ROUTE = `${SETTINGS_ROUTE}?tab=usage`
 /** hc-1309: an APEX account's 模型, where 用量's 对话模型 row and the error card's 「用我自己的 Key」 lead. */
 export const SETTINGS_MODEL_ROUTE = `${SETTINGS_ROUTE}?tab=config:model`
 
-const COMMON_VIEWS: readonly SettingsView[] = [
-  'config:personalization',
-  'config:memory',
-  'config:voice',
-  'notifications',
-  'config:appearance',
-  'im'
-]
-
-// hc-1309: an APEX account's 模型 comes after 用量, whose rail entry it lights (railEntryFor).
-const MODEL_AND_ACCOUNT: readonly SettingsView[] = ['config:model', 'account', 'plans']
-
-const PRODUCT_VIEWS: readonly SettingsView[] = [...COMMON_VIEWS, 'activity', 'usage', ...MODEL_AND_ACCOUNT, 'about']
-
-const OWN_KEY_VIEWS: readonly SettingsView[] = [...COMMON_VIEWS, 'usage', 'config:model', 'providers', 'about']
-
 /** The tabs product mode keeps, in rail order; null outside product mode, where every tab is as it was. */
 export const $productSettingsViews = computed(
-  [$singleThreadMode, $modelChoiceHidden],
-  (productMode, modelChoiceHidden): null | readonly SettingsView[] =>
-    productMode ? (modelChoiceHidden ? PRODUCT_VIEWS : OWN_KEY_VIEWS) : null
+  [$policyLayers, $modelChoiceHidden],
+  (layers, modelChoiceHidden): null | readonly SettingsView[] =>
+    resolvePolicy('settingsViews', layers, { modelChoiceHidden })
 )
 
 /** hc-1133: the pages about the account, the same whichever assistant is on screen. */
@@ -93,7 +81,7 @@ const ACCOUNT_FIELDLESS_VIEWS: ReadonlySet<string> = new Set([...FIELDLESS_VIEWS
 
 /** hc-1309: is 模型 the account's own-key page right now (product mode, an APEX account)? */
 export function settingsModelPageIsAccounts(): boolean {
-  return $productSettingsViews.get() === PRODUCT_VIEWS
+  return $productSettingsViews.get() === ACCOUNT_SETTINGS_VIEWS
 }
 
 /**
@@ -106,7 +94,7 @@ export function railEntryFor(view: string, views: readonly SettingsView[]): null
     return 'account'
   }
 
-  return view === 'config:model' && views === PRODUCT_VIEWS ? 'usage' : null
+  return view === 'config:model' && views === ACCOUNT_SETTINGS_VIEWS ? 'usage' : null
 }
 
 /** Every tab the overlay knows, by base name; a ⌘K row that leads anywhere else is not Settings'. */
@@ -138,7 +126,7 @@ export function settingsTabFolded(tab: string): boolean {
   }
 
   const [base, ...params] = tab.split('&')
-  const fieldless = views === PRODUCT_VIEWS ? ACCOUNT_FIELDLESS_VIEWS : FIELDLESS_VIEWS
+  const fieldless = views === ACCOUNT_SETTINGS_VIEWS ? ACCOUNT_FIELDLESS_VIEWS : FIELDLESS_VIEWS
 
   return !views.includes(base as SettingsView) || (fieldless.has(base) && params.some(p => p.startsWith('field=')))
 }
@@ -193,7 +181,7 @@ export function useSettingsSectionLabel(): (section: DesktopConfigSection) => st
   const { t } = useI18n()
   const tierMode = useModelTierMode()
   const tierCopy = useModelTierCopy()
-  const productMode = useStore($singleThreadMode)
+  const productMode = useStore($productSettingsViews) !== null
   const copy = useSettingsProductCopy()
 
   return useCallback(

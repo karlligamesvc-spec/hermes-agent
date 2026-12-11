@@ -123,6 +123,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "gateway.errors.provider_kept_failing": "⚠️ 模型服务一直出错。发送 /retry 再试。",
         "gateway.errors.unreachable": "⚠️ 现在连不上模型服务。稍等一下再发送 /retry；一直这样的话，<restart>。",
         "gateway.errors.usage_limit_resets": "⏱️ 模型服务的用量到上限了，{window} 后恢复。到时发送 /retry 再试。",
+        "gateway.errors.workspace_recreated": "⚠️ 这个对话的 worktree 不见了，APEX 在 {path} 新建了一个。旧 worktree 里没提交的改动不在新的里面。",
         "gateway.exec_approval.header": "APEX 想运行一条需要你确认的命令",
         "gateway.help.header": "📖 **APEX 命令**\n",
         "gateway.notify.no_home_channel": (
@@ -240,6 +241,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         ),
         "gateway.errors.usage_limit_resets": (
             "⏱️ The model service's usage limit is reached; it resets in {window}. Send /retry after that."
+        ),
+        "gateway.errors.workspace_recreated": (
+            "⚠️ This chat's worktree was gone, so APEX made a new one at {path}. Uncommitted changes from the old one are not in it."
         ),
         "gateway.exec_approval.header": "APEX wants to run a command that needs your OK",
         "gateway.help.header": "📖 **APEX commands**\n",

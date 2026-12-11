@@ -12,17 +12,20 @@
  * mounts first.
  *
  * Developer mode and the switch off render the workspace as before.
+ *
+ * hc-1349: each gate names its page, and the policy table's `closedPages`
+ * (app/shell/product-policy.ts) says which are closed; a developer view
+ * revealed for the session opens them all.
  */
 
 import type { ReactNode } from 'react'
 import { Navigate } from 'react-router'
 
-import { useSingleThreadMode } from '@/store/single-thread'
-
 import { ASSISTANT_ROUTE, NEW_CHAT_ROUTE, WORKFLOWS_ROUTE } from '../routes'
+import { type ProductPage, usePageClosed } from '../shell/product-policy'
 
-export function ProductRouteGate({ children }: { children: ReactNode }) {
-  return useSingleThreadMode() ? <Navigate replace to={NEW_CHAT_ROUTE} /> : children
+export function ProductRouteGate({ children, page }: { children: ReactNode; page: ProductPage }) {
+  return usePageClosed(page) ? <Navigate replace to={NEW_CHAT_ROUTE} /> : children
 }
 
 /**
@@ -31,5 +34,5 @@ export function ProductRouteGate({ children }: { children: ReactNode }) {
  * itself; 连接助手 is the one place that lists runs there.
  */
 export function useRunDrawerHome(): string {
-  return useSingleThreadMode() ? ASSISTANT_ROUTE : WORKFLOWS_ROUTE
+  return usePageClosed('workflows') ? ASSISTANT_ROUTE : WORKFLOWS_ROUTE
 }

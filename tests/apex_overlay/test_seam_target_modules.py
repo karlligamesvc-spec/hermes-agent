@@ -30,10 +30,67 @@ SEAM_SOURCES = sorted(
 OWN_PACKAGES = ("apex_overlay", "plugins.apex", "plugins.apexnodes")
 # Old names outside the MOVES table that nothing in the tree imports any more.
 COMPAT_ONLY = {"model_tools": "tools.schemas / tools.calls"}
+# Stands for a ``when_imported`` target the scan cannot read; it is never a module, so its case fails.
+UNREADABLE = "<when_imported target the scan cannot read>"
+
+
+def _strings(node) -> list[str] | None:
+    """The module names a literal holds: a string, or a tuple / list / set of them; else None."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        values = [v.value for v in node.elts if isinstance(v, ast.Constant) and isinstance(v.value, str)]
+        return values if len(values) == len(node.elts) else None
+    return None
+
+
+def _loop_values(target, iterable, name: str, constants: dict) -> list[str] | None:
+    """What ``name`` takes in ``for <target> in <iterable>``: the iterable is a literal table or a module-level
+    constant, and ``name`` is the whole target or one slot of a tuple target."""
+    rows = constants.get(iterable.id) if isinstance(iterable, ast.Name) else iterable
+    if not isinstance(rows, (ast.Tuple, ast.List, ast.Set)):
+        return None
+    if isinstance(target, ast.Name) and target.id == name:
+        return _strings(rows)
+    if not isinstance(target, ast.Tuple):
+        return None
+    slots = [i for i, t in enumerate(target.elts) if isinstance(t, ast.Name) and t.id == name]
+    if not slots:
+        return None
+    values = [row.elts[slots[0]] for row in rows.elts if isinstance(row, (ast.Tuple, ast.List))]
+    found = [v.value for v in values if isinstance(v, ast.Constant) and isinstance(v.value, str)]
+    return found if len(found) == len(rows.elts) else None
+
+
+def _when_imported_targets(arg, parents: dict, constants: dict) -> list[str] | None:
+    """The module names a ``when_imported`` first argument can hold, or None when the scan cannot tell
+    (ApexNodes hc-1344: v1.0.0 moved ChatCut's MCP targets, fed through a loop, and nothing went red)."""
+    literal = _strings(arg)
+    if literal is not None:
+        return literal
+    if not isinstance(arg, ast.Name):
+        return None
+    node = arg
+    while node in parents:
+        node = parents[node]
+        loops = node.generators if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)) else (
+            [node] if isinstance(node, (ast.For, ast.AsyncFor)) else [])
+        for loop in loops:
+            values = _loop_values(loop.target, loop.iter, arg.id, constants)
+            if values is not None:
+                return values
+    value = constants.get(arg.id)
+    return _strings(value) if value is not None else None
 
 
 def _module_names(path: Path) -> list[tuple[int, str]]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    constants = {}
+    for node in tree.body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            constants.update({t.id: node.value for t in targets if isinstance(t, ast.Name)})
     found: list[tuple[int, str]] = []
     for node in ast.walk(tree):
         if isinstance(node, (ast.Assign, ast.AnnAssign)):
@@ -44,8 +101,10 @@ def _module_names(path: Path) -> list[tuple[int, str]]:
             values = node.value.elts if isinstance(node.value, (ast.Tuple, ast.List, ast.Set)) else [node.value]
             found += [(node.lineno, v.value) for v in values if isinstance(v, ast.Constant) and isinstance(v.value, str)]
         elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "when_imported"
-              and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
-            found.append((node.lineno, node.args[0].value))
+              and node.args):
+            targets = _when_imported_targets(node.args[0], parents, constants)
+            # A target the scan cannot read is a failure of its own: write it as a literal or a module constant.
+            found += [(node.lineno, module) for module in targets] if targets else [(node.lineno, UNREADABLE)]
     return found
 
 
