@@ -37,6 +37,7 @@ import {
   $currentCwd,
   $gatewayState,
   $selectedStoredSessionId,
+  $sessions,
   $sessionsLoading,
   getConfiguredDefaultProjectDir,
   setActiveSessionId,
@@ -165,6 +166,11 @@ class FakeWebSocket {
       })
     }
     // 'silent': swallow — a healthy socket answers, a half-open one never does.
+  }
+
+  // A frame from the backend (hc-1344 stall-probe test: gateway.ready with heartbeat).
+  receive(frame: unknown) {
+    this.emit('message', { data: JSON.stringify(frame) })
   }
 
   private emit(type: string, ev: unknown) {
@@ -2260,6 +2266,97 @@ describe('useGatewayBoot remote reconnect loop (real hook, fake socket)', () => 
 
     expect($gatewayState.get()).toBe('open')
     expect(FakeWebSocket.instances.length).toBeGreaterThanOrEqual(socketCountBefore)
+  })
+
+  // hc-1344: Hermes v1.0.0's shared channel runs its own stall probe. A request
+  // pending through a full heartbeat interval of silence sends gateway.ping; a
+  // failed probe drops the socket unless the client reports a running turn,
+  // which buys one re-probe. The window's gateway reports $workingSessionIds.
+  it.each([
+    { running: true, outcome: 'survives', readyState: FakeWebSocket.OPEN },
+    { running: false, outcome: 'drops', readyState: FakeWebSocket.CLOSED }
+  ])('stall probe: running turn = $running → the socket $outcome the first failed probe', async ({ running, readyState }) => {
+    render(<Harness />)
+    await flushAsync()
+    expect($gatewayState.get()).toBe('open')
+    const socket = FakeWebSocket.instances.at(-1)!
+
+    // A backend that keeps a heartbeat says so in gateway.ready; only then does the channel ping.
+    act(() => {
+      socket.receive({
+        jsonrpc: '2.0',
+        method: 'event',
+        params: { type: 'gateway.ready', payload: { heartbeat: true } }
+      })
+    })
+
+    if (running) {
+      act(() => {
+        publishSessionState('rt-stall-turn', {
+          ...createClientSessionState(null),
+          storedSessionId: 's-stall-turn',
+          busy: true
+        })
+      })
+      expect($workingSessionIds.get()).toContain('s-stall-turn')
+    }
+
+    // A request the user waits on. The fake socket answers neither it nor gateway.ping.
+    void activeGateway()!
+      .request('prompt.submit', {}, 0)
+      .catch(() => undefined)
+
+    // Heartbeat ticks at 15 s (first ping) and 30 s (ping unanswered after 30 s of
+    // silence: probe); the probe times out at 35 s. A running turn re-probes at
+    // 38 s, and the 45 s heartbeat deadline comes after that.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(37_000)
+    })
+
+    expect(socket.readyState).toBe(readyState)
+    clearAllSessionStates()
+  })
+
+  // hc-1344: a background-profile socket reads a running turn through the
+  // registry's liveScopes hook, which this hook wires. Its request here is not
+  // leased, so the turn is the only in-flight work the probe can see.
+  it('stall probe: a background profile socket survives the first failed probe while its turn runs', async () => {
+    render(<Harness />)
+    await flushAsync()
+    // Profile swap opens a secondary WS; briefly use real timers so that
+    // handshake isn't wedged behind the suite's fake clock.
+    vi.useRealTimers()
+    await ensureGatewayProfile('coder')
+    vi.useFakeTimers()
+    expect(FakeWebSocket.instances).toHaveLength(2)
+    expect(isActivePrimary()).toBe(false)
+    const socket = FakeWebSocket.instances[1]
+
+    act(() => {
+      socket.receive({
+        jsonrpc: '2.0',
+        method: 'event',
+        params: { type: 'gateway.ready', payload: { heartbeat: true } }
+      })
+      $sessions.set([{ id: 's-coder-turn', profile: 'coder' } as never])
+      publishSessionState('rt-coder-turn', {
+        ...createClientSessionState(null),
+        storedSessionId: 's-coder-turn',
+        busy: true
+      })
+    })
+
+    void activeGateway()!
+      .request('prompt.submit', {}, 0)
+      .catch(() => undefined)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(37_000)
+    })
+
+    expect(socket.readyState).toBe(FakeWebSocket.OPEN)
+    clearAllSessionStates()
+    $sessions.set([])
   })
 
   it('wake probe: repeated timeouts while busy still rebuild the socket (no deadlock)', async () => {

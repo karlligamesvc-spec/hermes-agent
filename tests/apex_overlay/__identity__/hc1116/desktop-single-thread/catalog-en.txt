@@ -36,6 +36,7 @@ gateway.errors.no_credentials	"⚠️ I couldn't connect to the model service, s
 gateway.errors.provider_kept_failing	"⚠️ The model service kept failing. Send /retry to try again."
 gateway.errors.unreachable	"⚠️ The model service isn't reachable right now. Wait a moment and send /retry; if it persists, quit APEX and open it again."
 gateway.errors.usage_limit_resets	"⏱️ The model service's usage limit is reached; it resets in {window}. Send /retry after that."
+gateway.errors.workspace_recreated	"⚠️ This chat's worktree was gone, so APEX made a new one at {path}. Uncommitted changes from the old one are not in it."
 gateway.exec_approval.header	"APEX wants to run a command that needs your OK"
 gateway.help.header	"📖 **APEX commands**\n"
 gateway.help.more_use_commands	"\n... and {count} more. Use `/help 1` for the full paginated list."

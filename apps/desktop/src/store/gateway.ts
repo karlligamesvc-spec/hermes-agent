@@ -89,6 +89,12 @@ interface RegistryConfig {
    * follows the tile set, so closing the tile releases the socket.
    */
   foregroundScopes?: () => ReadonlySet<string>
+  /**
+   * ApexNodes (hc-1344): scopes with a running or blocked turn, in the key language of
+   * pruneSecondaryGateways' keep-set (composite registry scopes, bare local profile names). A
+   * config hook for the same reason as foregroundScopes. Read by a secondary's stall probe.
+   */
+  liveScopes?: () => ReadonlySet<string>
 }
 
 // ── Secondary (pool) backends ──────────────────────────────────────────────
@@ -805,8 +811,18 @@ function isMissingProfileError(error: unknown): boolean {
   return message.includes('no longer exists') || message.includes('is being deleted')
 }
 
+// ApexNodes (hc-1344): a secondary's in-flight work for the shared stall probe. prompt.submit returns
+// before the turn ends (activeRequests is 0 mid tool call), so the live-scope hook supplies the turn.
+function secondaryWorkCount(entry: Secondary): number {
+  const live = g.config?.liveScopes?.()
+  const turnInFlight = live && (live.has(entry.scope) || (!entry.connectionId && live.has(entry.profile))) ? 1 : 0
+
+  return entry.activeRequests + turnInFlight
+}
+
 function createSecondary(profile: string, connectionId: null | string = null): Secondary {
-  const gateway = new HermesGateway()
+  // `entry` is assigned below, before the socket opens and the probe can run.
+  const gateway = new HermesGateway({ workingSessionCount: () => secondaryWorkCount(entry) })
   const scope = registryBackendScopeKey(connectionId, profile)
 
   const entry: Secondary = {

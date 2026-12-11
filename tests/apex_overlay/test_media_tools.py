@@ -10,6 +10,7 @@ import zipfile
 import pytest
 
 from apex_overlay import media_tools
+from tests._fixtures.apex_windows_x64 import windows_x64_interpreter_only
 
 
 def _browser_cache_round_trip(tmp_path, monkeypatch):
@@ -52,5 +53,6 @@ def test_mac_browser_cache(tmp_path, monkeypatch):
 
 
 @pytest.mark.platforms("windows")
+@windows_x64_interpreter_only  # ApexNodes hc-1344: v1's arm64 lane
 def test_windows_browser_cache(tmp_path, monkeypatch):
     _browser_cache_round_trip(tmp_path, monkeypatch)

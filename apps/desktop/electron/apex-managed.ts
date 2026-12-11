@@ -191,6 +191,9 @@ const APEX_PRODUCT_DEFAULTS = {
   'agent.image_input_mode': 'auto',
   'agent.response_language': 'display',
   'agent.max_turns': 500,
+  // hc-1344: v0.23.6 cut the clarify wait from an hour to 90 s, often shorter than reading the
+  // question; Desktop gives ten minutes. A typed reply still cancels the question at once.
+  'agent.clarify_timeout': 600,
   'delegation.max_iterations': 250,
   // hc-687: Desktop is the deep-work surface, so retain v0.20's full output
   // allowance while cloud IM uses 500 lines. These remain add-only below.
@@ -227,6 +230,7 @@ const APEX_PRODUCT_DEFAULTS = {
 //   timezone: '' — empty means "server-local time" (config.py top-level
 //     timezone), which on a desktop IS the OS timezone, i.e. follow-the-OS.
 //   agent.max_turns: 500 — main agent per-turn tool-call budget.
+//   agent.clarify_timeout: 600 — seconds a clarify question waits for an answer (hc-1344).
 //   delegation.max_iterations: 250 — independent per-child budget.
 //   sessions.auto_prune: false — keep history (hc-906; v0.22 defaults it on).
 // Top-level keys here must not collide with the other seed
@@ -247,6 +251,7 @@ const SEED_PRODUCT_DEFAULTS_BLOCK =
   '  image_input_mode: auto\n' +
   '  response_language: display\n' +
   '  max_turns: 500\n' +
+  '  clarify_timeout: 600\n' +
   '  # No manage_catalog: APEX Desktop does not draw its install card (hc-1275).\n' +
   '  disabled_toolsets:\n' +
   '    - catalog\n' +

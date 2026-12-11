@@ -83,7 +83,7 @@ SKIPS: dict[str, tuple[str, ...]] = {
     # lane still routed) is in tests/apex_overlay/test_desktop_e2e_lanes.py.
     "tests/ci/test_required_results.py::test_release_exclusion_policy": _E2E_CORE_SUITE + _E2E_UPDATE_SUITE,
     "tests/ci/test_update_ci_routing.py::test_every_detect_output_a_lane_sets_is_consumed_by_some_job": _E2E_CORE_SUITE + _E2E_UPDATE_SUITE,
-    **{f"tests/ci/test_required_results.py::test_selected_update_consumers_must_succeed[{result}-e2e_desktop_update-jobs4]": _E2E_UPDATE_SUITE
+    **{f"tests/ci/test_required_results.py::test_selected_update_consumers_must_succeed[{result}-e2e_desktop_update-jobs5]": _E2E_UPDATE_SUITE
        for result in ("skipped", "absent")},
     "tests/ci/test_classify_changes.py::test_real_update_suites_gate_the_merge_when_their_lane_fires[ci.yaml-e2e-desktop-update-e2e-desktop-update.yml-e2e_desktop_update]": _E2E_UPDATE_SUITE,
     # Every combo of the replayed lanes with e2e_desktop_update set (upstream's id: the set lanes, "-"-joined).
@@ -114,7 +114,6 @@ SKIPS: dict[str, tuple[str, ...]] = {
 # Whole modules that cannot even be collected without the upstream Desktop files.
 IGNORED_MODULES: dict[str, tuple[str, ...]] = {
     "tests/ci/test_protected_canary_publication.py": _PRODUCT_IDENTITY,
-    "tests/tools/mcp/test_mcp_enabled_reader.py": ("apps/desktop/src/lib/mcp-enabled-cases.json",),
 }
 
 # Upstream live tests that assume upstream's CI runner, not this fork's standard GitHub-hosted pool.
@@ -141,13 +140,6 @@ _RESCAN_WINDOW_ON_RUNNER = (
     "Mac takes 0.6 s for it, 3.3 s with every core busy (fork main's same step: 0.05 s); on the fork's 4-vCPU "
     "ubuntu-latest the rescan-profiles verb's 5 s wait runs out first and answers 'pending'. Upstream runs these "
     "tests on 8-32 vCPU Blacksmith runners. Parse the catalog once per process (report it upstream), then drop these entries")
-_LINEAR_SCAN_ON_RUNNER = (
-    "hc-1317 follow-up (upstream report): v0.23.5's detection makes these two 3000-repeat scans about 1.4x slower "
-    "than fork main (0.36-0.39 s on a developer Mac); on the fork's 4-vCPU ubuntu-latest, beside three other test "
-    "workers, they took 3-3.5 s against the test's fixed 2 s bound. The 2000-repeat cases of the same test keep "
-    "running and still catch a quadratic scan. Report the fixed bound upstream, then drop these entries")
-_LINEAR_SCAN_TEST = ("tests/approval/test_approval_windows.py::TestPowerShellPositionalScriptAndAbbreviatedSwitches::"
-                     "test_repeated_launcher_words_scan_in_linear_time")
 _RICH_PAYLOAD_ON_RUNNER = (
     "hc-1317 follow-up (upstream report, Kael's OK first): wall clock on fork CI slice 4 under full load. The "
     "timed code is byte-identical to upstream v0.23.5 (0.22-0.28 s on a developer Mac, the same as upstream's tree); "
@@ -164,8 +156,6 @@ FORK_RUNNER_SKIPS: dict[str, str] = {
     "test_profile_created_after_a_single_profile_boot_is_served_without_a_restart": _RESCAN_WINDOW_ON_RUNNER,
     "tests/gateway/test_multiplex_hot_serve_live.py::test_invalid_hot_profile_config_is_parked_and_unserved":
         _RESCAN_WINDOW_ON_RUNNER,
-    # pytest's ids escape the newline: "\\n" is the two characters the collected id carries.
-    **{f"{_LINEAR_SCAN_TEST}[{repeat * 3000}]": _LINEAR_SCAN_ON_RUNNER for repeat in ("; ssh -x", "\\n ssh -x")},
     "tests/gateway/test_telegram_rich_messages.py::test_rich_payload_is_linear_in_unclosed_backtick_runs":
         _RICH_PAYLOAD_ON_RUNNER,
 }

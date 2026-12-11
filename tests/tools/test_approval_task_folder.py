@@ -201,3 +201,67 @@ def test_terminal_tool_passes_its_start_folder(child_env, monkeypatch):
     assert not (folders.work / "panel_frames").exists()
     assert refused["status"] == "blocked" and folders.inputs.is_dir()
     assert [card["command"] for card in gateway.cards] == [f"rm -rf {folders.inputs}"]
+
+
+@pytest.mark.platforms("posix")
+def test_a_delegated_child_is_judged_from_its_own_folder(child_env, monkeypatch):
+    """hc-1344: a delegated child's command starts in the child's own folder (its record is under
+    its task id, ``session_cwd_key``), not the parent session's. The guard must look from there
+    too: a relative delete in the child's folder inside the task folder runs without a card, and
+    the same-named folder where the parent last was is left alone."""
+    from agent.delegation_context import delegated_child_context
+    from tools import terminal_tool as tt
+    from terminal_backends.lifecycle import cleanup_vm
+
+    folders = _layout(child_env)
+    parent_folder = folders.home / "Documents"
+    (parent_folder / "panel_frames").mkdir()
+    gateway = _Gateway()
+    child = "hc1344-delegated-child"
+    monkeypatch.setenv("HERMES_GATEWAY_SESSION", "1")
+    monkeypatch.setenv("TERMINAL_CWD", str(folders.task))
+    monkeypatch.setattr(approval_context, "_get_approval_mode", lambda: "manual")
+    key_token = approval_context.set_current_session_key(SESSION)
+    tt.record_session_cwd(SESSION, str(parent_folder))
+    tt.record_session_cwd(child, str(folders.work))
+    with A._lock:
+        A._gateway_notify_cbs[SESSION] = gateway
+    try:
+        with delegated_child_context():
+            assert tt.session_cwd_key(child) == child
+            ran = json.loads(tt.terminal_tool(command="rm -rf panel_frames && echo rebuilt", task_id=child))
+    finally:
+        cleanup_vm(child)
+        tt.clear_session_cwd(child)
+        tt.clear_session_cwd(SESSION)
+        approval_context.reset_current_session_key(key_token)
+        with A._lock:
+            A._gateway_notify_cbs.pop(SESSION, None)
+            A._gateway_queues.pop(SESSION, None)
+    assert gateway.cards == []
+    assert ran["exit_code"] == 0 and "rebuilt" in ran["output"], ran
+    assert not (folders.work / "panel_frames").exists()
+    assert (parent_folder / "panel_frames").is_dir()
+
+
+def test_a_batch_prepares_a_delegated_childs_approval_from_its_own_folder(tmp_path):
+    """hc-1344: the approval prepared ahead of a batched command guesses its start folder the same
+    way: a delegated child's own record, not the parent session's."""
+    from agent.delegation_context import delegated_child_context
+    from tools import terminal_tool as tt
+
+    parent_folder, child_folder = tmp_path / "parent", tmp_path / "child"
+    child = "hc1344-batched-child"
+    key_token = approval_context.set_current_session_key(SESSION)
+    tt.record_session_cwd(SESSION, str(parent_folder))
+    tt.record_session_cwd(child, str(child_folder))
+    try:
+        with delegated_child_context():
+            guessed = tt._prepared_guard_cwd({}, child, {"env_type": "local", "cwd": str(tmp_path)})
+        named = tt._prepared_guard_cwd({"workdir": "/srv/x"}, child, {"env_type": "local"})
+    finally:
+        tt.clear_session_cwd(child)
+        tt.clear_session_cwd(SESSION)
+        approval_context.reset_current_session_key(key_token)
+    assert guessed == str(child_folder)
+    assert named == "/srv/x"

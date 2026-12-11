@@ -787,6 +787,7 @@ test('ensureProductDefaultsYaml fills the missing product keys on a config the s
 
   assert.equal(r.changed, true)
   assert.deepEqual(r.added.sort(), [
+    'agent.clarify_timeout',
     'agent.image_input_mode',
     'agent.max_turns',
     'agent.response_language',
@@ -811,9 +812,10 @@ test('ensureProductDefaultsYaml fills the missing product keys on a config the s
   assert.match(r.next, /^display:\n(?: {2}\S+: \S+\n){2}\S/m)
   assert.match(r.next, /^ {2}language: zh$/m)
   assert.match(r.next, /^ {2}show_reasoning: true$/m)
-  assert.match(r.next, /^agent:\n(?: {2}\S+: \S+\n){3}\S/m)
+  assert.match(r.next, /^agent:\n(?: {2}\S+: \S+\n){4}\S/m)
   assert.match(r.next, /^ {2}response_language: display$/m)
   assert.match(r.next, /^ {2}max_turns: 500$/m)
+  assert.match(r.next, /^ {2}clarify_timeout: 600$/m)
   assert.match(r.next, /^ {2}generation_image_model: gpt-image-2.5-flare$/m)
   assert.match(r.next, /^ {2}generation_video_model: doubao-seedance-2-0-mini-260615$/m)
   assert.match(r.next, /^delegation:\n {2}max_iterations: 250$/m)
@@ -844,6 +846,7 @@ test('ensureProductDefaultsYaml never overrules a value the user set', () => {
     '  image_input_mode: text\n' +
     '  response_language: auto\n' +
     '  max_turns: 120\n' +
+    '  clarify_timeout: 90\n' +
     'delegation:\n' +
     '  max_iterations: 25\n' +
     'tool_output:\n' +
@@ -880,6 +883,7 @@ test('ensureProductDefaultsYaml fills only the gaps in a partially-set config', 
 
   assert.equal(r.changed, true)
   assert.deepEqual(r.added.sort(), [
+    'agent.clarify_timeout',
     'agent.image_input_mode',
     'agent.max_turns',
     'agent.response_language',
@@ -916,7 +920,7 @@ test('ensureProductDefaultsYaml is idempotent and leaves a fresh seed alone', ()
   const seeded =
     'apex:\n  generation_image_model: gpt-image-2.5-flare\n  generation_video_model: doubao-seedance-2-0-mini-260615\n' +
     'display:\n  language: zh\n  show_reasoning: true\n' +
-    'agent:\n  image_input_mode: auto\n  response_language: display\n  max_turns: 500\n' +
+    'agent:\n  image_input_mode: auto\n  response_language: display\n  max_turns: 500\n  clarify_timeout: 600\n' +
     'delegation:\n  max_iterations: 250\n' +
     'tool_output:\n  max_lines: 2000\n' +
     'session_reset:\n  mode: none\n' +

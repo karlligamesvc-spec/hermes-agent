@@ -701,6 +701,7 @@ def _apply_main_assignment_sync(cfg: dict, provider: str, model: str, base_url: 
         BARE_CUSTOM_SELECTORS, apply_main_model_assignment, entry_points_elsewhere, is_explicit_custom_endpoint,
     )
     from hermes_cli.web_model_mutations import model_mutation_commit
+    from hermes_cli.model_switch_providers import alias_credential_on_disk
     # Recorded from the SUBMITTED args, before preparation fills a URL from a named entry.
     desktop_endpoint = _explicit_endpoint_assignment(provider, base_url, api_key)
     explicit_endpoint = desktop_endpoint or is_explicit_custom_endpoint(provider, base_url)
@@ -742,12 +743,16 @@ def _apply_main_assignment_sync(cfg: dict, provider: str, model: str, base_url: 
         provider, model = result.target_provider, result.new_model
         provider_entry = _provider_entry(cfg, provider)
         model_cfg = apply_main_model_assignment(cfg.get("model", {}), result, stored_key)
+        # A picked alias's own key pointer (applied by the canonical shape) outranks any entry's: another
+        # ``providers:`` block at the alias URL hydrating here would relaunch the pick on that account.
+        alias_credential = alias_credential_on_disk(None, result)
+        alias_owned = bool(alias_credential) and all(model_cfg.get(k) == v for k, v in alias_credential.items())
         if desktop_endpoint:
             # Explicit replacement owns both credential anchors. The raw disk
             # entry still has the previous pointer until this atomic save.
             for field in ("key_env", "api_key_env", "key_cmd"):
                 model_cfg.pop(field, None)
-        elif not (explicit_endpoint and entry_points_elsewhere(provider_entry, base_url)):
+        elif not alias_owned and not (explicit_endpoint and entry_points_elsewhere(provider_entry, base_url)):
             # A submitted endpoint carries its own key (or none); a ``providers.custom`` block for
             # ANOTHER host shares the selector's name, and hydrating from it would pair the new URL with
             # that host's key. A block for the same host (its ``key_env``) still supplies the credential.

@@ -114,3 +114,28 @@ def test_template_seeded_config_keeps_the_update_backup_default(tmp_path, monkey
     assert _resolve_pre_update_backup_mode(Namespace(no_backup=False, backup=False)) == \
         DEFAULT_CONFIG["updates"]["pre_update_backup"]
 
+
+def test_template_seeded_config_changes_no_shipped_default_but_the_model(tmp_path, monkeypatch):
+    """The install template seeds the starter model and nothing else off DEFAULT_CONFIG: a value it
+    sets beyond that (agent.max_turns: 500 capped every new install) silently becomes every new
+    install's default."""
+    import hermes_yaml as yaml
+
+    import hermes_cli.config as cfg
+    from hermes_cli.config_defaults import DEFAULT_CONFIG
+    from hermes_cli.observability.shared_metrics_config_off_default import off_default_settings
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    assert cfg.seed_config_file(home / "config.yaml")
+
+    seeded = yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
+    # ApexNodes hc-1344: APEX's template sets a few product values on purpose (exact paths, listed with
+    # their reasons); every one must still be set there, and nothing else beyond the model.
+    from tests._fixtures.apex_template_settings import APEX_TEMPLATE_SETTINGS, without_apex_template_settings
+
+    assert APEX_TEMPLATE_SETTINGS <= {row["setting"] for row in off_default_settings(seeded)}
+    rows = without_apex_template_settings(off_default_settings(seeded))
+    assert {row["setting"].split(".")[0] for row in rows} <= {"model"}
+    assert cfg.load_config()["agent"]["max_turns"] == DEFAULT_CONFIG["agent"]["max_turns"]
+

@@ -41,12 +41,13 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
-# The deferred Desktop E2E: the only skips a strict run tolerates.
+# Deferred jobs excluded from strict release mode. Upstream defers none since v1.0.0 (its legacy
+# e2e-desktop lane was deleted).
 # ApexNodes hc-913: the two Desktop suites the APEX baseline does not carry
 # (apps/desktop/e2e/core, apps/desktop/e2e/update) are `if: false` in ci.yaml, so
 # a release run skips them. tests/apex_overlay/test_desktop_e2e_lanes.py ties
 # both entries to the suites being absent.
-DEFERRED_JOBS = ("e2e-desktop", "e2e-desktop-core", "e2e-desktop-update")
+DEFERRED_JOBS: tuple[str, ...] = ("e2e-desktop-core", "e2e-desktop-update")
 EXCLUDED_JOBS = frozenset(DEFERRED_JOBS)
 
 NEEDS_JSON_OUTPUT = "needs-json"
@@ -57,7 +58,7 @@ NEEDS_JSON_OUTPUT = "needs-json"
 # rather than a release.
 _UPDATE_CONSUMER_LANES = {
     "tests": ("python", "e2e", "e2e_upgrade"),
-    "tests-os": ("python", "desktop_updater", "e2e", "e2e_upgrade"),
+    "tests-os": ("python", "desktop_updater", "windows_arm64", "e2e", "e2e_upgrade"),
     # ApexNodes hc-913: "e2e-desktop-update": ("e2e_desktop_update",) is deferred
     # (see DEFERRED_JOBS); restore it here when apps/desktop/e2e/update is ported.
     "remote-backends": ("remote_backends",),
