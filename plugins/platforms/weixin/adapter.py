@@ -62,6 +62,8 @@ LONG_POLL_TIMEOUT_MS, API_TIMEOUT_MS, CONFIG_TIMEOUT_MS, QR_TIMEOUT_MS = 35_000,
 MAX_CONSECUTIVE_FAILURES, RETRY_DELAY_SECONDS, BACKOFF_DELAY_SECONDS = 3, 2, 30
 SESSION_EXPIRED_ERRCODE, RATE_LIMIT_ERRCODE = -14, -2  # -2: iLink frequency limit — backoff and retry
 MESSAGE_DEDUP_TTL_SECONDS = 300
+# ApexNodes hc-1370: how long an unanswered identical text counts as iLink re-pushing it (``_RepushGuard``).
+REPUSH_WINDOW_SECONDS = 30.0
 MEDIA_IMAGE, MEDIA_VIDEO, MEDIA_FILE, MEDIA_VOICE = 1, 2, 3, 4  # getuploadurl media_type
 ITEM_TEXT, ITEM_IMAGE, ITEM_VOICE, ITEM_FILE, ITEM_VIDEO = 1, 2, 3, 4, 5  # item_list entry types
 MSG_TYPE_BOT, MSG_STATE_FINISH = 2, 2
@@ -710,6 +712,48 @@ _OUTBOUND_BY_EXT: tuple[tuple[frozenset, str, str], ...] = (
 _DIRECT_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
 
 
+class _RepushGuard:
+    """ApexNodes hc-1370: iLink sometimes pushes one user message twice, about 3 s apart, under a new
+    ``message_id`` (#16182), so the id dedup misses the copy. Upstream dropped every identical text from the
+    same sender for 300 s instead, which also swallowed a user who answered 「好的」 or 「1」 twice in five
+    minutes. Here a copy counts as a re-push only while the first is still unanswered: same chat, same
+    sender, same text, within ``window_seconds`` of the first, and nothing sent to that chat since."""
+
+    _MAX_CHATS = 2048
+
+    def __init__(self, window_seconds: float, clock=time.monotonic) -> None:
+        self._window = max(0.0, window_seconds)
+        self._clock = clock
+        self._seen: dict[str, dict[tuple[str, str], float]] = {}
+
+    def is_repush(self, chat_id: str, sender_id: str, text: str) -> bool:
+        """True for a re-push of an unanswered message; otherwise remember this one and return False."""
+        if self._window <= 0 or not text:
+            return False
+        now = self._clock()
+        if len(self._seen) > self._MAX_CHATS:
+            self._prune(now)
+        chat = self._seen.setdefault(chat_id, {})
+        key = (sender_id, hashlib.md5(text.encode()).hexdigest())
+        first_seen = chat.get(key)
+        if first_seen is not None and now - first_seen < self._window:
+            return True
+        chat[key] = now
+        return False
+
+    def answered(self, chat_id: str) -> None:
+        """Something reached *chat_id*: the same text from there is a new message from now on."""
+        self._seen.pop(chat_id, None)
+
+    def _prune(self, now: float) -> None:
+        for chat_id, chat in list(self._seen.items()):
+            for key, first_seen in list(chat.items()):
+                if now - first_seen >= self._window:
+                    del chat[key]
+            if not chat:
+                del self._seen[chat_id]
+
+
 class WeixinAdapter(OwnAccessPolicyMixin, BasePlatformAdapter):
     ALLOW_ALL_ENV_PREFIX = "WEIXIN"
     supports_code_blocks = True  # Weixin renders fenced code blocks
@@ -728,6 +772,8 @@ class WeixinAdapter(OwnAccessPolicyMixin, BasePlatformAdapter):
         self._send_session: Optional[aiohttp.ClientSession] = None
         self._poll_task: Optional[asyncio.Task] = None
         self._dedup = MessageDeduplicator(ttl_seconds=MESSAGE_DEDUP_TTL_SECONDS)
+        # ApexNodes hc-1370: ``extra.repush_window_seconds`` / ``WEIXIN_REPUSH_WINDOW_SECONDS``; 0 turns it off.
+        self._repush_guard = _RepushGuard(float(_extra_or_secret(extra, "repush_window_seconds", str(REPUSH_WINDOW_SECONDS))))
         self._account_id = _extra_or_secret(extra, "account_id")
         self._token = str(config.token or extra.get("token") or _wx_secret("WEIXIN_TOKEN", "")).strip()
         self._base_url = _extra_or_secret(extra, "base_url", ILINK_BASE_URL).rstrip("/")
@@ -920,13 +966,13 @@ class WeixinAdapter(OwnAccessPolicyMixin, BasePlatformAdapter):
         message_id = str(message.get("message_id") or "").strip()
         if not sender_id or sender_id == self._account_id or (message_id and self._dedup.is_duplicate(message_id)):
             return
-        # Secondary content-fingerprint dedup: upstream re-sends identical text under new message_ids.
         item_list = message.get("item_list") or []
         text = _extract_text(item_list)
-        if text and self._dedup.is_duplicate(f"content:{sender_id}:{hashlib.md5(text.encode()).hexdigest()}"):
-            logger.debug("[%s] Content-dedup: skipping duplicate message from %s", self.name, sender_id)
-            return
         chat_type, effective_chat_id = _guess_chat_type(message, self._account_id)
+        # ApexNodes hc-1370: iLink re-pushes identical text under new message_ids; only an unanswered copy is one.
+        if self._repush_guard.is_repush(effective_chat_id, sender_id, text):
+            logger.info("[%s] dropped a re-push of an unanswered message from %s", self.name, _safe_id(sender_id))
+            return
         if chat_type == "group":
             if not self._is_group_allowed(effective_chat_id):
                 return
@@ -1059,6 +1105,7 @@ class WeixinAdapter(OwnAccessPolicyMixin, BasePlatformAdapter):
                         continue
                     self._rate_limit_events.clear()
                     self._rate_limit_circuit_until = 0.0
+                    self._repush_guard.answered(chat_id)  # ApexNodes hc-1370
                     return
                 except Exception as exc:
                     last_error = exc
@@ -1218,6 +1265,7 @@ class WeixinAdapter(OwnAccessPolicyMixin, BasePlatformAdapter):
                     context_token=context_token, client_id=last_message_id)
                 ret, errcode = (resp.get("ret"), resp.get("errcode")) if resp and isinstance(resp, dict) else (None, None)
                 if (ret is None or ret == 0) and (errcode is None or errcode == 0):
+                    self._repush_guard.answered(chat_id)  # ApexNodes hc-1370
                     break
                 # Same stale-session fallback as _send_text_chunk: re-send once without context_token. Clearing the
                 # token also covers the remaining item lists (caption, then media) and bounds this loop.
