@@ -84,7 +84,8 @@ def home(monkeypatch, tmp_path, caplog):
 
 def _call(name: str, args: dict, call_id: str, session: str = "s") -> dict:
     import tools.code_execution_tool  # registers execute_code
-    import tools.file_tools  # registers read_file
+    # ApexNodes hc-1400: v1.0.4 moved tools.file_tools to tools.builtin.files.tool.
+    import tools.builtin.files.tool  # registers read_file
     from tools import calls as tool_calls
 
     return json.loads(tool_calls.handle_function_call(name, args, task_id="task", session_id=session, tool_call_id=call_id))

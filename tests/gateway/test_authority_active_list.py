@@ -56,7 +56,9 @@ async def owner(tmp_path, monkeypatch):
 
     yield SimpleNamespace(authority=authority, active=active, submit=submit, release=release)
     release.set()
-    turn = authority.sessions['chat'].task
+    # ApexNodes hc-1400: test_authority_active_list_off_loop.py retires 'chat' mid-test.
+    live = authority.sessions.get('chat')
+    turn = live.task if live is not None else None
     if turn is not None:
         await asyncio.wait({turn}, timeout=5)
     await connection.close()
@@ -88,5 +90,5 @@ async def test_a_row_names_its_source(owner):
 async def test_a_turn_blocked_on_a_prompt_reads_waiting(owner, monkeypatch):
     await owner.submit('hi')
     controls = owner.authority.sessions['chat'].controls
-    monkeypatch.setattr(controls, 'snapshot', lambda session_id, generation: ({'kind': 'approval'},))
+    monkeypatch.setattr(controls, 'waiting_kinds', lambda: ['approval'])
     assert (await owner.active())['chat']['status'] == 'waiting'

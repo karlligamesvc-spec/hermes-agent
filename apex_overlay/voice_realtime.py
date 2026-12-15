@@ -8,7 +8,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from dotenv import dotenv_values
 from fastapi import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import connect
 
@@ -29,12 +28,13 @@ QWEN_PERSONA = (
 
 def resolve_connection() -> tuple[str, str, dict]:
     from hermes_cli.config import load_config
-    from hermes_cli.env_loader import hydrate_profile_secret_sources
+    from hermes_cli.env_loader import hydrate_profile_secret_sources, resolve_home_dotenv
     from hermes_constants import get_hermes_home, get_process_hermes_home
 
     cfg = load_config()
     home = get_hermes_home()
-    secrets = dict(dotenv_values(home / '.env'))
+    # The home's own .env, read-only through the engine's parser (hc-1400: scripts/check_dotenv_readers.py).
+    secrets = resolve_home_dotenv(home, include_managed=False)
     secrets.update(hydrate_profile_secret_sources(home))
     # A foreign profile must never borrow the process/default profile's identity, unless it is an
     # assistant hosted on one engine with the account's (hc-1166).

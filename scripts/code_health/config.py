@@ -44,7 +44,8 @@ METRIC_FIX = {
 }
 
 # apex_overlay/vendor: third-party code kept as upstream wrote it (apex_overlay/vendor/README.md), like node_modules.
-PY_EXCLUDE = ("website/*", "*/node_modules/*", "node_modules/*", "apex_overlay/vendor/*")
+# website/: the fork's own APEX docs stay there after the docs site moved to apps/docs.
+PY_EXCLUDE = ("apps/docs/*", "website/*", "*/node_modules/*", "node_modules/*", "apex_overlay/vendor/*")
 TS_EXCLUDE = PY_EXCLUDE + ("*.d.ts", "*/dist/*", "*/build/*", "*/generated/*", "*.generated.ts")
 TESTS = ("tests/*", "*/tests/*", "tests-js/*", "*/conftest.py")
 # One-shot processes that serve a single profile (CI/release scripts, skill scripts run as a

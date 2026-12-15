@@ -67,6 +67,7 @@ it('only dependency-carrying callers touch the uv cache', () => {
 // covered by tests/scripts/test_desktop_build_cache.py. These declarations guard
 // the caller seam: a cache hit never replaces preparation.
 const desktop = action('../.github/workflows/desktop-bundled-release.yml')
+const desktopLinux = action('../.github/workflows/desktop-release-linux.yml')
 const payload = action('../.github/workflows/pm-bundle.yml')
 const BUILD_CACHE = './.github/actions/desktop-build-cache'
 // Jobs are found by the cache action they use, not by id: build legs get
@@ -74,7 +75,7 @@ const BUILD_CACHE = './.github/actions/desktop-build-cache'
 const cacheUsers = workflow => Object.entries(workflow.jobs)
   .filter(([, job]) => (job.steps ?? []).some(step => step.uses === BUILD_CACHE))
 const targetOf = job => job.strategy.matrix.target.map(row => row.label)
-const desktopLegs = cacheUsers(desktop)
+const desktopLegs = [...cacheUsers(desktop), ...cacheUsers(desktopLinux)]
 
 const SHA = 'a'.repeat(40)
 // A release leg builds only for Stable Release's candidate phase (stable-release.yml passes
@@ -97,9 +98,10 @@ const payloadEvents = {
 }
 
 // ApexNodes hc-1317: the fork keeps upstream's Linux bundled builds disabled (build-linux-* are
-// one-step stubs without a cache leg) until they are re-enabled in desktop-bundled-release.yml.
+// one-step stubs without a cache leg) until they are re-enabled. hc-1400: v1.0.4 moved them to
+// desktop-release-linux.yml.
 const LINUX_BUNDLES_DISABLED = ['build-linux-x64', 'build-linux-arm64']
-  .every(id => /\(disabled for now\)/.test(desktop.jobs[id]?.name ?? ''))
+  .every(id => /\(disabled for now\)/.test(desktopLinux.jobs[id]?.name ?? ''))
 
 it('finds a release and a commit leg for every native target, a release leg per Linux target, and the payload producer', () => {
   const legs = desktopLegs.map(([, job]) => `${targetOf(job)}:${job['cache-mode']}`).sort()
@@ -120,10 +122,13 @@ it.each([
     // Only the release branch writes the shared cache; commit and channel
     // builds of unreviewed inputs run the read-only leg.
     const needs = admitted(targetOf(job))
+    const isLinuxOnly = targetOf(job).every(label => label.startsWith('linux-'))
     expect(evaluate(job.if, { inputs: dispatches.candidate, needs })).toBe(cacheMode === 'write')
-    expect(evaluate(job.if, { inputs: dispatches.commit, needs })).toBe(cacheMode === 'read')
-    expect(evaluate(job.if, { inputs: dispatches.channel, needs })).toBe(cacheMode === 'read')
     expect(evaluate(job.if, { inputs: dispatches.claim, needs })).toBe(cacheMode === 'read')
+    if (!isLinuxOnly) {
+      expect(evaluate(job.if, { inputs: dispatches.commit, needs })).toBe(cacheMode === 'read')
+      expect(evaluate(job.if, { inputs: dispatches.channel, needs })).toBe(cacheMode === 'read')
+    }
   }
   const cacheSteps = job.steps.filter(step => step.uses === BUILD_CACHE)
   expect(cacheSteps.map(step => step.with.phase)).toEqual(['restore', 'save'])
@@ -171,8 +176,11 @@ it.each([
   expect(saves(trusted, 'failure')).toBe(false)
   expect(evaluate(upload.if, { ...trusted, steps: { prepare: { outcome: 'success' } },
     status: { cancelled: true, success: false } })).toBe(false)
+  const isLinuxOnly = cacheMode && targetOf(job).every(label => label.startsWith('linux-'))
   const untrusted = cacheMode
-    ? [{ inputs: dispatches.commit }, { inputs: dispatches.channel }]
+    ? isLinuxOnly
+      ? [{ inputs: { tag: 'commit.20261026T180000Z-v0.33.0' } }, { inputs: { tag: 'channel.20261026T180000Z-v0.33.0' } }]
+      : [{ inputs: dispatches.commit }, { inputs: dispatches.channel }]
     : [
         { inputs: { ref: '' }, github: payloadEvents.pullRequest },
         { inputs: { ref: '' }, github: payloadEvents.branch },
@@ -201,12 +209,21 @@ it('each selection gate joins exactly one target\'s two trust branches after adm
     const branches = rest.filter(id => id in legs)
     const stagers = rest.filter(id => !(id in legs))
     expect(branches.map(id => legs[id]?.['cache-mode']).sort()).toEqual(['read', 'write'])
-    expect(stagers).toHaveLength(1)
-    const [stagerId] = stagers
-    const stager = desktop.jobs[stagerId]
+    // Each stager uploads one branch's packages from a fresh read-only runner: the commit
+    // claim stager always, and a release stager where the build machine may hand its
+    // packages over when its own network fails (darwin).
     const commitLeg = branches.find(id => legs[id]['cache-mode'] === 'read')
-    expect(stager['cache-mode']).toBe('read')
-    expect(stager.needs).toEqual(['validate', commitLeg])
+    const stagerOf = Object.fromEntries(stagers.map(id => [desktop.jobs[id].needs[1], id]))
+    expect(Object.keys(stagerOf)).toHaveLength(stagers.length)
+    for (const id of stagers) {
+      expect(desktop.jobs[id]['cache-mode'], id).toBe('read')
+      expect(desktop.jobs[id].needs, id).toHaveLength(2)
+      expect(desktop.jobs[id].needs[0], id).toBe('validate')
+      expect(branches, id).toContain(desktop.jobs[id].needs[1])
+    }
+    const stagerId = stagerOf[commitLeg]
+    const stager = desktop.jobs[stagerId]
+    expect(stager).toBeDefined()
     // One admission switch opens the gate, and both branches run on it alone.
     const [label, ...others] = switches.filter(output =>
       evaluate(gate.if, { inputs: dispatches.candidate, needs: admitted([output]) }))

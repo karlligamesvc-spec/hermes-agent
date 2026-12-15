@@ -12,6 +12,8 @@ commit :data:`VENDORED` names, with that repository's MIT notice beside it (``LI
 - ``core_ships_feishu`` / ``core_ships_qqbot`` (``register.py``) and ``core_ships_weixin`` (``adapter.py``):
   the bundled copy is not a core-shipped twin to stand down for (``_is_this_copy``);
 - ``weixin/adapter.py``: an expired session is reported as retrying until a poll succeeds;
+- ``feishu/adapter.py``: the batch maps and their helpers take ``TextBatchKey``, the key type v1.0.4 gave
+  the base class's own batch maps (hc-1400; annotations only, the 2.0.0 copy said ``str``);
 - ``feishu/tools.py``: a bundled platform loads lazily, and the loader registers its ``provides_tools`` at
   discovery from that module, so the Feishu doc and drive tools exist in every process, as before v0.23.6;
 - ``tests/plugins/platforms/<name>/conftest.py`` is the fork's own (the tests import the bundled package).
@@ -34,7 +36,8 @@ names them.
 
 Re-vendoring: when an upstream sync moves a catalog pin, copy that plugin from the new commit, re-apply the
 ``ApexNodes`` changes and update :data:`VENDORED`; ``tests/apex_overlay/test_bundled_im_plugins.py`` fails
-until it matches the catalog.
+until it matches the catalog. A sync that does not re-vendor keeps the entry's ``sha``, ``version`` and
+``image`` at :data:`VENDORED`'s pin instead: the catalog describes the copy this tree ships, never a newer one.
 """
 
 from __future__ import annotations

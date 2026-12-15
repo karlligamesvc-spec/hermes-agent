@@ -134,6 +134,10 @@ def test_a_file_killed_while_a_folder_is_locked_reports_its_death_not_a_runner_c
     (runner_root / "scripts" / "ci").mkdir(parents=True)
     for rel in ("run_tests_parallel.py", "run_tests_launch.py", "run_tests_fork_child.py", "ci/list_os_marked_tests.py"):
         shutil.copy2(REPO_ROOT / "scripts" / rel, runner_root / "scripts" / rel)
+    # ApexNodes hc-1400: since v1.0.4 the runner imports scripts/run_tests/split.py; copied the way
+    # upstream's own runner-root tests copy it (tests/scripts/test_run_tests_parallel.py).
+    shutil.copytree(REPO_ROOT / "scripts" / "run_tests", runner_root / "scripts" / "run_tests",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     probe_dir = tmp_path / "probe"
     probe_dir.mkdir()
     marker = probe_dir / "locked-at.txt"

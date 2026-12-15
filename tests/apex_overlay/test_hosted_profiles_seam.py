@@ -11,6 +11,7 @@ import pytest
 
 from agent import secret_scope
 from apex_overlay import cron_account_env, hosted_profiles
+from hermes_cli import profile_env
 from hermes_constants import get_hermes_home, reset_hermes_home_override, set_hermes_home_override
 
 ON = {"HERMES_DESKTOP": "1", "APEX_MULTI_BOT_SINGLE_ENGINE": "1"}
@@ -32,10 +33,10 @@ def test_the_seam_counts_only_in_a_desktop_engine_hosting_every_assistant(env, a
 
 def test_off_it_patches_nothing(monkeypatch):
     monkeypatch.delenv("APEX_MULTI_BOT_SINGLE_ENGINE", raising=False)
-    names, environ_or = secret_scope._GLOBAL_ENV_EXACT, secret_scope._environ_or
+    names, environ_or = profile_env._GLOBAL_ENV_EXACT, secret_scope._environ_or
 
     assert hosted_profiles.apply() is True
-    assert secret_scope._GLOBAL_ENV_EXACT is names
+    assert profile_env._GLOBAL_ENV_EXACT is names
     assert secret_scope._environ_or is environ_or
 
 
@@ -45,7 +46,7 @@ def test_off_it_patches_nothing(monkeypatch):
 @pytest.fixture
 def seam(monkeypatch):
     """The account seam installed on agent.secret_scope for one test, restored after."""
-    monkeypatch.setattr(secret_scope, "_GLOBAL_ENV_EXACT", secret_scope._GLOBAL_ENV_EXACT)
+    monkeypatch.setattr(profile_env, "_GLOBAL_ENV_EXACT", profile_env._GLOBAL_ENV_EXACT)
     monkeypatch.setattr(secret_scope, "_environ_or", secret_scope._environ_or)
     from hermes_cli import env_loader
 
@@ -172,10 +173,10 @@ def test_the_shared_names_are_the_accounts_and_never_a_provider_or_relay_secret(
 
 
 def test_installing_twice_wraps_once(seam):
-    names, environ_or = secret_scope._GLOBAL_ENV_EXACT, secret_scope._environ_or
+    names, environ_or = profile_env._GLOBAL_ENV_EXACT, secret_scope._environ_or
 
     assert hosted_profiles._install_account_env(secret_scope) is True
-    assert secret_scope._GLOBAL_ENV_EXACT is names
+    assert profile_env._GLOBAL_ENV_EXACT is names
     assert secret_scope._environ_or is environ_or
 
 
@@ -298,7 +299,7 @@ def test_a_hosted_profiles_scope_binds_its_home_and_its_own_secrets(tmp_path):
 
 
 def test_under_the_real_turn_scope_the_account_credentials_appear_only_with_the_seam(monkeypatch, tmp_path):
-    monkeypatch.setattr(secret_scope, "_GLOBAL_ENV_EXACT", secret_scope._GLOBAL_ENV_EXACT)
+    monkeypatch.setattr(profile_env, "_GLOBAL_ENV_EXACT", profile_env._GLOBAL_ENV_EXACT)
     monkeypatch.setattr(secret_scope, "_environ_or", secret_scope._environ_or)
     monkeypatch.setenv("TOOLS_GATEWAY_KEY", "account-key")
     monkeypatch.setenv("HERMES_PLATFORM_API_BASE", "https://platform.invalid")

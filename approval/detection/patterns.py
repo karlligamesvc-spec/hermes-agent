@@ -131,13 +131,20 @@ _MULTI_CALL_PREFIX = r'(?:' + _CMD_PATH + r'(?:busybox|toybox)\b\s++)?+'
 # leading and trailing \s (cubic on a long blank-line run, and re.search holds the GIL while it runs).
 # Only the last newline of a whitespace run starts a match: an earlier one consumes the same run and
 # reaches the same command word, so trying each would rescan the run once per newline.
-_CMDPOS = (
-    r'(?:^|\n(?![^\S\n]*+\n)|`|\$\()' r'\s*+'  # start position, optional whitespace
+_COMMAND_START = r'(?:^|\n(?![^\S\n]*+\n)|`|\$\()\s*+'
+_COMMAND_PREFIX = (
     r'(?:sudo\s++(?:-[^\s]++\s++)*+)?' r'(?:env\s++(?:\w+=\S*+\s++)*+)?'  # optional sudo with flags, env VAR=VAL pairs
     r'(?:(?:exec|nohup|setsid|time)\s++)*+' r'\s*+'  # optional wrapper commands
     + _MULTI_CALL_PREFIX  # other wrappers (nice, timeout, command ...) are peeled by approval.detection.wrappers
     + _CMD_PATH
 )
+_CMDPOS = _COMMAND_START + _COMMAND_PREFIX
+
+# The wrapper parser already leaves sudo listings intact. Don't peel them a second time
+# in the power rules. Only consume unambiguous flags before -l: in `sudo -p -l reboot`
+# the prompt is "-l". Keep the check local to this command start so later commands still match.
+_SUDO_LIST = r'sudo[ \t]++(?:(?:-n++|--non-interactive)[ \t]++)*+(?:-n*+l[ln]*+|--list)(?=[ \t])'
+_POWER_CMDPOS = _COMMAND_START + rf'(?!{_SUDO_LIST})' + _COMMAND_PREFIX
 
 # Destructive-path matcher for the rm hardline rules: accept the path fully wrapped in a matching
 # quote pair (`rm -rf "/"`, `rm -rf "$HOME"`) OR bare with a terminator (whitespace, end, or
@@ -212,10 +219,10 @@ HARDLINE_PATTERNS = [
     # Kill every process on the system — anchor the command-name token so `echo "kill -1 sends SIGHUP to
     # everything"` doesn't trip (#93392).
     (_CMDPOS + r'kill\s+(-[^\s]+\s+)*-1\b', "kill all processes"),
-    (_CMDPOS + r'(shutdown|reboot|halt|poweroff)\b(?!-|\.(?!exe\b))', "system shutdown/reboot"),
-    (_CMDPOS + r'init\s+[06]\b', "init 0/6 (shutdown/reboot)"),
-    (_CMDPOS + r'systemctl\s+(poweroff|reboot|halt|kexec)\b', "systemctl poweroff/reboot"),
-    (_CMDPOS + r'telinit\s+[06]\b', "telinit 0/6 (shutdown/reboot)"),
+    (_POWER_CMDPOS + r'(shutdown|reboot|halt|poweroff)\b(?!-|\.(?!exe\b))', "system shutdown/reboot"),
+    (_POWER_CMDPOS + r'init\s+[06]\b', "init 0/6 (shutdown/reboot)"),
+    (_POWER_CMDPOS + r'systemctl\s+(poweroff|reboot|halt|kexec)\b', "systemctl poweroff/reboot"),
+    (_POWER_CMDPOS + r'telinit\s+[06]\b', "telinit 0/6 (shutdown/reboot)"),
     *windows_hardline_patterns(_CMDPOS),
 ]
 
@@ -414,12 +421,40 @@ def _hardline_fallback(command: str) -> str | None:
 
 
 def hardline_scan_incomplete(command: str) -> bool:
-    """True when the hardline scan of *command* ran out of budget before reading all of it."""
+    """True when the hardline scan of *command* ran out of budget before reading all of it, or when
+    the command may expand text as a prompt string (:func:`_may_expand_prompt_string`)."""
     complete = _parser_budget.recorded_scan(command)
     if complete is None:
         detect_hardline_command(command)
         complete = _parser_budget.recorded_scan(command)
-    return complete is False
+    return complete is False or _may_expand_prompt_string(command)
+
+
+# Bash expands `${name@P}` and, under `set -x`, PS4 as prompt strings: prompt escapes are decoded
+# (`\140` is a backtick) and, with `promptvars` on (the default), command substitution then runs, so
+# a value that reads as data (`a='\140touch marker\140'`) executes when expanded. The other
+# @-transforms (Q K k A a E u U L) do not prompt-expand: they produce a word that is not re-parsed —
+# no more hidden than a plain `$name`.
+_QUOTE_CHARS = str.maketrans("", "", "'\"\\")
+
+
+def _may_expand_prompt_string(command: str) -> bool:
+    """Whether *command* contains ``@P}`` or names PS4, wherever it appears.
+
+    Bash only accepts the operator as a literal ``@P}`` (modulo backslash-newline), so the text test
+    is exact for what runs, but where it runs is not judged: heredoc bodies, ANSI-C quoting, quotes
+    inside ``$(…)`` and carriers such as ``xargs bash -c`` or ``trap`` make a quote or comment walk
+    disagree with bash. A quoted or commented mention is flagged too. PS4 is matched as a substring
+    with quotes and backslashes removed (``export P"S4"=…`` assigns it), with no name boundary: an
+    option cluster can carry the name (``printf -vPS4``), so ``GPS4`` or ``$PS40`` prompt too. Both
+    checks also run on the ``$'…'``-decoded text, as the hardline floor reads it: a shell started
+    with ``bash -c $'${a@\\x50}'`` reads the decoded operator. Both are linear in the length."""
+    return any(_names_prompt_expansion(text) for text in (command, expand_ansi_c_quotes(command)))
+
+
+def _names_prompt_expansion(command: str) -> bool:
+    text = command.replace("\\\n", "")  # bash joins backslash-newline before it reads `${`
+    return "@P}" in text or "PS4" in text.translate(_QUOTE_CHARS)
 
 
 def _detect_hardline_command(command: str) -> tuple:

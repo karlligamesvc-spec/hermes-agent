@@ -163,7 +163,7 @@ def test_linux_bundle_skips_hold_only_while_both_placeholders_stand(tmp_path, na
 
 
 def test_the_real_workflow_is_read_the_same_way():
-    """The predicate reads the job names the fork's desktop-bundled-release.yml actually has."""
+    """The predicate reads the job names the fork's Linux release workflow (desktop-release-linux.yml) actually has."""
     text = (REPO / baseline.BUNDLED_RELEASE_WORKFLOW).read_text(encoding="utf-8")
     placeholders = all(re.search(rf"^  {job}:\n    name: [^\n]*\(disabled for now\)$", text, re.MULTILINE)
                        for job in baseline.LINUX_BUNDLE_JOBS)
@@ -199,3 +199,70 @@ def test_linux_bundle_skips_mark_only_their_tests(monkeypatch, disabled):
     items = [Item(nodeid) for nodeid in linux + others]
     baseline.pytest_collection_modifyitems(None, items)
     assert [bool(item.markers) for item in items] == [disabled] * len(linux) + [False] * len(others)
+
+
+# --- hc-1400: the checkout check without the Linux placeholders, and the fork-policy skips ---------------
+
+
+def test_the_placeholders_live_in_the_workflow_upstream_moved_the_linux_builds_to():
+    """v1.0.4 moved the Linux builds out of desktop-bundled-release.yml; the predicate must follow them."""
+    assert baseline.BUNDLED_RELEASE_WORKFLOW == ".github/workflows/desktop-release-linux.yml"
+    bundled = (REPO / ".github/workflows/desktop-bundled-release.yml").read_text(encoding="utf-8")
+    assert not any(re.search(rf"^  {job}:$", bundled, re.MULTILINE) for job in baseline.LINUX_BUNDLE_JOBS)
+
+
+def test_the_checkout_check_drops_only_the_linux_placeholder_jobs():
+    linux = Path(baseline.BUNDLED_RELEASE_WORKFLOW).name
+    doc = {"jobs": {
+        "validate": {"name": "Verify Linux candidate claim"},
+        "build-linux-x64": {"name": "bundled linux-x64 (disabled for now)"},
+        "build-linux-arm64": {"name": "bundled linux-arm64"},
+        "smoke-linux-x64": {"name": "Smoke (disabled for now)"},
+    }}
+    assert set(baseline.without_linux_placeholders(linux, doc)["jobs"]) == {
+        "validate", "build-linux-arm64", "smoke-linux-x64"}
+    assert len(doc["jobs"]) == 4, "the loaded document itself is left alone"
+    assert baseline.without_linux_placeholders("desktop-release-publish.yml", doc) is doc
+
+
+def test_the_checkout_check_hook_patches_load_only_inside_that_test():
+    linux = Path(baseline.BUNDLED_RELEASE_WORKFLOW).name
+
+    def load(name):
+        return {"jobs": {"build-linux-x64": {"name": "bundled linux-x64 (disabled for now)"}}}
+
+    for nodeid, patched in ((baseline.CHECKOUT_THREADING_TEST, True), (baseline.CHECKOUT_THREADING_TEST + "x", False)):
+        module = SimpleNamespace(load=load)
+        hook = baseline.pytest_runtest_call(SimpleNamespace(nodeid=nodeid, module=module))
+        next(hook)
+        assert (module.load(linux)["jobs"] == {}) is patched
+        with pytest.raises(StopIteration):
+            hook.send(None)
+        assert module.load is load
+
+
+def test_the_checkout_check_hook_targets_a_real_test_that_reads_workflows_through_load():
+    module, _, test = baseline.CHECKOUT_THREADING_TEST.partition("::")
+    source = (REPO / module).read_text(encoding="utf-8")
+    body = re.search(rf"^def {re.escape(test)}\(.*?(?=^def |\Z)", source, re.MULTILINE | re.DOTALL)
+    assert body, f"{baseline.CHECKOUT_THREADING_TEST} no longer exists; drop the hook"
+    assert "load(name)" in body.group(0), "the test no longer reads workflows through load(); the hook misses it"
+
+
+def test_fork_policy_skips_name_real_tests_and_always_apply(monkeypatch):
+    class Item:
+        def __init__(self, nodeid):
+            self.nodeid, self.markers = nodeid, []
+
+        def add_marker(self, marker):
+            self.markers.append(marker)
+
+    for nodeid in baseline.FORK_POLICY_SKIPS:
+        module, _, test = nodeid.partition("::")
+        source = REPO / module
+        assert source.is_file(), f"{module} no longer exists; drop the entry"
+        assert re.search(rf"^def {re.escape(test)}\(", source.read_text(encoding="utf-8"), re.MULTILINE), nodeid
+    monkeypatch.delenv(baseline.FORK_CI_SIGNAL[0], raising=False)
+    items = [Item(nodeid) for nodeid in baseline.FORK_POLICY_SKIPS]
+    baseline.pytest_collection_modifyitems(None, items)
+    assert items and all(len(item.markers) == 1 for item in items)

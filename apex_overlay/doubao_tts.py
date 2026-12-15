@@ -18,8 +18,6 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from dotenv import dotenv_values
-
 from agent.tts_provider import TTSProvider
 from apex_overlay import hosted_profiles
 
@@ -327,11 +325,12 @@ def install_voice_bridge(tts_tool) -> bool:
 
 def connection() -> tuple[str, str]:
     from hermes_cli.config import load_config
-    from hermes_cli.env_loader import hydrate_profile_secret_sources
+    from hermes_cli.env_loader import hydrate_profile_secret_sources, resolve_home_dotenv
     from hermes_constants import get_hermes_home, get_process_hermes_home
 
     home = get_hermes_home()
-    secrets = dict(dotenv_values(home / '.env'))
+    # The home's own .env, read-only through the engine's parser (hc-1400: scripts/check_dotenv_readers.py).
+    secrets = resolve_home_dotenv(home, include_managed=False)
     secrets.update(hydrate_profile_secret_sources(home))
     keys = ('TOOLS_GATEWAY_KEY', 'API_SERVER_KEY', 'MODEL_API_KEY')
     key = next((str(secrets[k]) for k in keys if secrets.get(k)), '')

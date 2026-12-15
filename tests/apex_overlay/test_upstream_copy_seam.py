@@ -50,6 +50,7 @@ LEFT_UPSTREAM: dict[str, str] = {
     )},
     **{key: "a platform APEX does not connect (Discord, Slack, Matrix, IRC, Google Chat, email)" for key in (
         "gateway.resume.matrix_blocked_no_origin",
+        "gateway.voice.channel_pipeline_supervisor",  # said only on Discord /voice join (gateway/run_voice.py)
         "platform.discord.approval.question", "platform.discord.command.reload_skills.description",
         "platform.discord.command.reset.description", "platform.discord.command.restart.description",
         "platform.discord.command.skill.description", "platform.discord.command.status.description",

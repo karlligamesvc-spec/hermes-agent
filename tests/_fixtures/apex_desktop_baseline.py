@@ -46,6 +46,9 @@ SKIPS: dict[str, tuple[str, ...]] = {
     # hc-1318: v0.23.6's channel assembly names the per-arch Windows .msixbundle rows from upstream's Desktop
     # identity (scripts/releases/channel_releases.py:product_identity); APEX ships Windows as its NSIS installer.
     "tests/scripts/test_per_arch_msixbundle.py::test_channel_artifacts_assemble_validates_per_arch_bundles_and_rejects_incomplete": _PRODUCT_IDENTITY,
+    # hc-1400: v1.0.4 splits upstream's Desktop core Playwright specs (apps/desktop/e2e/core/*.spec.ts) into
+    # shards and checks the real suite partitions completely; APEX carries no e2e/core suite.
+    "tests/ci/test_playwright_shards.py::test_real_suite_partitions_completely_from_the_checkout": ("apps/desktop/e2e/core",),
     # Upstream's Desktop build runs scripts/build/desktop.mjs from its electron-builder config;
     # APEX's build is apps/desktop's own package.json pipeline.
     "tests/ci/test_update_ci_routing.py::test_desktop_build_scripts_start_the_desktop_update_suite": ("apps/desktop/electron-builder.config.cjs",),
@@ -175,11 +178,12 @@ FORK_MACOS_RUNNER_SKIPS: dict[str, str] = {
 }
 
 
-# hc-1317: APEX ships no Linux Desktop (hard rule #15), so desktop-bundled-release.yml keeps the Linux bundled
-# builds as the "(disabled for now)" placeholder jobs upstream itself carried through v0.23.0 (as fork main did).
-# v0.23.5 re-enabled them and added tests of the real Linux jobs. These skips apply only while both placeholders
-# stand: re-enabling the builds lapses them, and the tests run again.
-BUNDLED_RELEASE_WORKFLOW = ".github/workflows/desktop-bundled-release.yml"
+# hc-1317: APEX ships no Linux Desktop, so the Linux bundled builds stay the "(disabled for now)" placeholder
+# jobs upstream itself carried through v0.23.0. v0.23.5 re-enabled them and added tests of the real Linux jobs;
+# v1.0.4 (hc-1400) moved them from desktop-bundled-release.yml into desktop-release-linux.yml, and the
+# placeholders moved with them. These skips apply only while both placeholders stand: re-enabling the builds
+# lapses them, and the tests run again.
+BUNDLED_RELEASE_WORKFLOW = ".github/workflows/desktop-release-linux.yml"
 LINUX_BUNDLE_JOBS = ("build-linux-x64", "build-linux-arm64")
 LINUX_PLACEHOLDER = "(disabled for now)"
 # test module, or module::function (every parametrization of it) -> what it needs of the real Linux jobs
@@ -193,6 +197,40 @@ LINUX_BUNDLE_SKIPS: dict[str, str] = {
     "tests/ci/test_desktop_bundle_smoke.py::test_public_smoke_fetches_the_receipt_bound_linux_appimage":
         "stages the AppImage with the Linux build leg tests/ci/desktop_release_roles.linux_builds finds",
 }
+# hc-1400: v1.0.4 requires every job of a claim-admitting workflow to check out the admitted SHA. A placeholder
+# runs no repository code, so this one test reads the Linux workflow without the placeholder jobs; every other
+# job there, and every other workflow, is still checked. A re-enabled build is checked again.
+CHECKOUT_THREADING_TEST = ("tests/ci/test_stable_release_commit_threading.py::"
+                           "test_claim_admitting_workflows_verify_custody_and_checkout_admitted_sha")
+
+# Upstream tests of something the fork deliberately does differently: always skipped, each with its reason.
+FORK_POLICY_SKIPS: dict[str, str] = {
+    # hc-1400: the fork's guard is tests/ci/test_fork_runner_compatibility.py.
+    "tests/ci/docker_preview/test_preview_workflow.py::test_pr_code_is_built_only_on_the_blacksmith_runner":
+        "docker-preview runs only in the upstream repository; the fork never asks for Blacksmith runners",
+    # hc-1400: the fork's Anthropic client rides its env-only-proxy transport (build_keepalive_http_client),
+    # so the SDK never builds its own client; tests/apex_overlay/test_anthropic_fork_transport_redirects.py
+    # checks the same-origin rule (port 0 included) through that transport.
+    "tests/agent/test_anthropic_client_redirects.py::test_explicit_port_zero_is_not_the_default_port":
+        "patches the SDK's own client wrapper, which the fork's Anthropic transport replaces",
+    "tests/agent/test_anthropic_client_redirects.py::test_abandoned_client_closes_its_connections":
+        "reads a per-client pool; the fork's Anthropic transport shares the process-wide keepalive pool by design",
+    # hc-1400: the fork's guard is tests/apex_overlay/test_release_waiver_fork_ci_leg.py, which runs these same
+    # functions with the fork's executed Python e2e leg in place of upstream's slice name.
+    **{f"tests/scripts/test_release_waiver.py::{test}":
+       "names upstream's Python slice 'Run tests (1/6)'; the fork's tests.yml runs 'Run tests slice N/M' (hc-1318), "
+       "so no fork job has that name"
+       for test in ("test_a_red_test_leg_is_auto_waived_and_a_red_build_still_blocks",
+                    "test_waive_records_the_waiver_on_the_finished_attempt_then_reruns_its_failed_jobs",
+                    "test_a_waived_run_that_ends_red_is_green_for_publication_only_while_every_red_is_waived")},
+    **{f"tests/scripts/test_release_failure_report.py::{test}":
+       "names upstream's Python slice 'Run tests (1/6)'; the fork's tests.yml runs 'Run tests slice N/M' (hc-1318), "
+       "so no fork job has that name"
+       for test in ("test_only_a_blocking_infra_red_reruns_and_auto_waived_legs_never_do",
+                    "test_relabelling_a_verdict_changes_only_the_report_text",
+                    "test_verdicts_separate_auto_waived_legs_from_blocking_jobs",
+                    "test_the_acceptance_gate_passes_a_red_test_leg_and_writes_the_failure_report")},
+}
 
 
 def linux_bundles_disabled(workflow: Path | None = None) -> bool:
@@ -202,6 +240,29 @@ def linux_bundles_disabled(workflow: Path | None = None) -> bool:
     path = workflow or REPO / BUNDLED_RELEASE_WORKFLOW
     jobs = (hermes_yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("jobs") or {}
     return all(str((jobs.get(job) or {}).get("name", "")).endswith(LINUX_PLACEHOLDER) for job in LINUX_BUNDLE_JOBS)
+
+
+def without_linux_placeholders(name: str, doc: dict) -> dict:
+    """``doc`` (workflow file ``name``) minus its Linux placeholder jobs; any other workflow comes back as is."""
+    if name != Path(BUNDLED_RELEASE_WORKFLOW).name:
+        return doc
+    jobs = {job: spec for job, spec in (doc.get("jobs") or {}).items()
+            if not (job in LINUX_BUNDLE_JOBS and str((spec or {}).get("name", "")).endswith(LINUX_PLACEHOLDER))}
+    return {**doc, "jobs": jobs}
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    """Run CHECKOUT_THREADING_TEST with its module's ``load`` seeing no Linux placeholder jobs."""
+    module = getattr(item, "module", None)
+    if item.nodeid != CHECKOUT_THREADING_TEST or module is None:
+        return (yield)
+    load = module.load
+    module.load = lambda name: without_linux_placeholders(name, load(name))
+    try:
+        return (yield)
+    finally:
+        module.load = load
 
 
 def _linux_bundle_entry(nodeid: str) -> str | None:
@@ -258,5 +319,7 @@ def pytest_collection_modifyitems(config, items):
         elif linux_entry and linux_off:
             item.add_marker(pytest.mark.skip(reason=(
                 f"ApexNodes hc-1317: {LINUX_BUNDLE_SKIPS[linux_entry]}; {BUNDLED_RELEASE_WORKFLOW} keeps them disabled")))
+        elif item.nodeid in FORK_POLICY_SKIPS:
+            item.add_marker(pytest.mark.skip(reason=f"ApexNodes hc-1400: {FORK_POLICY_SKIPS[item.nodeid]}"))
         elif on_fork_ci and item.nodeid in runner_skips:
             item.add_marker(pytest.mark.skip(reason=f"ApexNodes {runner_skips[item.nodeid]}"))

@@ -1,0 +1,193 @@
+# ApexNodes fork: there is no Blacksmith on the fork. Its runner labels and useblacksmith/checkout
+# are swapped for GitHub-hosted runners and actions/checkout.
+name: Build diagnostic Linux desktop bundle
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release or canary tag to build.'
+        required: true
+        type: string
+      claim-tag:
+        description: 'Admitted claim tag whose archive holds staged artifacts.'
+        required: true
+        type: string
+      claim-object:
+        description: 'Annotated tag object SHA of the admitted claim.'
+        required: true
+        type: string
+      arch:
+        description: 'Target Linux architecture (x64 or arm64).'
+        required: true
+        type: string
+      skip-tests:
+        description: 'Skip the diagnostic Linux AppImage install-and-chat smoke.'
+        required: false
+        default: false
+        type: boolean
+    outputs:
+      linux-x64-staged:
+        description: 'true when the diagnostic Linux x64 AppImage build staged an artifact to R2.'
+        value: ${{ jobs.build-linux-x64.outputs.staged == 'success' && 'true' || 'false' }}
+      linux-x64-smoke-passed:
+        description: 'true when the diagnostic Linux x64 AppImage smoke passed its install-and-chat step.'
+        value: ${{ jobs.smoke-linux-x64.outputs.smoke-passed == 'true' && 'true' || 'false' }}
+      linux-arm64-staged:
+        description: 'true when the diagnostic Linux arm64 AppImage build staged an artifact to R2.'
+        value: ${{ jobs.build-linux-arm64.outputs.staged == 'success' && 'true' || 'false' }}
+      linux-arm64-smoke-passed:
+        description: 'true when the diagnostic Linux arm64 AppImage smoke passed its install-and-chat step.'
+        value: ${{ jobs.smoke-linux-arm64.outputs.smoke-passed == 'true' && 'true' || 'false' }}
+
+permissions:
+  contents: write
+  actions: read
+  packages: write
+  id-token: write
+
+env:
+  RELEASE_CLAIM_TAG: ${{ inputs.claim-tag }}
+  RELEASE_CLAIM_OBJECT: ${{ inputs.claim-object }}
+
+jobs:
+  validate:
+    name: Verify Linux candidate claim
+    runs-on: ubuntu-24.04
+    environment: release-signing
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.admission.outputs.sha }}
+      payload-version: ${{ steps.admission.outputs.payload-version }}
+      archive-tag: ${{ steps.admission.outputs.archive-tag }}
+      public-root: ${{ steps.admission.outputs.public-root }}
+      public-base: ${{ steps.admission.outputs.public-base }}
+      linux-x64: ${{ steps.admission.outputs.linux-x64 }}
+      linux-arm64: ${{ steps.admission.outputs.linux-arm64 }}
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Revalidate claim custody and Linux arch
+        id: admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_CLAIM_TAG: ${{ inputs.claim-tag }}
+          RELEASE_CLAIM_OBJECT: ${{ inputs.claim-object }}
+          ARCH: ${{ inputs.arch }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CLOUDFLARE_R2_PUBLIC_URL: ${{ vars.CLOUDFLARE_R2_PUBLIC_URL }}
+        run: |
+          set -euo pipefail
+          case "$ARCH" in
+            x64|arm64) ;;
+            *) echo "::error::unsupported Linux arch: $ARCH"; exit 1 ;;
+          esac
+          if [[ "$RELEASE_TAG" == commit.* || "$RELEASE_TAG" == channel.* ]]; then
+            echo "::error::diagnostic Linux builds never run on commit or channel claims"
+            exit 1
+          fi
+          python3 -m scripts.releases.stable verify
+          public_root="${CLOUDFLARE_R2_PUBLIC_URL%/}"
+          {
+            echo "archive-tag=$RELEASE_CLAIM_TAG"
+            echo "public-root=$public_root"
+            echo "public-base=$public_root"
+            echo "linux-x64=$([ "$ARCH" = x64 ] && echo true || echo false)"
+            echo "linux-arm64=$([ "$ARCH" = arm64 ] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+
+  # ── Linux builders (DISABLED for now) ─────────────────────────────────────
+  # ApexNodes fork: APEX ships no Linux Desktop, so the Linux bundled builds stay the
+  # "(disabled for now)" placeholders (desktop-bundled-release.yml carried them until upstream
+  # moved the Linux builds here). They stage nothing, so the smokes below and stable-release.yml's
+  # Linux feed and evidence jobs skip.
+  build-linux-x64:
+    name: bundled linux-x64 (disabled for now)
+    if: needs.validate.outputs.linux-x64 == 'true'
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Disabled
+        shell: bash
+        run: echo "::notice::linux bundled builds are disabled for now — re-enable in desktop-release-linux.yml"
+
+  build-linux-arm64:
+    name: bundled linux-arm64 (disabled for now)
+    if: needs.validate.outputs.linux-arm64 == 'true'
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Disabled
+        shell: bash
+        run: echo "::notice::linux bundled builds are disabled for now — re-enable in desktop-release-linux.yml"
+
+  smoke-linux-x64:
+    name: Smoke Linux x64 AppImage
+    needs: [validate, build-linux-x64]
+    if: >-
+      !cancelled() && needs.validate.result == 'success' && needs.validate.outputs.sha != ''
+      && needs.validate.outputs.linux-x64 == 'true'
+      && needs.build-linux-x64.result == 'success'
+      && needs.build-linux-x64.outputs.staged == 'success'
+      && !startsWith(inputs.tag, 'commit.') && !startsWith(inputs.tag, 'channel.')
+      && inputs.skip-tests != true
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop-bundle-smoke.yml
+    with:
+      platform: linux
+      arch: x64
+      format: appimage
+      sha: ${{ needs.validate.outputs.sha }}
+      tag: ${{ inputs.tag }}
+      archive-tag: ${{ needs.validate.outputs.archive-tag }}
+      commit-build: false
+      legacy-commit-build: false
+      channel-build: ''
+      channel-request-sha256: ''
+      controller-sha: ${{ github.sha }}
+      public-base: ${{ needs.validate.outputs.public-base }}
+      public-root: ${{ needs.validate.outputs.public-root }}
+      disposable-run: ''
+      diagnostic: true
+
+  smoke-linux-arm64:
+    name: Smoke Linux arm64 AppImage
+    needs: [validate, build-linux-arm64]
+    if: >-
+      !cancelled() && needs.validate.result == 'success' && needs.validate.outputs.sha != ''
+      && needs.validate.outputs.linux-arm64 == 'true'
+      && needs.build-linux-arm64.result == 'success'
+      && needs.build-linux-arm64.outputs.staged == 'success'
+      && !startsWith(inputs.tag, 'commit.') && !startsWith(inputs.tag, 'channel.')
+      && inputs.skip-tests != true
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop-bundle-smoke.yml
+    with:
+      platform: linux
+      arch: arm64
+      format: appimage
+      sha: ${{ needs.validate.outputs.sha }}
+      tag: ${{ inputs.tag }}
+      archive-tag: ${{ needs.validate.outputs.archive-tag }}
+      commit-build: false
+      legacy-commit-build: false
+      channel-build: ''
+      channel-request-sha256: ''
+      controller-sha: ${{ github.sha }}
+      public-base: ${{ needs.validate.outputs.public-base }}
+      public-root: ${{ needs.validate.outputs.public-root }}
+      disposable-run: ''
+      diagnostic: true

@@ -41,6 +41,9 @@ Layout
   itself only when APEX lists it (none do); an in-place hook in ``hermes_cli.default_plugins``.
 - ``desktop_child_budget`` — hc-1344: v1's config migration 57 leaves APEX Desktop's own
   subagent step limit (250) in place; an in-place hook in ``hermes_cli.config_migrations``.
+- ``plugin_auto_update``, ``compaction_prepare_ahead``, ``goal_defaults`` — hc-1400: upstream
+  v1.0.4 defaults that spend or install with nobody asking stay off (unattended plugin updates,
+  summaries written ahead, a 250-turn /goal and its self-resume); in-place hooks read them.
 - ``im_passthrough``    — hc-539 IM ↔ local coding-agent direct passthrough
   (``/cc`` / ``/codex``; wraps ``GatewayRunner._handle_message``).
 

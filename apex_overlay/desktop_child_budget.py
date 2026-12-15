@@ -12,8 +12,8 @@ A config carrying the Desktop's budget marker (``_apex_budget_defaults_version``
 seed and by every guard pass) got its 250 from APEX, not from upstream's old default, so the step
 leaves it. Every other config (cloud, plain CLI) gets upstream's step unchanged.
 
-Hooked in place in ``hermes_cli/config_migrations.py`` (step 57's ``extra_guard``), because
-migrations run at boot, before plugin discovery could apply a seam.
+Hooked in place in ``hermes_cli/config_migrations.py`` (``_spare_desktop_child_budget``, the wrapper
+around step 57), because migrations run at boot, before plugin discovery could apply a seam.
 """
 
 from __future__ import annotations

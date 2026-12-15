@@ -397,6 +397,9 @@ export const ENUM_OPTIONS: Record<string, string[]> = {
   'stt.groq.model': ['whisper-large-v3-turbo', 'whisper-large-v3'],
   'stt.mistral.model': ['voxtral-mini-latest', 'voxtral-mini-2602'],
   'stt.xai.model': ['grok-voice-transcribe-2.0', 'grok-voice-transcribe-1.0'],
+  // ApexNodes hc-1400: the runtime STT catalog gained Gemini (speech/transcription/settings.py); the
+  // provider picker above stays trimmed, but a config naming Gemini gets the catalog's model list.
+  'stt.gemini.model': ['gemini-transcribe-1'],
   'tts.openai.model': ['gpt-4o-mini-tts', 'tts-1', 'tts-1-hd'],
   'tts.elevenlabs.model_id': ['eleven_multilingual_v2', 'eleven_turbo_v2_5', 'eleven_flash_v2_5'],
   // NeuTTS local inference device.

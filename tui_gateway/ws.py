@@ -20,7 +20,7 @@ from tui_gateway import server
 from agent.message_sanitization import _sanitize_surrogates
 from gateway.session_presence import ClientPresence
 from tui_gateway.event_replay import STREAMING_EVENT_TYPES, replay_epoch
-from tui_gateway.transport import serialize_frame
+from tui_gateway.transport import FanoutBatch, accepts_encoded, serialize_frame
 from tui_gateway.ws_legacy_fallback import dispatch_legacy, legacy_fallback_allowed
 
 _log = logging.getLogger(__name__)
@@ -189,6 +189,7 @@ class WSTransport:
         #: Etag of the skin this socket's ``gateway.ready`` frame carried, so the folded handshake
         #: answers the SAME identity the client compared against (``gateway/session_hello.py``).
         self.skin_etag = ""
+        self.host_scoped = False
         #: The served profile home whose skin this peer follows (None = the launch home); see change_watcher.
         self.skin_home: str | None = None
         self._closed = False
@@ -211,10 +212,11 @@ class WSTransport:
         except RuntimeError:
             return False
 
-    def write(self, obj: dict) -> bool:
+    @accepts_encoded
+    def write(self, obj: dict, *, encoded: str | None = None) -> bool:
         if self._closed:
             return False
-        line = serialize_frame(obj, self._peer, _log)
+        line = encoded or serialize_frame(obj, self._peer, _log)
         on_loop = self._on_loop()
         # Streamed token: buffer it and arm the flush timer; the worker returns immediately.
         # call_soon_threadsafe is safe from a worker or the loop.
@@ -292,14 +294,18 @@ class WSTransport:
         """``write_async`` for an ordered batch: buffered tokens, then *frames*, in one send batch."""
         return await self.write_many_if_current_async(frames, None)
 
-    async def write_many_if_current_async(self, frames: list[dict], is_current: Callable[[], bool] | None) -> bool:
+    async def write_many_if_current_async(self, frames: list[dict] | FanoutBatch,
+                                          is_current: Callable[[], bool] | None) -> bool:
         """Recheck the batch's owner at each send without gating other producers' buffered tokens."""
         if self._closed:
             return False
         with self._token_lock:
             batch, self._pending_tokens = self._pending_tokens, []
             unguarded_prefix = len(batch)
-            batch.extend(serialize_frame(frame, self._peer, _log) for frame in frames)
+            if isinstance(frames, FanoutBatch):
+                batch.extend(frames.lines)
+            else:
+                batch.extend(serialize_frame(frame, self._peer, _log) for frame in frames)
         await self._safe_send_many(batch, is_current=is_current, unguarded_prefix=unguarded_prefix)
         return not self._closed
 
@@ -673,12 +679,19 @@ class _WSDispatchLanes:
         step.cancel()
         return self.stop
 
+    @staticmethod
+    def _concurrent_read(req, method) -> bool:
+        # The picker's on-demand usage read can wait on a provider; never queue model selection behind it.
+        return method in _WS_CONCURRENT_READ_METHODS or (
+            method == "model.options" and isinstance(req.get("params"), dict)
+            and req["params"].get("picker_usage") is True)
+
     async def _dispatch_loop(self) -> None:
         """Dispatch controls in arrival order; bounded expensive read-only projections run alongside them."""
         while (req := await self._next_request()) is not self.stop:
             req_id = req.get("id") if isinstance(req, dict) else None
             req_method = req.get("method") if isinstance(req, dict) else None
-            if req_method in _WS_CONCURRENT_READ_METHODS:
+            if self._concurrent_read(req, req_method):
                 task = asyncio.create_task(self._dispatch_concurrent_read(req))
                 self.concurrent_reads.add(task)
                 task.add_done_callback(self._finish_concurrent_read)
@@ -726,7 +739,7 @@ class _WSDispatchLanes:
             # order among control verbs instead of spilling ahead onto the serial lane.
             await self.bounded_park(self.control_pending.put(req), "control_pending.put")
             return
-        if method in _WS_CONCURRENT_READ_METHODS:
+        if self._concurrent_read(req, method):
             # A read past the waiting cap parks the reader, as the serial lane did; released
             # when its task ends (a read cancelled before it ran releases it too).
             await self.bounded_park(self.read_admission.acquire(), "read_admission.acquire")
@@ -870,21 +883,33 @@ async def handle_ws(ws: Any, *, auth_identity: dict | None = None, subprotocol: 
         authority_connection = _authority_connection(ws, transport, auth_identity, operator)
         lanes.transport, lanes.authority_connection = transport, authority_connection
         transport.has_session_authority = authority_connection is not None
+        transport.host_scoped = bool(getattr(authority_connection, "host_scoped", False))
         # resolve_skin() is sync I/O + CPU; pooled so the read loop can drain the frontend's initial RPC burst.
         # Published onto server by change_watcher's bind_module at import, which ty cannot see.
-        skin_payload, transport.skin_etag = await asyncio.to_thread(
-            server.resolve_skin_with_etag)  # ty: ignore[missing-attribute]
+        skin_payload, transport.skin_etag, skin_sig = await asyncio.to_thread(
+            server.resolve_skin_snapshot)  # ty: ignore[missing-attribute]
         # change_events: this backend broadcasts pet/cron/sessions.changed, so clients can demote legacy
         # polls to backstops. replay_epoch lets reconnecting clients detect a backend restart and reset
         # their per-session seq watermarks (event_replay). resumed_handshake: this socket's authority
         # answers client.hello, the capabilities call and every session's replay in ONE round trip.
+        ready_payload: dict = {
+            "skin": skin_payload, "skin_etag": transport.skin_etag, "change_events": True, "heartbeat": True,
+            "replay_epoch": replay_epoch(), "resumed_handshake": transport.has_session_authority,
+            **({"session_authority": True} if authority_connection is not None else {}),
+        }
+        if transport.host_scoped:
+            # ``skin`` is the socket's own scope home: the launch home, or a Webapp ticket's profile.
+            ready_payload["skin_profile"] = server._profile_name_for_watched_home(  # ty: ignore[missing-attribute]
+                server._watcher_home(), server._launch_home())  # ty: ignore[missing-attribute]
+            # Always sent, even empty: it is the complete set, so a reconnecting client forgets the skin
+            # of a sibling that went back to the stock one while it was away. ``skin_sig`` seeds this
+            # scope home's watcher baseline from the same snapshot as ``skin``: a switch after it is
+            # sent on the next tick, and one it already carries is never repeated.
+            ready_payload["profile_skins"] = await asyncio.to_thread(
+                server.resolve_served_profile_skins, skin_sig)  # ty: ignore[missing-attribute]
         ready_ok = await transport.write_async({
             "jsonrpc": "2.0", "method": "event",
-            "params": {"type": "gateway.ready", "payload": {
-                "skin": skin_payload, "skin_etag": transport.skin_etag, "change_events": True, "heartbeat": True,
-                "replay_epoch": replay_epoch(), "resumed_handshake": transport.has_session_authority,
-                **({"session_authority": True} if authority_connection is not None else {}),
-            }},
+            "params": {"type": "gateway.ready", "payload": ready_payload},
         })
         if ready_ok:
             # Live-apply skins Hermes activates mid-conversation, and track this peer for session-less

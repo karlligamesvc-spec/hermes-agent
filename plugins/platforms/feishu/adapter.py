@@ -90,7 +90,7 @@ from gateway.platforms.base import (
     SUPPORTED_DOCUMENT_TYPES, cache_document_from_bytes_async, cache_image_from_url,
     cache_audio_from_bytes_async, cache_image_from_bytes_async,
 )
-from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome
+from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome, TextBatchKey  # ApexNodes hc-1400
 from gateway.platforms.helpers import caption_is_command, prompt_id_counter, send_chunks
 from .cards import map_chat_type, pop_validated_prompt_state, resolve_source_chat_type, validate_card_action
 from .adapter_choice_cards import FeishuChoiceCardsMixin
@@ -343,9 +343,9 @@ class FeishuGroupRule:
 
 @dataclass
 class FeishuBatchState:
-    events: dict[str, MessageEvent] = field(default_factory=dict)
-    tasks: dict[str, asyncio.Task] = field(default_factory=dict)
-    counts: dict[str, int] = field(default_factory=dict)
+    events: dict[TextBatchKey, MessageEvent] = field(default_factory=dict)  # ApexNodes hc-1400: as the base's maps
+    tasks: dict[TextBatchKey, asyncio.Task] = field(default_factory=dict)
+    counts: dict[TextBatchKey, int] = field(default_factory=dict)
 
 
 # --- Admission: policy types ---
@@ -1625,7 +1625,7 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
             except Exception as exc:
                 logger.debug("[Feishu] Websocket thread exited with error: %s", exc, exc_info=True)
 
-    async def _cancel_pending_tasks(self, tasks: dict[str, asyncio.Task]) -> None:
+    async def _cancel_pending_tasks(self, tasks: dict[TextBatchKey, asyncio.Task]) -> None:  # ApexNodes hc-1400
         pending = [task for task in tasks.values() if task and not task.done()]
         for task in pending:
             task.cancel()
@@ -2605,7 +2605,7 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
         )
 
     @staticmethod
-    async def _delayed_flush(task_map: dict[str, asyncio.Task], key: str, delay: float, flush_now: Any) -> None:
+    async def _delayed_flush(task_map: dict[TextBatchKey, asyncio.Task], key: TextBatchKey, delay: float, flush_now: Any) -> None:  # ApexNodes hc-1400
         """Sleep ``delay`` then flush; drop our own task handle from ``task_map`` (not a successor's)."""
         current_task = asyncio.current_task()
         try:
@@ -2864,13 +2864,13 @@ class FeishuAdapter(FeishuChoiceCardsMixin, FeishuSyntheticEventsMixin, BasePlat
         self._reschedule_batch_task(self._pending_text_batch_tasks, key, self._flush_text_batch)
 
     @staticmethod
-    def _reschedule_batch_task(task_map: dict[str, asyncio.Task], key: str, flush_fn: Any) -> None:
+    def _reschedule_batch_task(task_map: dict[TextBatchKey, asyncio.Task], key: TextBatchKey, flush_fn: Any) -> None:  # ApexNodes hc-1400
         prior_task = task_map.get(key)
         if prior_task and not prior_task.done():
             prior_task.cancel()
         task_map[key] = asyncio.create_task(flush_fn(key))
 
-    def _pop_text_batch(self, key: str) -> Optional[MessageEvent]:
+    def _pop_text_batch(self, key: TextBatchKey) -> Optional[MessageEvent]:  # ApexNodes hc-1400: as the base's
         self._pending_text_batch_counts.pop(key, None)
         return self._pending_text_batches.pop(key, None)
 

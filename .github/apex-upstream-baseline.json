@@ -1,6 +1,9 @@
 {
-  "_comment": "ApexNodes hc-911 (v0.22.2), hc-1203 (v0.23.0), hc-1317 (v0.23.5), hc-1318 (v0.23.6), hc-1344 (v1.0.0): the NousResearch/hermes-agent release this fork last merged. An upstream-sync PR updates tag and commit; diff-based CI gates (code health, supply-chain scan, catalog admission) then also compare against this release, so only what is new against BOTH the fork base and upstream is judged (scripts/ci/upstream_sync_baseline.py). health_allow lists the reviewed union-growth exceptions of THIS sync (upstream growth plus the fork's existing patch in one unit); they apply only while a PR changes this record, so the next sync starts with an empty list.",
-  "tag": "v1.0.0",
-  "commit": "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
-  "health_allow": []
+  "_comment": "ApexNodes hc-911 (v0.22.2), hc-1203 (v0.23.0), hc-1317 (v0.23.5), hc-1318 (v0.23.6), hc-1344 (v1.0.0), hc-1400 (v1.0.4): the NousResearch/hermes-agent release this fork last merged. An upstream-sync PR updates tag and commit; diff-based CI gates (code health, supply-chain scan, catalog admission) then also compare against this release, so only what is new against BOTH the fork base and upstream is judged (scripts/ci/upstream_sync_baseline.py). health_allow lists the reviewed union-growth exceptions of THIS sync (upstream growth plus the fork's existing patch in one unit); they apply only while a PR changes this record, so the next sync starts with an empty list.",
+  "tag": "v1.0.4",
+  "commit": "3158e0779add50282a6fa69e16e4eb2a26a9a623",
+  "health_allow": [
+    {"path": "tests/gateway/test_status.py", "rule": "FILE_LINES", "scope": "<module>", "why": "v1.0.4 added 25 lines to upstream's file (1867 -> 1892); the fork's hc-615/hc-617 connection-failure streak tests (152 lines) were already in it (2019 on the fork base, its cap)"},
+    {"path": "tools/terminal_tool.py", "rule": "FILE_LINES", "scope": "<module>", "why": "v1.0.4 grew upstream's file from 1926 to 1989 lines; the fork's hc-1223 patch (the command's start folder for the task-folder delete rule, 20 lines) was already in it (1946 on the fork base, under the target)"}
+  ]
 }
