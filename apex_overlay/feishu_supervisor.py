@@ -268,7 +268,7 @@ def _stand_down_upstream_ws_watcher(adapter: Any) -> None:
     """
     watcher = getattr(adapter, "_ws_supervisor", None)
     cancel = getattr(watcher, "cancel", None)
-    if cancel is None or watcher.done():
+    if watcher is None or cancel is None or watcher.done():
         return
     cancel()
     logger.info("[Feishu] apex-overlay: upstream websocket watcher stood down; the hc-384 ladder owns rebuilds")
