@@ -83,6 +83,16 @@ _PRE_SANDBOX_HERMES_HOME = os.environ.get("HERMES_HOME", "")
 from hermes_constants import _get_platform_default_hermes_home
 
 _NATIVE_HERMES_PARENT = _get_platform_default_hermes_home().parent
+# ApexNodes hc-1400: a test that clears os.environ (``patch.dict(os.environ, {}, clear=True)``) loses HOME, and
+# Path.home() then falls back to the OS account's home from the password database. That root is not the startup
+# HOME above, so isolated_platform_default below let the real ~/.hermes through (tests/gateway/test_signal.py seeded
+# a Hermes home there). Treat the account home as native too. Guard: tests/apex_overlay/test_cleared_env_home_isolated.py.
+try:
+    import pwd as _pwd
+
+    _ACCOUNT_HERMES_PARENT = Path(_pwd.getpwuid(os.getuid()).pw_dir)
+except (ImportError, KeyError, OSError, AttributeError):  # Windows has no pwd; its default reads LOCALAPPDATA
+    _ACCOUNT_HERMES_PARENT = _NATIVE_HERMES_PARENT
 
 
 def _hermes_home_points_at_production(value: str) -> bool:
@@ -384,7 +394,7 @@ def _hermetic_environment(tmp_path, tmp_path_factory, monkeypatch):
         root = platform_default()
         # Explicit Path.home()/LOCALAPPDATA overrides in individual tests
         # still select their own layout. Suffix changes retain their name.
-        return tmp_path / root.name if root.parent == _NATIVE_HERMES_PARENT else root
+        return tmp_path / root.name if root.parent in (_NATIVE_HERMES_PARENT, _ACCOUNT_HERMES_PARENT) else root
 
     monkeypatch.setattr(
         hermes_constants, "_get_platform_default_hermes_home", isolated_platform_default
@@ -539,6 +549,43 @@ def _reset_foreground_exit_fence():
     yield
     if (fg := sys.modules.get("terminal_backends.environment_foreground")) is not None:
         fg._exit_fenced = False
+
+
+@pytest.fixture(autouse=True)
+def _private_repo_checkout_lock(monkeypatch, tmp_path_factory):
+    """ApexNodes hc-1400: code under test that takes the checkout lock (``cmd_update``, paused-gateway recovery's
+    ``_resume_claimed``) locks THIS repository: its git common dir, shared with every parallel test
+    process and, from a linked worktree, the live install. Give each test its own lock file for this
+    repo, in every test directory (``tests/hermes_cli/conftest.py`` does the same for its own
+    tests); lock tests on fixture checkouts are unaffected."""
+    from hermes_cli import update_lock
+
+    repo = Path(update_lock.__file__).resolve().parents[1]
+    real = update_lock.checkout_lock_path
+    private = tmp_path_factory.mktemp("checkout-lock") / "hermes-update.lock"
+
+    def checkout_lock_path(install_root=None):
+        root = Path(install_root) if install_root else repo
+        return private if root.resolve() == repo else real(install_root)
+
+    monkeypatch.setattr(update_lock, "checkout_lock_path", checkout_lock_path)
+
+
+@pytest.fixture(autouse=True)
+def _forget_hosted_room_task_progress():
+    """ApexNodes hc-1400: empty the process-wide hosted-room task progress table before and after each test.
+
+    ``tui_gateway.hosted_room_member_activity._progress`` is keyed by ``(room_id, task_id)``, and task ids are
+    derived from the room and source event, so tests that build the same room get the same key. A retry leaves a
+    fencing entry for the next generation, which drops a later test's generation-1 progress in a pooled process.
+    """
+    if (activity := sys.modules.get("tui_gateway.hosted_room_member_activity")) is not None:
+        with activity._progress_lock:
+            activity._progress.clear()
+    yield
+    if (activity := sys.modules.get("tui_gateway.hosted_room_member_activity")) is not None:
+        with activity._progress_lock:
+            activity._progress.clear()
 
 
 @pytest.fixture(autouse=True)

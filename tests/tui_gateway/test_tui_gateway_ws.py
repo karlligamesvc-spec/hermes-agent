@@ -12,6 +12,16 @@ from tui_gateway import ws as ws_mod
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 
 
+@pytest.fixture(autouse=True)
+def _no_change_watcher(monkeypatch):
+    """ApexNodes hc-1400: these tests drive the real ``handle_ws``, which starts the process-wide change
+    watcher; left running it broadcasts into whichever test shares the process next. Guard:
+    tests/apex_overlay/test_change_watcher_not_leaked.py."""
+    from tui_gateway import server as _server
+
+    monkeypatch.setattr(_server, "_ensure_skin_watcher", lambda: None)
+
+
 
 
 def _run_disconnect(monkeypatch, seed):

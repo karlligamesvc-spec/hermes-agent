@@ -6,6 +6,7 @@ import io
 import pytest
 
 from gateway.runtime_ownership import OwnershipConflict, ProfileOwnership
+from hermes_cli import model_switch_providers
 from tui_gateway import entry
 
 
@@ -17,6 +18,7 @@ def _stub_startup(monkeypatch, opened):
     monkeypatch.setattr(entry.server, "_start_backend_heartbeat_refresher", lambda: opened.append("state.db"))
     monkeypatch.setattr(entry.server, "_schedule_startup_orphan_sweep", lambda: None)
     monkeypatch.setattr(entry.server, "_ensure_skin_watcher", lambda: None)
+    monkeypatch.setattr(model_switch_providers, "prewarm_picker_cache_async", lambda: None)  # ApexNodes hc-1400: a background plugin discovery would outlive this test
     monkeypatch.setattr(entry, "handle_spurious_eof", lambda *_a: False)
     monkeypatch.setattr(entry, "_log_exit", lambda reason: opened.append(reason))
     monkeypatch.setattr(entry, "write_json", lambda payload: True)

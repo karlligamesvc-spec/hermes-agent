@@ -1076,7 +1076,7 @@ def test_enforce_session_cap_evicts_oldest_detached_only(server, monkeypatch):
 
 
 @pytest.mark.parametrize("closed_transport", [False, True])
-def test_idle_reaper_rearms_missing_ws_orphan_timer(server, monkeypatch, tmp_path, closed_transport):
+def test_idle_reaper_rearms_missing_ws_orphan_timer(server, monkeypatch, tmp_path, closed_transport, _no_session_boundary_hook):
     """A detached lane cannot keep its lease forever if initial timer setup was lost."""
     from hermes_cli.active_sessions import (
         active_session_registry_snapshot,

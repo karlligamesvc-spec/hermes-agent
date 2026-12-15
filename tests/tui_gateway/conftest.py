@@ -69,3 +69,43 @@ def _join_leaked_turn_workers(monkeypatch):
             thread.join(timeout=max(0.0, deadline - time.monotonic()))
         if time.monotonic() >= deadline and (still := own_workers()):
             pytest.fail(f"turn workers still running at teardown: {[t.name for t in still]}")
+
+
+@pytest.fixture()
+def _no_session_boundary_hook(server, monkeypatch):
+    """ApexNodes hc-1400: stub the session-boundary hook for a test that reaps a session through the real server.
+    The hook runs plugin discovery on the reaper's thread, which outlives the test and claims the bundled plugins'
+    module names for the next test in the same process. Not autouse: only the tests that ask for it lose the hook.
+    ``server`` is the requesting module's own fixture, so this patches the module that test drives.
+    Guard: tests/apex_overlay/test_plugin_namespace_not_leaked.py."""
+    monkeypatch.setattr(server, "_notify_session_boundary", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
+def _stop_notification_pollers_after_each_test():
+    """ApexNodes hc-1400: stop every session notification poller a test left behind, after the test has run.
+
+    ``server._init_session`` starts a ``tui-notif-poller-<sid>`` daemon thread. Its ticks open the session store
+    through ``persistence_assembly`` looked up at call time, so a poller left by one test lands in whichever test
+    shares the process next (seen as a wrong ``db_path`` in test_session_delete_rpc). Same teardown as
+    test_tui_gateway_server.py's ``_reap_leaked_notification_pollers``, for every file here: set each stop event
+    that is still clear, then join the live threads on one shared 3 s budget.
+    Guard: tests/apex_overlay/test_notification_poller_not_leaked.py."""
+    yield
+    server = sys.modules.get("tui_gateway.server")
+    if server is None:
+        return
+    registry = getattr(server, "_notification_pollers", None)
+    if registry is None:
+        return
+    pollers = list(registry)
+    for stop, _thread in pollers:
+        if not stop.is_set():
+            stop.set()
+    deadline = time.monotonic() + 3.0
+    for _stop, thread in pollers:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        thread.join(timeout=remaining)
+    registry[:] = [(stop, thread) for stop, thread in registry if thread.is_alive()]

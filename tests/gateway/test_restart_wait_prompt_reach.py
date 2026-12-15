@@ -325,6 +325,7 @@ async def test_restart_wait_lets_a_webapp_tab_dial_back_in_to_answer_the_parked_
     from tests.waiting import async_wait_until
     from tui_gateway import server as tui_server
 
+    monkeypatch.setattr(tui_server, "_ensure_skin_watcher", lambda: None)  # ApexNodes hc-1400: a real handle_ws starts the process-wide change watcher; it would outlive this test
     web = serve_webapp(tmp_path, monkeypatch).server
     runner = SimpleNamespace(_draining=False, _running=True, session_runtime_descriptor={"state": "ready"},
                              session_authority=None)

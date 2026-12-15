@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 
+from hermes_cli import model_switch_providers
 from tui_gateway import entry
 
 
@@ -28,6 +29,7 @@ def test_main_reports_inline_handler_error_and_keeps_reading(monkeypatch):
     monkeypatch.setattr(entry.server, "_start_backend_heartbeat_refresher", lambda: None)
     monkeypatch.setattr(entry.server, "_schedule_startup_orphan_sweep", lambda: None)
     monkeypatch.setattr(entry.server, "_ensure_skin_watcher", lambda: None)
+    monkeypatch.setattr(model_switch_providers, "prewarm_picker_cache_async", lambda: None)  # ApexNodes hc-1400: a background plugin discovery would outlive this test
     monkeypatch.setattr(entry, "handle_spurious_eof", lambda *_args: False)
     monkeypatch.setattr(entry, "write_json", lambda payload: replies.append(payload) or True)
     monkeypatch.setattr(entry, "_append_crash_log", lambda header, dump=None: breadcrumbs.append(header))
