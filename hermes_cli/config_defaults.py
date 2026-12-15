@@ -14,8 +14,8 @@ from hermes_cli.config_schema import (
     RuntimeSection,
     SessionSection,
 )
-from session_rules.automation import DEFAULT_MAX_TURNS as _GOAL_MAX_TURNS
-
+try: from session_rules.automation import DEFAULT_MAX_TURNS as _GOAL_MAX_TURNS  # ApexNodes hc-1400: the fork's /goal
+except ImportError: _GOAL_MAX_TURNS = 250  # turn budget, guarded on its own; a tree without session_rules/ gets upstream's
 try:  # ApexNodes hc-1400: upstream v1.0.4 defaults the fork keeps off (apex_overlay/plugin_auto_update.py,
     # apex_overlay/compaction_prepare_ahead.py); a tree without the overlay gets upstream's.
     from apex_overlay.compaction_prepare_ahead import PREPARE_AHEAD as _PREPARE_AHEAD

@@ -15,8 +15,9 @@
   // upstream Desktop modules (electron/backend-discovery.ts, data-paths.mjs) that the
   // packaged-Desktop smoke harness drives.
   // hc-1203: v0.23.0 added desktop-reused-build-commit.test.ts, which imports the same harness.
+  // hc-1400: v1.0.4's desktop-smoke-launch-failure.test.ts now imports it too (vitest.config.ts already skips it).
   "exclude": [
     "node_modules", "scripts/desktop-smoke-process.ts", "scripts/desktop-smoke.test.ts",
-    "scripts/desktop-reused-build-commit.test.ts"
+    "scripts/desktop-reused-build-commit.test.ts", "scripts/desktop-smoke-launch-failure.test.ts"
   ]
 }

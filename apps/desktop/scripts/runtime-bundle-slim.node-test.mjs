@@ -32,8 +32,10 @@ function listTree(root) {
 
 // Kept on purpose, each for a named reader (see BUNDLE_EXCLUDED_PATHS).
 const KEPT = [
+  'apps/docs/public/api/model-catalog.json',
   'website/static/api/model-catalog.json',
-  'website/docs/user-guide/features/hooks.md',
+  'apps/docs/content/en/user-guide/features/hooks.md',
+  'website/docs/developer-guide/runtime-bundle-release.md',
   'apps/desktop/package.json',
   'apps/desktop/src/main.tsx',
   'apps/shared/package.json',
@@ -44,7 +46,6 @@ const KEPT = [
 const SOURCE_EXCLUDED = [
   'tests/hermes_cli/test_main.py',
   'contributors/emails/someone@example.com',
-  'website/static/img/hermes-agent-banner.png',
   'apps/desktop/docs/qa/hc-820/shot.png',
   'apps/desktop/pr-assets/session-source-folders.png',
 ]
@@ -98,7 +99,9 @@ test('every excluded source path still exists, so no entry is dead', () => {
 
 test('the model catalog seed that hermes reads from the install root stays in the bundle', () => {
   const source = fs.readFileSync(path.join(repoRoot, 'hermes_cli/model_catalog.py'), 'utf8')
-  const seeds = [...source.matchAll(/Path\(project_root\)((?:\s*\/\s*"[^"]+")+)/g)]
+  // hc-1400: upstream v1.0.4 lists the seeds as path-part tuples inside seed_cache_from_checkout.
+  const body = /def seed_cache_from_checkout\([\s\S]*?\n(?=def |\S)/.exec(source)?.[0] ?? ''
+  const seeds = [...body.matchAll(/\(\s*((?:"[^"]+"\s*,\s*)+"[^"]+")\s*,?\s*\)/g)]
     .map(match => [...match[1].matchAll(/"([^"]+)"/g)].map(part => part[1]).join('/'))
   assert.ok(seeds.length >= 1, 'model_catalog.py no longer seeds from the install root; update this twin')
   for (const rel of seeds) {
@@ -123,10 +126,10 @@ test('documentation that bundled skills cite stays in the bundle', () => {
     for (const entry of fs.readdirSync(path.join(repoRoot, dir), { recursive: true, withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.endsWith('.md')) continue
       const text = fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8')
-      for (const match of text.matchAll(/\bwebsite\/docs\/[\w./-]*\w/g)) cited.add(match[0])
+      for (const match of text.matchAll(/\b(?:website|apps)\/docs\/[\w./-]*\w/g)) cited.add(match[0])
     }
   }
-  assert.ok(cited.size >= 1, 'no skill cites website/docs any more; update this twin')
+  assert.ok(cited.size >= 1, 'no skill cites website/docs or apps/docs any more; update this twin')
   for (const rel of cited) assert.ok(!isExcluded(rel), `${rel} is cited by a bundled skill but excluded`)
 })
 

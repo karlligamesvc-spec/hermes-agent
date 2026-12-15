@@ -79,8 +79,9 @@ const AGENT_BROWSER_SPECS = ['agent-browser@^0.26.0', '@askjo/camofox-browser@^1
 
 // hc-951: paths an installed engine never reads. Each was checked against every runtime consumer
 // (Desktop shell, engine CLI/gateway/serve, platform skills, Hypit, the offline fresh install, legacy
-// upgrade and rollback, the release consumer smoke). Kept on purpose: website/static/api (the model
-// catalog seed), website/docs (skills cite it), apps/shared and every workspace package.json (frontend
+// upgrade and rollback, the release consumer smoke). Kept on purpose: apps/docs/public/api and
+// website/static/api (the model catalog seeds), apps/docs and website/docs (skills cite them; upstream
+// v1.0.4 moved the docs site to apps/docs, hc-1400), apps/shared and every workspace package.json (frontend
 // builds reach their installed-engine refusal through the manifests: without web/package.json,
 // `hermes dashboard` would skip its build as if it were done), .runtime/media/ffmpeg (the bundled
 // FFmpeg's corresponding source).
@@ -98,7 +99,6 @@ export function bundleVenvComponent(uvVersion) {
 export const BUNDLE_EXCLUDED_PATHS = Object.freeze([
   'tests', // pytest suite: outside pyproject's packages, imported only by tests/ and evals/
   'contributors', // upstream CI attribution map (scripts/audit_pr_attribution.py)
-  'website/static/img', // docs-site images
   'apps/desktop/docs', // Desktop QA evidence
   'apps/desktop/pr-assets', // PR screenshots
   '.runtime/node/include', // C headers: official Node sends node-gyp to its headersUrl, never here

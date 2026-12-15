@@ -49,6 +49,9 @@ SKIPS: dict[str, tuple[str, ...]] = {
     # hc-1400: v1.0.4 splits upstream's Desktop core Playwright specs (apps/desktop/e2e/core/*.spec.ts) into
     # shards and checks the real suite partitions completely; APEX carries no e2e/core suite.
     "tests/ci/test_playwright_shards.py::test_real_suite_partitions_completely_from_the_checkout": ("apps/desktop/e2e/core",),
+    # hc-1400: the same suite's shard runner (scripts/ci/playwright_shards.py) must find a spec for every shard;
+    # with no e2e/core suite it prints "shard 1/10 has no specs".
+    "tests/ci/test_e2e_desktop_core_sharding.py::test_every_core_spec_runs_in_exactly_one_parallel_shard": ("apps/desktop/e2e/core",),
     # Upstream's Desktop build runs scripts/build/desktop.mjs from its electron-builder config;
     # APEX's build is apps/desktop's own package.json pipeline.
     "tests/ci/test_update_ci_routing.py::test_desktop_build_scripts_start_the_desktop_update_suite": ("apps/desktop/electron-builder.config.cjs",),
