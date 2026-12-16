@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { ModelAssignmentRequest, ModelAssignmentResponse } from '@/types/hermes'
@@ -29,6 +31,12 @@ import { DOMESTIC_PROVIDER_SLUGS, isPickerVisibleProvider, MANAGED_PROVIDER_SLUG
  * here, not read from own-key-presets.json, so a typo in the table goes red.
  * tests/apex_overlay/test_own_key_presets.py checks the same addresses through
  * the real engine.
+ *
+ * hc-1359: every preset's models, in order (the first is the one the page fills
+ * in), as each vendor's model page listed them on 2026-12-10. The web's own-key
+ * forms offer the same seven presets with the same models; apex-nodes
+ * tests/test_hc1359_own_key_presets_parity.py writes out the same table, and
+ * both pin TABLE_DIGEST below.
  */
 const VENDOR_TABLE = [
   {
@@ -38,7 +46,9 @@ const VENDOR_TABLE = [
     keyEnv: 'ALIBABA_TOKEN_PLAN_CN_API_KEY',
     baseUrlEnv: 'ALIBABA_TOKEN_PLAN_CN_BASE_URL',
     baseUrl: 'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
-    defaultModel: 'qwen3.7-plus',
+    // Aliyun's 效果 / 均衡 / 成本 picks, then the plan's DeepSeek and GLM. `auto` takes no
+    // tool_choice; qwen3.7-max and qwen3.8-max are still on the plan and can be typed in.
+    models: ['qwen4-max', 'qwen3.7-plus', 'qwen3.8-flash', 'deepseek-v4-pro', 'glm-5.4'],
     plan: true
   },
   {
@@ -48,7 +58,7 @@ const VENDOR_TABLE = [
     baseUrlEnv: 'TOKENPLAN_BASE_URL',
     // The Anthropic-shaped address: the engine speaks Anthropic Messages to this provider.
     baseUrl: 'https://tokenhub.tencentmaas.com/plan/anthropic',
-    defaultModel: 'tc-code-latest',
+    models: ['tc-code-latest', 'glm-5.4', 'kimi-k3.1-pro', 'deepseek-v4-pro-0813', 'minimax-m4', 'hy4'],
     plan: true
   },
   {
@@ -58,7 +68,8 @@ const VENDOR_TABLE = [
     baseUrlEnv: 'KIMI_BASE_URL',
     // The Anthropic-shaped address: the engine's Kimi Code route appends /v1/messages itself.
     baseUrl: 'https://api.kimi.com/coding',
-    defaultModel: 'kimi-for-coding',
+    // k3 and k3-256k leave the plan on 2026-12-18.
+    models: ['k3.1-pro', 'kimi-for-coding'],
     plan: true
   },
   {
@@ -67,7 +78,7 @@ const VENDOR_TABLE = [
     keyEnv: 'GLM_API_KEY',
     baseUrlEnv: 'GLM_BASE_URL',
     baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4',
-    defaultModel: 'glm-5.3',
+    models: ['glm-5.4', 'glm-5.3', 'glm-5.3-flash'],
     plan: true
   },
   {
@@ -76,7 +87,7 @@ const VENDOR_TABLE = [
     keyEnv: 'XIAOMI_API_KEY',
     baseUrlEnv: 'XIAOMI_BASE_URL',
     baseUrl: 'https://token-plan-cn.xiaomimimo.com/v1',
-    defaultModel: 'mimo-v2.6-pro',
+    models: ['mimo-v2.6-pro', 'mimo-v2.6-flash'],
     plan: true
   },
   {
@@ -86,7 +97,7 @@ const VENDOR_TABLE = [
     baseUrlEnv: 'MINIMAX_CN_BASE_URL',
     // The Anthropic-shaped address MiniMax documents for M Plan keys; the engine's default is the older host.
     baseUrl: 'https://api.minimax.cn/anthropic',
-    defaultModel: 'MiniMax-M4',
+    models: ['MiniMax-M4', 'MiniMax-M3.1-Flash'],
     plan: true
   },
   {
@@ -95,10 +106,14 @@ const VENDOR_TABLE = [
     keyEnv: 'DEEPSEEK_API_KEY',
     baseUrlEnv: 'DEEPSEEK_BASE_URL',
     baseUrl: 'https://api.deepseek.com',
-    defaultModel: 'deepseek-flash',
+    models: ['deepseek-flash', 'deepseek-v4-pro'],
     plan: false
   }
 ] as const
+
+/** sha256 of [id, plan, models] for each row above, as compact JSON. The web's twin test pins the
+ *  same digest: when it has to change, the web's presets and that test need the same change. */
+const TABLE_DIGEST = '3c0886fcd32a21007764a8e57c76cb66b746c7f318146dfaceb362b9323e1749'
 
 describe('the own-key presets', () => {
   it('are exactly the vendors the user named, in order', () => {
@@ -111,19 +126,25 @@ describe('the own-key presets', () => {
     expect({
       baseUrl: preset.baseUrl,
       baseUrlEnv: preset.baseUrlEnv,
-      defaultModel: preset.models[0],
       keyEnv: preset.keyEnv,
+      models: preset.models,
       plan: preset.plan,
       provider: preset.provider
     }).toEqual({
       baseUrl: row.baseUrl,
       baseUrlEnv: row.baseUrlEnv,
-      defaultModel: row.defaultModel,
       keyEnv: row.keyEnv,
+      models: row.models,
       plan: row.plan,
       provider: row.provider
     })
     expect(preset.consoleUrl).toMatch(/^https:\/\//)
+  })
+
+  it('are the table the web’s own-key presets are pinned to (hc-1359)', () => {
+    const shared = JSON.stringify(VENDOR_TABLE.map(row => [row.id, row.plan, row.models]))
+
+    expect(createHash('sha256').update(shared).digest('hex')).toBe(TABLE_DIGEST)
   })
 
   it('shows every preset’s provider in the China-first picker (tencent-tokenplan was missing)', () => {

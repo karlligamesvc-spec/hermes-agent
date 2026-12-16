@@ -149,14 +149,14 @@ describe('Settings › 模型 for an APEX account', () => {
       ['KIMI_BASE_URL', 'https://api.kimi.com/coding', 'default']
     ])
     expect(vi.mocked(setModelAssignment).mock.calls).toEqual([
-      [{ model: 'kimi-for-coding', provider: 'kimi-coding', scope: 'main' }, 'default']
+      [{ model: 'k3.1-pro', provider: 'kimi-coding', scope: 'main' }, 'default']
     ])
     expect(vi.mocked(requestGatewayForProfile)).toHaveBeenCalledWith('default', 'config.set', {
       key: 'model',
       session_id: 'live-session',
       value: 'reset'
     })
-    expect(card('own').querySelector('[data-own-key-current]')?.textContent).toBe('Kimi Code · kimi-for-coding')
+    expect(card('own').querySelector('[data-own-key-current]')?.textContent).toBe('Kimi Code · k3.1-pro')
     expect($notifications.get().map(notice => notice.message)).toContain(zh.savedOwn('Kimi Code'))
 
     // 切回: the relay on the default tier alias; the key stays saved for next time.
