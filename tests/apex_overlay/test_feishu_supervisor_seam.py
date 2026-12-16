@@ -782,3 +782,99 @@ async def test_instrumented_upstream_disconnect_sends_the_close_frame(tmp_path, 
     assert closed == ["lark-ws"], "the CLOSE frame must go out once, on the socket's own thread"
     assert ws_loop.is_closed(), "the websocket thread is still running"
     assert adapter._ws_client is None and adapter._ws_future is None and adapter._running is False
+
+
+# ---------------------------------------------------------------------------
+# hc-1389: one owner for the websocket rebuild on upstream v1 (fault injection)
+# ---------------------------------------------------------------------------
+
+async def _real_adapter_after_a_drop(tmp_path, monkeypatch, *, upstream_rebuilds: bool):
+    """The real upstream adapter, instrumented, through its own ``connect()``: the link
+    comes up, then the SDK thread dies (its future fails and ``_conn`` clears). Returns
+    the adapter and every client ``_connect_websocket`` built. Upstream's own watcher
+    rebuilds after ``_ws_restart_backoff``, set here to 0.01 s: when it should, this waits
+    for that rebuild; when it should not, it gives it 0.3 s (30 backoffs) to show up."""
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    import sys
+
+    from gateway.config import PlatformConfig
+
+    upstream_cls = _load_feishu_adapter_cls()
+    # connect() imports the whole lark SDK first (about 10 s); the fake client needs none of it.
+    monkeypatch.setattr(sys.modules[upstream_cls.__module__], "_load_lark_oapi", lambda: True)
+    cls = type("InstrumentedFeishuAdapter", (upstream_cls,), {})
+    assert feishu_supervisor._instrument_feishu_adapter_class(cls) is True
+    adapter = cls(PlatformConfig())
+    adapter._app_id, adapter._app_secret = "cli_hc1389_test", "not-a-secret"
+    adapter._connection_mode = "websocket"
+    adapter._ws_restart_backoff = 0.01
+    loop = asyncio.get_running_loop()
+    built = []
+
+    class _LarkClient:
+        _auto_reconnect = True  # lark's default
+
+        def __init__(self):
+            self._conn = object()
+
+    async def _connect_websocket():
+        built.append(_LarkClient())
+        adapter._ws_client = built[-1]
+        adapter._ws_future = loop.create_future()
+
+    async def _connect_with_retry():
+        await adapter._connect_websocket()
+
+    adapter._connect_websocket = _connect_websocket
+    adapter._connect_with_retry = _connect_with_retry
+    adapter._wire_plugin_handlers = lambda _client: None
+
+    assert await adapter.connect() is True
+    upstream_watcher = adapter._ws_supervisor
+    assert upstream_watcher is not None, "upstream's connect() no longer starts its watcher; recheck hc-1389"
+    await asyncio.sleep(0)
+
+    first_thread = adapter._ws_future
+    built[0]._conn = None
+    first_thread.set_exception(RuntimeError("lark receive loop died"))
+    if upstream_rebuilds:
+        from tests.waiting import async_wait_until
+
+        await async_wait_until(lambda: len(built) == 2, timeout=5, what="upstream's watcher rebuilding the client")
+    else:
+        await asyncio.sleep(0.3)  # health: allow HX013 -- asserts a rebuild does NOT happen; no event marks its absence
+    first_thread.exception()  # retrieved: the test, not the adapter, owns this failure
+    return adapter, built, upstream_watcher
+
+
+@pytest.mark.asyncio
+async def test_hc1389_ladder_is_the_only_rebuild_owner_after_a_drop(tmp_path, monkeypatch):
+    """Reverse: drop ``_stand_down_upstream_ws_watcher`` -> upstream rebuilds a second
+    client with lark's retry on within 0.3 s -> red."""
+    monkeypatch.delenv("FEISHU_WS_SELF_RECONNECT", raising=False)
+    adapter, built, upstream_watcher = await _real_adapter_after_a_drop(tmp_path, monkeypatch, upstream_rebuilds=False)
+    try:
+        assert len(built) == 1, "something besides the hc-384 ladder rebuilt the socket"
+        assert upstream_watcher.cancelled()
+        assert built[0]._auto_reconnect is False
+        assert adapter._websocket_appears_dead() is True, "the ladder must still see the dead link"
+        assert not adapter._ws_supervisor_task.done()
+    finally:
+        await adapter.disconnect()
+
+
+@pytest.mark.asyncio
+async def test_hc1389_revert_lever_leaves_upstreams_watcher_rebuilding(tmp_path, monkeypatch):
+    """Landing check for the injection above: without the ladder, the same drop reaches
+    upstream's rebuild (a second client, lark's retry on)."""
+    monkeypatch.setenv("FEISHU_WS_SELF_RECONNECT", "false")
+    adapter, built, upstream_watcher = await _real_adapter_after_a_drop(tmp_path, monkeypatch, upstream_rebuilds=True)
+    try:
+        assert not upstream_watcher.done()
+        assert len(built) == 2
+        assert built[1]._auto_reconnect is True
+        assert adapter._ws_supervisor_task is None
+    finally:
+        if adapter._ws_future is not None and not adapter._ws_future.done():
+            adapter._ws_future.set_result(None)  # the rebuilt "thread" ends, or disconnect waits 10 s for it
+        await adapter.disconnect()

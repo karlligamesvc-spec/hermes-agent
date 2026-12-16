@@ -154,7 +154,8 @@ def _row_cells(row: Any, columns: list[dict[str, Any]]) -> list[Any]:
 
 def _image_cache_dirs() -> list[Path]:
     """Where the runtime keeps the pictures users send in chat: ``cache/images`` under its home, or
-    ``image_cache`` in an older install, the folders its gateway image cache resolves to."""
+    ``image_cache`` in an older install, the folders its gateway image cache resolves to. From upstream
+    v1 the gateway hands the conversation a kept copy under ``cache/documents/native-inputs/<sha256>/``."""
     try:
         from hermes_constants import get_hermes_home
     except ImportError:  # outside the runtime only a HERMES_HOME someone set names the cache
@@ -164,7 +165,7 @@ def _image_cache_dirs() -> list[Path]:
         home = Path(raw)
     else:
         home = Path(get_hermes_home())
-    return [home / "cache" / "images", home / "image_cache"]
+    return [home / "cache" / "images", home / "image_cache", home / "cache" / "documents" / "native-inputs"]
 
 
 def _attachment_path(text: str) -> str:

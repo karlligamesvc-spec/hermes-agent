@@ -253,6 +253,27 @@ def _disable_sdk_auto_reconnect(adapter: Any) -> None:
         logger.debug("[Feishu] apex-overlay: could not disable SDK auto-reconnect", exc_info=True)
 
 
+def _stand_down_upstream_ws_watcher(adapter: Any) -> None:
+    """hc-1389: one owner for the websocket rebuild while the ladder is armed.
+
+    Upstream v1's ``connect()`` starts its own watcher (``_ws_supervisor`` running
+    ``_supervise_websocket_thread``): once the SDK thread's future completes it waits 5 s
+    and builds a new client with the SDK's auto-reconnect left on. With the SDK retry
+    off, a drop makes the receive loop raise, upstream's exit notify stops the thread,
+    and both that watcher and this ladder would rebuild the same app's socket: two
+    rebuilds, a client the ladder never disabled, and a thread neither tears down.
+    Cancel upstream's watcher (the task only; ``disconnect`` still cancels it again and
+    clears its own attribute). The revert lever ``FEISHU_WS_SELF_RECONNECT=false``
+    never arms the ladder, so upstream's watcher keeps running there.
+    """
+    watcher = getattr(adapter, "_ws_supervisor", None)
+    cancel = getattr(watcher, "cancel", None)
+    if watcher is None or cancel is None or watcher.done():
+        return
+    cancel()
+    logger.info("[Feishu] apex-overlay: upstream websocket watcher stood down; the hc-384 ladder owns rebuilds")
+
+
 # ---------------------------------------------------------------------------
 # Supervisor lifecycle (bound onto the adapter class).
 #
@@ -627,6 +648,8 @@ def _wrap_connect(orig):
                 # socket (_conn is None) instead of a half-alive zombie.
                 _disable_sdk_auto_reconnect(self)
                 self._start_ws_supervisor()
+                if getattr(self, "_ws_supervisor_task", None) is not None:
+                    _stand_down_upstream_ws_watcher(self)
                 logger.info("[Feishu] apex-overlay self-reconnect supervisor armed")
         except Exception:
             # The overlay must never turn a successful connect into a failure.
