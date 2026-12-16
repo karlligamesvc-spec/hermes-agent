@@ -29,6 +29,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # run with -I: the scr
 import catalog_trusted_tier_approval as gate
 
 CATALOG = "plugin-catalog"
+# Upstream's own entry finder, kept here before install() replaces it: a repository that is not a
+# fork still runs it unchanged.
+upstream_gated_entries = gate.gated_entries
 
 
 def _catalog_blobs(fetch: gate.Fetch, repo: str, commit: str) -> dict[str, str]:
@@ -66,7 +69,7 @@ def fork_gated_entries(fetch: gate.Fetch, repo: str, pr: dict) -> list[str]:
     head = pr["head"]["sha"]
     upstream = _upstream_blobs(fetch, repo, head)
     if upstream is None:
-        return gate.upstream_gated_entries(fetch, repo, pr)
+        return upstream_gated_entries(fetch, repo, pr)
     base = gate._get(fetch, f"/repos/{repo}/compare/{pr['base']['sha']}...{head}")["merge_base_commit"]["sha"]
     before, after = _catalog_blobs(fetch, repo, base), _catalog_blobs(fetch, repo, head)
     changed = sorted(path for path, sha in after.items() if before.get(path) != sha)
@@ -86,10 +89,11 @@ def fork_gated_entries(fetch: gate.Fetch, repo: str, pr: dict) -> list[str]:
 
 
 def install() -> None:
-    """Point upstream's verdict at the fork's entry finder (upstream's stays reachable)."""
-    if not hasattr(gate, "upstream_gated_entries"):
-        gate.upstream_gated_entries = gate.gated_entries
-    gate.gated_entries = fork_gated_entries
+    """Point upstream's verdict at the fork's entry finder (upstream's stays in this module)."""
+    # A deliberate monkeypatch: verdict() looks gated_entries up in its module at call time. The two
+    # functions have the same signature; ty types a module function attribute as that one function's
+    # own literal type, so any other function is reported as not assignable.
+    gate.gated_entries = fork_gated_entries  # ty: ignore[invalid-assignment]
 
 
 if __name__ == "__main__":

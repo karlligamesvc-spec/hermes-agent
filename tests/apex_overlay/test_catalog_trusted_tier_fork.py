@@ -89,7 +89,6 @@ class GitHub:
 def _installed(monkeypatch):
     monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
     monkeypatch.setattr(gate, "gated_entries", gate.gated_entries)
-    monkeypatch.delattr(gate, "upstream_gated_entries", raising=False)
     fork_gate.install()
 
 
@@ -110,10 +109,10 @@ def test_an_upstream_sync_larger_than_the_file_cap_passes_when_every_grant_is_up
     assert not any(p.startswith("/repos/o/r/pulls/7/files") for p in api.paths)  # the capped list is never read
 
 
-def test_upstreams_own_gate_fails_the_same_sync_closed():
+def test_upstreams_own_gate_fails_the_same_sync_closed(monkeypatch):
     """What the fork entry point replaces: upstream's finder gates the truncated list and the grant."""
     api = GitHub(SYNC_BASE, SYNC_HEAD, upstream=dict(SYNC_HEAD), changed_files=4563)
-    gate.gated_entries = gate.upstream_gated_entries
+    monkeypatch.setattr(gate, "gated_entries", fork_gate.upstream_gated_entries)  # restored after the test
     state, description = _run(api)
     assert state == "failure" and description.startswith("2 trusted-tier change(s)")
 
