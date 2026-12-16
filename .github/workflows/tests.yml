@@ -12,7 +12,11 @@ on:
         # ubuntu-latest (run 47343614466), and slice 1 hit the job's 30-min limit twice right as it
         # finished green. A slice that times out also skips save-durations, so the duration cache
         # would never learn the new files and the imbalance would repeat.
-        default: 10
+        # ApexNodes hc-1415: 12, was 10. After the v1.0.4 sync (#681) the slowest of the 10 slices
+        # took 27-30 min (runs 49752678049, 49803698325), and slice 5 of a main run hit the 30-min
+        # limit once. The limit stays; with the same spread, 12 slices should bring the slowest to
+        # about 22-24 min.
+        default: 12
       commit:
         description: Commit to test and build. Empty keeps the triggering commit.
         type: string
