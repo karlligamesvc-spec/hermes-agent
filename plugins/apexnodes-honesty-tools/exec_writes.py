@@ -13,6 +13,10 @@ lets it run) and ``browser_exec`` (full Python) can write any file, and their ar
    the lines (file and line number). A message that cannot ride on its own result (the tool raised, the
    call timed out) rides on the session's next tool result, or else on the next turn's context.
 
+hc-1373: a new line in a ``memories/`` file that holds a payment card number (or a security code or
+expiry date that goes with one: ``redact``, the plugin's ``card_redaction``) is undone the same way.
+The message shows those lines with the number already replaced, never the number itself.
+
 Lines already in a file before the call are never judged: old skills stay as they are. Two calls open at
 once (two chats, sub-agents, a script's own terminal call inside execute_code) share one lock for taking,
 checking and undoing; an undo is told to every call still open and rebased into their snapshots, so
@@ -24,6 +28,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import logging
+import os
 import threading
 from pathlib import Path
 from typing import Any, Callable
@@ -39,6 +44,9 @@ EARLIER = "补一句先前的事："
 MAX_WINDOWS = 64
 MAX_SESSIONS = 512
 MAX_LINES = 6
+CARD = "card"  # hc-1373: the problem kind of a line with a card number in a memories/ file
+CARD_HEAD = "没存：这次{label}运行期间写进记忆文件的内容里有支付卡号，这些改动已撤回(其他结果照常):"
+CARD_ADVICE = "卡号、有效期、安全码不要原样写进记忆：要记就只写尾号，写成「[卡号已隐去·尾号1111]」这样;用 memory 工具记时会自动换成这样。"
 
 
 def _sibling(name: str):
@@ -85,12 +93,14 @@ class ExecWrites:
         guard_sessions: dict[str, dict[str, Any]],
         guard_lock: threading.Lock,
         disabled: Callable[[], bool],
+        redact: Callable[[str], str] | None = None,
     ):
         self.evidence_problems = evidence_problems
         self.evidence_block_message = evidence_block_message
         self.guard_sessions = guard_sessions
         self.guard_lock = guard_lock
         self.disabled = disabled
+        self.redact = redact
         self.lock = threading.Lock()
         self.windows: dict[tuple, list[dict[str, Any]]] = {}
         self.undelivered: dict[str, list[tuple[tuple | None, str]]] = {}
@@ -118,14 +128,17 @@ class ExecWrites:
         with self.guard_lock:
             return set().union(*(self.guard_sessions[s]["pages"] for s in sessions if s in self.guard_sessions))
 
-    def _problems(self, change: Any, moved: set[str], opened: set[str]) -> list[tuple[str, int, str]]:
+    def _problems(self, change: Any, moved: set[str], opened: set[str], memories: str) -> list[tuple[str, int, str]]:
         """(kind, line number, line) for the added lines the hc-1036 check refuses. The check reads the whole
-        new text (a legend anywhere makes ✅ mean 官方); its verdict on a line depends only on that line."""
+        new text (a legend anywhere makes ✅ mean 官方); its verdict on a line depends only on that line.
+        In a memories/ file an added line with a card number is a problem too (hc-1373)."""
         added = durable_files.added_lines(change, moved) if change.new_text else set()
         if not added:
             return []
         kinds = {line: kind for kind, line in self.evidence_problems(change.new_text, opened)}
-        numbered = enumerate(change.new_text.splitlines(), 1)
+        numbered = list(enumerate(change.new_text.splitlines(), 1))
+        if self.redact is not None and change.path.startswith(memories + os.sep):
+            kinds.update({line.strip(): CARD for no, line in numbered if no in added and self.redact(line.strip()) != line.strip()})
         return [(kinds[line.strip()], no, line.strip()) for no, line in numbered if no in added and line.strip() in kinds]
 
     def _check(self, window: dict[str, Any]) -> dict[str, Any] | None:
@@ -137,7 +150,7 @@ class ExecWrites:
         # Whoever has a call open may have written these files, so the pages any of them opened count.
         opened = self._opened({window["session"]} | {w["session"] for ws in self.windows.values() for w in ws})
         moved = durable_files.moved_lines(found)
-        problems = {change.path: hits for change in found if (hits := self._problems(change, moved, opened))}
+        problems = {change.path: hits for change in found if (hits := self._problems(change, moved, opened, snapshot.memories))}
         if not problems:
             return None
         undone = durable_files.revert(snapshot, found, new_dirs, set(problems))
@@ -172,21 +185,35 @@ class ExecWrites:
             records = ([record] if record else []) + window["notices"]
         return (self.message(label, records) if records else None), window["late"]
 
+    def _shown(self, problems: list[tuple[str, str, int, str]]) -> list[str]:
+        def text(kind: str, line: str) -> str:
+            return self.redact(line) if kind == CARD and self.redact is not None else line
+
+        shown = [f"- {rel} 第 {no} 行：{text(kind, line).lstrip('-*•# ')[:80]}" for kind, rel, no, line in problems[:MAX_LINES]]
+        if len(problems) > MAX_LINES:
+            shown.append(f"- ……还有 {len(problems) - MAX_LINES} 行")
+        return shown
+
     def message(self, label: str, records: list[dict[str, Any]]) -> str:
         problems = [problem for record in records for problem in record["problems"]]
         opened = set().union(*(record["opened"] for record in records))
-        # The why and the how are exactly what a refused skill_manage says (hc-1036 evidence_block_message).
-        refusal = self.evidence_block_message([(kind, line) for kind, _rel, _no, line in problems], opened)
-        advice = refusal.split("\n有问题的行：")[0].split("\n")[1:]
         files = [
             f"- {item['rel']}({UNDONE[item['kind']] if item['ok'] else '没能撤回，请自己改掉下面那几行'})"
             for record in records for item in record["undone"]
         ]
-        shown = [f"- {rel} 第 {no} 行：{line.lstrip('-*•# ')[:80]}" for _, rel, no, line in problems[:MAX_LINES]]
-        if len(problems) > MAX_LINES:
-            shown.append(f"- ……还有 {len(problems) - MAX_LINES} 行")
-        head = f"没存：这次{label}运行期间写进技能或记忆文件的内容里，有资料的证据等级写高了，这些改动已撤回(其他结果照常):"
-        return "\n".join([head, *files, *advice, "有问题的行：", *shown])
+        evidence = [problem for problem in problems if problem[0] != CARD]
+        cards = [problem for problem in problems if problem[0] == CARD]
+        blocks = []
+        if evidence:
+            # The why and the how are exactly what a refused skill_manage says (hc-1036 evidence_block_message).
+            refusal = self.evidence_block_message([(kind, line) for kind, _rel, _no, line in evidence], opened)
+            advice = refusal.split("\n有问题的行：")[0].split("\n")[1:]
+            head = f"没存：这次{label}运行期间写进技能或记忆文件的内容里，有资料的证据等级写高了，这些改动已撤回(其他结果照常):"
+            blocks.append("\n".join([head, *files, *advice, "有问题的行：", *self._shown(evidence)]))
+        if cards:
+            card_files = [] if evidence else files
+            blocks.append("\n".join([CARD_HEAD.format(label=label), *card_files, CARD_ADVICE, "有问题的行(卡号已隐去):", *self._shown(cards)]))
+        return "\n\n".join(blocks)
 
     # -- messages that missed their own result ----------------------------------------------------------
 
@@ -256,8 +283,8 @@ class ExecWrites:
         return {"context": "\n\n".join(own + earlier)} if own or earlier else None
 
 
-def register(ctx: Any, evidence_problems, evidence_block_message, guard_sessions, guard_lock, disabled) -> ExecWrites:
-    guard = ExecWrites(evidence_problems, evidence_block_message, guard_sessions, guard_lock, disabled)
+def register(ctx: Any, evidence_problems, evidence_block_message, guard_sessions, guard_lock, disabled, redact=None) -> ExecWrites:
+    guard = ExecWrites(evidence_problems, evidence_block_message, guard_sessions, guard_lock, disabled, redact)
     ctx.register_hook("pre_tool_call", guard.before)
     ctx.register_hook("post_tool_call", guard.after)
     ctx.register_hook("transform_tool_result", guard.transform)

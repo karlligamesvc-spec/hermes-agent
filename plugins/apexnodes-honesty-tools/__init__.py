@@ -592,7 +592,9 @@ def _handle_honesty_verify(args: dict, **_kwargs) -> str:
 #    又换了一个这一轮没用过的 model / provider，就拦下，让助手先问用户。同样的设置重试不拦，
 #    用户回了话(新的一轮)再换也不拦。
 # 3. hc-1195 终端、execute_code 这类直接写 skills/、memories/ 的：新增的行过第 1 道，不合格就撤回并照样说(exec_writes.py)。
-# 开关：HONESTY_GUARDS_DISABLE=1 三道都关。
+# 4. hc-1373 写进记忆和技能的支付卡号(连同有效期、安全码)在工具运行前换成「[卡号已隐去·尾号1111]」(memory_redaction.py,
+#    规则在 card_redaction.py,和服务端 app/services/card_redaction.py 逐字节同一份);第 3 道里写进 memories/ 的卡号行撤回。
+# 开关：HONESTY_GUARDS_DISABLE=1 四道都关。
 # --------------------------------------------------------------------------- #
 
 DURABLE_WRITE_TOOLS = frozenset({"skill_manage", "memory", "apex_memory", "memory_ledger"})
@@ -818,6 +820,9 @@ def _on_post_tool_call(
 _spec = importlib.util.spec_from_file_location(f"{__name__}_exec_writes", Path(__file__).with_name("exec_writes.py"))
 exec_writes = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(exec_writes)
+_spec = importlib.util.spec_from_file_location(f"{__name__}_memory_redaction", Path(__file__).with_name("memory_redaction.py"))
+memory_redaction = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(memory_redaction)
 
 
 def register(ctx):
@@ -828,4 +833,6 @@ def register(ctx):
     ctx.register_hook("pre_llm_call", _on_pre_llm_call)
     ctx.register_hook("pre_tool_call", _on_pre_tool_call)
     ctx.register_hook("post_tool_call", _on_post_tool_call)
-    exec_writes.register(ctx, evidence_problems, evidence_block_message, _guard_sessions, _guard_lock, _guards_disabled)
+    redact = memory_redaction.redact_card_data
+    exec_writes.register(ctx, evidence_problems, evidence_block_message, _guard_sessions, _guard_lock, _guards_disabled, redact)
+    memory_redaction.register(ctx, _guards_disabled)

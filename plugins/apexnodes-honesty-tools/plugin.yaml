@@ -1,5 +1,5 @@
 name: apexnodes-honesty-tools
-version: "0.4.0"
+version: "0.5.0"
 description: >-
   Deterministic honesty and ad-compliance check (honesty_verify) for customer-facing text.
   Rules come from the copy-compliance-check skill's graded lexicon (references/ad-lexicon.json,
@@ -10,7 +10,12 @@ description: >-
   hc-1195: what terminal / execute_code / process_manage / browser_exec wrote under skills/ and
   memories/ goes through the same evidence check; a failing skill directory or memory file is put
   back as it was and the tool result says which lines and how to fix them (exec_writes.py).
-  HONESTY_GUARDS_DISABLE=1 turns all three off.
+  hc-1373: payment card numbers (with their expiry dates and security codes) in what memory,
+  apex_memory, memory_ledger, skill_manage and skills/ or memories/ file writes store become
+  「[卡号已隐去·尾号1111]」 before the tool runs (pre_tool_call modify, memory_redaction.py; the rules
+  are card_redaction.py, byte-identical to apex-nodes app/services/card_redaction.py); a card number a
+  command wrote into memories/ is undone like an evidence problem.
+  HONESTY_GUARDS_DISABLE=1 turns all four off.
   Byte-identical to hermes-agent fork plugins/apexnodes-honesty-tools/ (hc-1023).
 provides_tools:
   - honesty_verify
