@@ -13,6 +13,8 @@
  *     src/fonts/README.md lists every font file there with its SHA-256;
  *   - every family a built-in font stack names is left to the OS or bundled
  *     with @font-face, so no face silently depends on the network;
+ *   - every weight a built-in theme used to fetch from Google Fonts is bundled,
+ *     so no theme falls back to a neighbouring weight;
  *   - ThemeProvider adds no stylesheet link, even for a stored theme that still
  *     carries a fontUrl.
  * The built renderer is checked after every build by scripts/assert-dist-built.mjs,
@@ -89,8 +91,14 @@ function* sourceFiles(dir: string, topLevel = false): Generator<string> {
 const stylesPath = join(desktopRoot, 'src', 'styles.css')
 const styles = readFileSync(stylesPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 
+// The CSS weight a face declares ('normal' and a missing descriptor are 400). The
+// font file's own weight class is not used: JetBrains Mono's Bold says 558, Medium 436.
+const fontWeight = (value?: string) => (value?.trim() === 'bold' ? 700 : Number.parseInt(value ?? '', 10) || 400)
+
 const fontFaces = [...styles.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, body]) => ({
   family: /font-family:\s*['"]?([^'";]+?)['"]?\s*;/.exec(body!)?.[1] ?? '(no font-family)',
+  style: /font-style:\s*([a-z]+)/.exec(body!)?.[1] ?? 'normal',
+  weight: fontWeight(/font-weight:\s*([^;]+);/.exec(body!)?.[1]),
   sources: [...body!.matchAll(/url\(\s*['"]?([^'")]+?)['"]?\s*\)/g)].map(([, url]) => url!)
 }))
 
@@ -131,6 +139,15 @@ const LOCAL_FAMILIES = new Set([
   // Linux
   'Noto Color Emoji'
 ])
+
+// The weights the built-in themes fetched from Google Fonts before hc-1412: their
+// fontUrl asked for Courier Prime 400/700, and for JetBrains Mono (midnight) and
+// IBM Plex Mono (ember) 400/500/700.
+const FETCHED_WEIGHTS: Record<string, number[]> = {
+  'Courier Prime': [400, 700],
+  'IBM Plex Mono': [400, 500, 700],
+  'JetBrains Mono': [400, 500, 700]
+}
 
 const familiesOf = (stack: string) =>
   stack
@@ -260,6 +277,25 @@ describe('fonts ship inside the app (hc-1412)', () => {
     }
 
     expect(missing).toEqual({})
+  })
+
+  it('bundles every weight the built-in themes used to fetch', () => {
+    const missing = Object.entries(FETCHED_WEIGHTS).flatMap(([family, weights]) =>
+      weights
+        .filter(
+          weight =>
+            !fontFaces.some(
+              face =>
+                face.family === family &&
+                face.style === 'normal' &&
+                face.weight === weight &&
+                face.sources.some(source => source.startsWith('./fonts/'))
+            )
+        )
+        .map(weight => `${family} ${weight}`)
+    )
+
+    expect(missing).toEqual([])
   })
 
   it('no built-in theme names a font stylesheet', () => {

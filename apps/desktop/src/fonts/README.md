@@ -25,6 +25,13 @@ google/fonts files are taken from https://github.com/google/fonts at commit
 `99c71a05dd6b9e1224bd42d3ecef52ad91f72f65`, byte-for-byte: each file's git blob id
 matches the one that commit lists. Version is the font's name table entry (ID 5).
 
+JetBrains Mono files are the project's own webfonts, taken byte-for-byte from
+https://github.com/JetBrains/JetBrainsMono at commit
+`19371302b95d218af43299bce79ddbddd0bc364d` (`fonts/webfonts/`); the three that were
+already in the repository match that commit's blobs too. Their OS/2 weight class is
+JetBrains' own value (436 for Medium, 558 for Bold), not the CSS weight:
+`src/styles.css` declares them as 500 and 700.
+
 | File                                 | Contents                  | Version | SHA-256                                                            | Source                                                   |
 | ------------------------------------ | ------------------------- | ------- | ------------------------------------------------------------------ | -------------------------------------------------------- |
 | `CourierPrime-Regular.ttf`           | Courier Prime 400         | 3.018   | `72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af` | google/fonts `ofl/courierprime/CourierPrime-Regular.ttf` |
@@ -33,6 +40,7 @@ matches the one that commit lists. Version is the font's name table entry (ID 5)
 | `IBMPlexMono-Medium.ttf`             | IBM Plex Mono 500         | 2.3     | `a9b4c49bb299e05b5f6c481e7fb5e78943d2793249a0c8874ab574a2d1ea6755` | google/fonts `ofl/ibmplexmono/IBMPlexMono-Medium.ttf`    |
 | `IBMPlexMono-Bold.ttf`               | IBM Plex Mono 700         | 2.3     | `ac27abd6450a64dd94467580a02fe6235156d5b92f2926ebbc8e7489df64e0be` | google/fonts `ofl/ibmplexmono/IBMPlexMono-Bold.ttf`      |
 | `JetBrainsMono-Regular.woff2`        | JetBrains Mono 400        | 2.305   | `f1a7a03672cdd494ce0d5543fac6e4360fe22403c6de297fdc2e55a815f7baff` | in the repository since commit 6e41ca956b                |
+| `JetBrainsMono-Medium.woff2`         | JetBrains Mono 500        | 2.305   | `fe1c9099e3ea4123a6216d8a4a31970a2cfc6e9d80056da165012f406c83e219` | JetBrains/JetBrainsMono `fonts/webfonts/` (see above)    |
 | `JetBrainsMono-Bold.woff2`           | JetBrains Mono 700        | 2.305   | `08863c7964612257a90bd821e3127dc5ccb0b5046f881673a1ade5809eb21d0f` | in the repository since commit 6e41ca956b                |
 | `JetBrainsMono-Italic.woff2`         | JetBrains Mono 400 italic | 2.305   | `9f158b85eca345daeee01dfffa602709a905ea08b0cc60dbf6153cbbd97da08f` | in the repository since commit 6e41ca956b                |
 | `public/fonts/OFL-CourierPrime.txt`  | Courier Prime license     | OFL 1.1 | `9a755af092b494944c99f471be6fddd19b006a448fefdc4717e4ee0aa09a97b0` | google/fonts `ofl/courierprime/OFL.txt`                  |

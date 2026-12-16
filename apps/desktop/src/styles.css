@@ -30,7 +30,7 @@
 }
 
 /* JetBrains Mono — bundled terminal font (SIL OFL 1.1, see src/fonts/README.md)
-   so bold/italic share the regular face's metrics instead of squeezing against
+   so medium/bold/italic share the regular face's metrics instead of squeezing against
    a system fallback. */
 @font-face {
   font-family: 'JetBrains Mono';
@@ -38,6 +38,13 @@
   font-weight: 400;
   font-display: swap;
   src: url('./fonts/JetBrainsMono-Regular.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/JetBrainsMono-Medium.woff2') format('woff2');
 }
 @font-face {
   font-family: 'JetBrains Mono';
