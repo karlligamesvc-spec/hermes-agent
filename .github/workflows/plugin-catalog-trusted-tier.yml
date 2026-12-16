@@ -46,6 +46,7 @@ jobs:
           sparse-checkout: |
             .github/actions/retry
             scripts/ci/catalog_trusted_tier_approval.py
+            scripts/ci/apex_catalog_trusted_tier.py
           sparse-checkout-cone-mode: false
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -66,6 +67,8 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           BASE: ${{ github.event.repository.default_branch }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # ApexNodes hc-1413: the fork's entry point runs upstream's gate unchanged, but finds changed
+        # entries from the catalog tree (no 3,000-file cap) and skips entries byte-identical to upstream.
         run: >-
-          python3 -I scripts/ci/catalog_trusted_tier_approval.py
+          python3 -I scripts/ci/apex_catalog_trusted_tier.py
           --sha "$HEAD_SHA" --base "$BASE" --relay-title "$RELAY_TITLE"
