@@ -945,11 +945,20 @@ def asr_direct_upload_threshold_bytes() -> int:
     return ASR_DIRECT_UPLOAD_THRESHOLD_BYTES
 
 
+def _asr_options_form(asr_options: dict[str, Any] | None) -> dict[str, str]:
+    """hc-1375: hotwords and speakers as multipart form fields (hotwords as a JSON list)."""
+    form: dict[str, str] = {}
+    for key, value in (asr_options or {}).items():
+        form[key] = json.dumps(value, ensure_ascii=False) if isinstance(value, (list, dict)) else str(value)
+    return form
+
+
 def transcribe_upload(
     upload_path: Path | str,
     *,
     timeout: float,
     force_refresh: bool | None = None,
+    asr_options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """把一个本地音频文件提交转写(插件转写路径的唯一提交口)。
 
@@ -959,6 +968,8 @@ def transcribe_upload(
     失败;转写本身的业务错误(402/413/429/鉴权)原样抛 :class:`GatewayError`。
     hc-978:两条路都是提交任务再轮询(见 :func:`_transcribe`),``timeout`` 是整次
     转写最多等多久,不再是单个请求的读超时。
+    hc-1375:``asr_options``(``hotwords`` / ``speakers``,调用方给了才有)原样带上;
+    服务端校验、决定用不用,结果里的 ``asr_options`` 说用上了没有。
     """
     source = Path(upload_path)
     size = source.stat().st_size
@@ -968,10 +979,13 @@ def transcribe_upload(
             size,
             timeout=timeout,
             force_refresh=force_refresh,
+            asr_options=asr_options,
         )
         if result is not None:
             return result
-    form_data = None if force_refresh is None else {"force_refresh": str(force_refresh).lower()}
+    form_data = {} if force_refresh is None else {"force_refresh": str(force_refresh).lower()}
+    form_data.update(_asr_options_form(asr_options))
+    form_data = form_data or None
 
     def send(path: str, request_timeout: float) -> dict[str, Any]:
         with open(source, "rb") as fh:
@@ -986,11 +1000,13 @@ def transcribe_media_url(
     *,
     timeout: float,
     force_refresh: bool | None = None,
+    asr_options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """转写一个网关能自己取的 ``media_url``(直传后的 COS 地址,或解析出的直链)。"""
     payload: dict[str, Any] = {"media_url": media_url}
     if force_refresh is not None:
         payload["force_refresh"] = force_refresh
+    payload.update(asr_options or {})
     return _transcribe(
         lambda path, request_timeout: request_json("POST", path, payload, timeout=request_timeout),
         timeout=timeout,
@@ -1371,6 +1387,7 @@ def _transcribe_via_direct_upload(
     *,
     timeout: float,
     force_refresh: bool | None = None,
+    asr_options: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """三跳直传;返回 ``None`` 表示直传通道不可用(调用方回退 multipart)。
 
@@ -1405,7 +1422,7 @@ def _transcribe_via_direct_upload(
     except GatewayError:
         logger.info("asr direct PUT failed after retry; falling back to multipart")
         return None
-    return transcribe_media_url(media_url, timeout=timeout, force_refresh=force_refresh)
+    return transcribe_media_url(media_url, timeout=timeout, force_refresh=force_refresh, asr_options=asr_options)
 
 
 def _put_presigned(put_url: str, source: Path, size: int, *, timeout: float) -> None:

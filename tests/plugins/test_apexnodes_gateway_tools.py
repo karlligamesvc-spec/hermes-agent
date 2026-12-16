@@ -714,6 +714,36 @@ class TestLargeAudioDirectUpload:
         assert result["audio_duration_seconds"] == 900.0
         assert result["cost_cents"] == 90
 
+    def test_hotwords_and_speakers_ride_with_either_upload_and_the_answer_comes_back(
+        self, desktop_env, tiny_threshold, fake_httpx, douyin_mod, monkeypatch, big_clip, tmp_path
+    ):
+        """hc-1375: the large-file hop submits JSON, the small one multipart; both carry the
+        caller's hotwords and speakers, and the server's asr_options lands in the result."""
+        gateway_module = _gateway_module()
+        monkeypatch.setattr(gateway_module, "extract_audio_for_asr", lambda _p: None)
+        used = {"hotwords": 2, "speakers": "auto"}
+        args = {"hotwords": ["小米SU7", " 29.99万 ", ""], "speakers": 0}
+        fake_httpx.responses.extend(
+            [
+                FakeResponse(200, UPLOAD_URL_OK),
+                FakeResponse(200, {}),
+                *asr_job_done({"text": "大文件", "duration_seconds": 900.0, "asr_options": used}),
+            ]
+        )
+        result = _parse(douyin_mod._handle_media_transcribe({"video_path": str(big_clip), **args}))
+        submit = fake_httpx.requests[2]
+        assert submit.json == {"media_url": UPLOAD_URL_OK["media_url"], "hotwords": ["小米SU7", "29.99万"], "speakers": 0}
+        assert result["asr_options"] == used
+
+        fake_httpx.requests.clear()
+        small = tmp_path / "small.mp3"
+        small.write_bytes(b"A" * 8)
+        fake_httpx.responses.extend(asr_job_done({"text": "小文件", "duration_seconds": 3.0, "asr_options": used}))
+        result = _parse(douyin_mod._handle_media_transcribe({"video_path": str(small), **args}))
+        submit = fake_httpx.requests[0]
+        assert submit.files and submit.data == {"hotwords": '["小米SU7", "29.99万"]', "speakers": "0"}
+        assert result["asr_options"] == used
+
     def test_at_threshold_stays_multipart(
         self, desktop_env, tiny_threshold, fake_httpx, douyin_mod, monkeypatch, tmp_path
     ):
