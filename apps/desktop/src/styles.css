@@ -29,14 +29,22 @@
   src: url('../node_modules/@nous-research/ui/dist/fonts/Collapse-Bold.woff2') format('woff2');
 }
 
-/* JetBrains Mono — bundled terminal font (Apache-2.0) so bold/italic share the
-   regular face's metrics instead of squeezing against a system fallback. */
+/* JetBrains Mono — bundled terminal font (SIL OFL 1.1, see src/fonts/README.md)
+   so medium/bold/italic share the regular face's metrics instead of squeezing against
+   a system fallback. */
 @font-face {
   font-family: 'JetBrains Mono';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
   src: url('./fonts/JetBrainsMono-Regular.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/JetBrainsMono-Medium.woff2') format('woff2');
 }
 @font-face {
   font-family: 'JetBrains Mono';
@@ -51,6 +59,46 @@
   font-weight: 400;
   font-display: swap;
   src: url('./fonts/JetBrainsMono-Italic.woff2') format('woff2');
+}
+
+/* Courier Prime and IBM Plex Mono — the monospace faces built-in themes name
+   (SIL OFL 1.1, see src/fonts/README.md). Bundled like every other face, so no
+   theme fetches a font at runtime (hc-1412). Same weights the themes used to
+   load from a web-font stylesheet; italics are synthesized, as they were then. */
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/CourierPrime-Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/CourierPrime-Bold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/IBMPlexMono-Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/IBMPlexMono-Medium.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/IBMPlexMono-Bold.ttf') format('truetype');
 }
 
 @theme inline {
