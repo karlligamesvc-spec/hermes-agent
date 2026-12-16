@@ -34,6 +34,9 @@ class EventKind(str, enum.Enum):
 
     SESSION_STARTED = "session_started"  # data: {"session_id": str} — the round-trip id
     AGENT_MESSAGE = "agent_message"  # assistant text (delta or whole); .text
+    # A piece of a reply still being written, for a driver that also sends the whole
+    # reply as AGENT_MESSAGE once it is finished; .text, data["item_id"] pairs the two.
+    AGENT_MESSAGE_DELTA = "agent_message_delta"
     AGENT_THOUGHT = "agent_thought"  # reasoning / thinking; .text
     TOOL_CALL = "tool_call"  # tool activity began; .tool_name, .tool_call_id, data["input"]
     TOOL_RESULT = "tool_result"  # tool activity ended; .tool_call_id, data["status"|"output"]
@@ -70,6 +73,10 @@ class AgentEvent:
     @classmethod
     def message(cls, text: str) -> AgentEvent:
         return cls(EventKind.AGENT_MESSAGE, text=text)
+
+    @classmethod
+    def message_delta(cls, text: str, *, item_id: str) -> AgentEvent:
+        return cls(EventKind.AGENT_MESSAGE_DELTA, text=text, data={"item_id": item_id})
 
     @classmethod
     def thought(cls, text: str) -> AgentEvent:
