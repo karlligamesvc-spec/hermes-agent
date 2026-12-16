@@ -21,7 +21,8 @@ A turn is unattended (``unattended_origin``) when:
   * its platform is ``cron``, ``webhook`` or ``msgraph_webhook``;
   * ``HERMES_CRON_SESSION`` is bound (a cron job, and the subagents it starts: they copy the context);
   * Hermes produced its input itself (``bound_turn_origin``: ``process_notification``,
-    ``delegation_result``; only where the engine has it).
+    ``delegation_result``, ``kanban_wake``; only where the engine has it). The engine lists them in
+    ``gateway.platforms.event.TURN_ORIGINS``; a fork test fails when it names one missing here.
 Not unattended: ``api_server`` without the marker (the cloud's Feishu chats come in through it),
 the IM platforms, the Desktop chat, the CLI and ``-q``.
 
@@ -73,7 +74,7 @@ PUBLISH_TOOLS = frozenset({
 GATED_TOOLS = SPEND_TOOLS | PUBLISH_TOOLS
 
 UNATTENDED_PLATFORMS = frozenset({"cron", "webhook", "msgraph_webhook"})
-HERMES_TURN_ORIGINS = frozenset({"process_notification", "delegation_result"})
+HERMES_TURN_ORIGINS = frozenset({"process_notification", "delegation_result", "kanban_wake"})
 ORIGIN_APEX_SCHEDULER = "apex_scheduler"
 
 _MAX_TURNS = 512

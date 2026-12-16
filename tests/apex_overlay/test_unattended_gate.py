@@ -32,7 +32,7 @@ from hermes_cli.plugins import PluginContext, PluginManager, PluginManifest
 ROOT = Path(__file__).resolve().parents[2]
 # apex-nodes app/runtime_plugins/apexnodes-unattended-gate/gate.py pins the same hash: change both
 # files together, then both constants.
-GATE_SHA256 = "3a08a8d907098017dc2faccfe5c02efdbad7e6b6b6a0827cc26c32f48983bd6b"
+GATE_SHA256 = "7be5ce239298aa88599a9845bce2b646f3392a71e875cf48dcf51306a554a0be"
 
 
 def test_the_gate_is_the_cloud_twin_byte_for_byte():
@@ -60,9 +60,11 @@ def engine(monkeypatch):
     return manager, hits
 
 
-def _turn(tool: str, *, platform: str, session_id: str = "", cron: bool = False, origin: str = "") -> tuple[str, list]:
+def _turn(tool: str, *, platform: str, session_id: str = "", cron: bool = False, origin: str = "",
+          event: object = None) -> tuple[str, list]:
     """One turn as the agent loop runs it: pre_llm_call, then one tool call. Runs in its own context
-    (the cron runner binds HERMES_CRON_SESSION as a ContextVar, a gateway turn binds its event)."""
+    (the cron runner binds HERMES_CRON_SESSION as a ContextVar, a gateway turn binds its event).
+    ``event``: a real MessageEvent, bound the way gateway/run.py binds a turn's event."""
     from gateway.session_context import _SESSION_TURN_EVENT, _VAR_MAP
 
     ran: list = []
@@ -76,6 +78,10 @@ def _turn(tool: str, *, platform: str, session_id: str = "", cron: bool = False,
             _VAR_MAP["HERMES_CRON_SESSION"].set("1")
         if origin:
             _SESSION_TURN_EVENT.set(type("Event", (), {"turn_origin": lambda self: origin})())
+        if event is not None:
+            from gateway.session_context import set_session_vars
+
+            set_session_vars(platform=platform, turn_event=event)
         turn_id = uuid.uuid4().hex
         sid = session_id or f"20261210_{uuid.uuid4().hex[:6]}"
         plugins.invoke_hook("pre_llm_call", session_id=sid, task_id="t1", turn_id=turn_id, user_message="…",
@@ -105,6 +111,63 @@ def test_an_unattended_turn_cannot_generate_video(engine, platform, cron, origin
     # …and was blocked before the registry: nothing ran, the model is told why.
     assert ran == []
     assert "generate_video 没有执行" in result
+
+
+def _kanban_wake(producer: str):
+    """A Kanban card's terminal event waking the session subscribed to it, as the engine builds it:
+    gateway/wake.py names the event itself; a wake committed to the session FIFO is restored with
+    the origin its row's identity names (gateway/session_automation.py)."""
+    from gateway.config import Platform
+    from gateway.platforms.event import MessageEvent, MessageType
+    from gateway.session import SessionSource
+    from gateway.session_automation import restore_origin
+
+    event = MessageEvent(text="卡片「新品短视频」完成了", message_type=MessageType.TEXT,
+                         source=SessionSource(platform=Platform("feishu"), chat_id="oc_1"), internal=True)
+    if producer == "deliver_wake":
+        event.set_turn_origin("kanban_wake")
+    else:
+        restore_origin(event, {"identity": json.dumps(["kanban-wake", "card-1", 1])})
+    return event
+
+
+@pytest.mark.parametrize("producer", ["deliver_wake", "restored_admission"])
+@pytest.mark.parametrize("tool", ["generate_video", "feishu_doc_write"], ids=["spend", "publish"])
+def test_a_kanban_wake_turn_cannot_spend_or_publish(engine, producer, tool):
+    _, hits = engine
+    event = _kanban_wake(producer)
+    assert event.turn_origin() == "kanban_wake"  # landed: the engine named the producer
+    result, ran = _turn(tool, platform="feishu", event=event)
+    assert hits == [tool]
+    assert ran == []
+    assert f"{tool} 没有执行" in result
+
+
+def test_the_same_wake_event_without_its_producer_still_runs(engine):
+    """Positive control: binding the event is not what blocks; its producer is."""
+    _, hits = engine
+    event = _kanban_wake("deliver_wake")
+    event.clear_turn_origin()
+    result, ran = _turn("generate_video", platform="feishu", event=event)
+    assert hits == ["generate_video"] and ran == ["generate_video"]
+    assert json.loads(result) == {"ok": True}
+
+
+def test_every_producer_the_engine_names_makes_its_turn_unattended():
+    """The engine owns the list of producers (``TURN_ORIGINS``; the v1 sync added ``kanban_wake``). One
+    the gate does not know would let that turn spend and publish: this fails when the engine adds one."""
+    from gateway.platforms.event import TURN_ORIGINS, MessageEvent
+    from gateway.session_context import set_session_vars
+
+    def classify(origin: str) -> str:
+        event = MessageEvent(text="…", internal=True)
+        event.set_turn_origin(origin)
+        assert event.turn_origin() == origin
+        set_session_vars(platform="feishu", turn_event=event)
+        return unattended_gate.unattended_origin(session_id="20261211_a1b2c3", platform="feishu")
+
+    assert {o: contextvars.copy_context().run(classify, o) for o in TURN_ORIGINS} == {o: o for o in TURN_ORIGINS}
+    assert TURN_ORIGINS <= unattended_gate.HERMES_TURN_ORIGINS
 
 
 @pytest.mark.parametrize("platform", ["tui", "desktop", "cli", "feishu", "weixin", "api_server"])
