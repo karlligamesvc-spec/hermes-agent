@@ -1,0 +1,23 @@
+{
+  "$comment": "Font CDNs the desktop must never load from (hc-1412): unreachable for users in mainland China, and every request hands the user's IP to the CDN. Fonts ship in src/fonts and are declared by @font-face in src/styles.css. Each entry is a host, or a host plus path prefix, matched as plain text. Read by scripts/assert-dist-built.mjs (the built renderer, after every build) and src/themes/bundled-fonts.test.tsx (the source).",
+  "addresses": [
+    "fonts.googleapis.com",
+    "fonts.gstatic.com",
+    "fonts.googleapis.cn",
+    "fonts.gstatic.cn",
+    "fonts.bunny.net",
+    "use.typekit.net",
+    "p.typekit.net",
+    "fast.fonts.net",
+    "api.fontshare.com",
+    "cdn.fontshare.com",
+    "fonts.cdnfonts.com",
+    "fonts.loli.net",
+    "gstatic.loli.net",
+    "fonts.font.im",
+    "fonts.geekzu.org",
+    "cdn.jsdelivr.net/npm/@fontsource",
+    "cdn.jsdelivr.net/fontsource",
+    "unpkg.com/@fontsource"
+  ]
+}

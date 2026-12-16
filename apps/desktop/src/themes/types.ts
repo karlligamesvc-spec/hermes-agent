@@ -4,7 +4,9 @@
  *   colors      — Tailwind color tokens written directly to CSS vars.
  *   darkColors  — optional hand-tuned dark variant (else `colors` is reused
  *                 unchanged for dark, and a synth pass generates light).
- *   typography  — font families + optional stylesheet URL.
+ *   typography  — font families. They render from the OS or from fonts bundled
+ *                 with the app (src/fonts); a theme never names a stylesheet
+ *                 URL (hc-1412).
  *
  * Everything else (layout, sizing, radius, line-height) lives in styles.css.
  * Add new themes in `presets.ts` — no other code changes needed.
@@ -50,8 +52,6 @@ export interface DesktopThemeColors {
 export interface DesktopThemeTypography {
   fontSans: string
   fontMono: string
-  /** Google/Bunny/self-hosted font stylesheet URL. */
-  fontUrl?: string
 }
 
 /**

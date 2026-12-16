@@ -46,8 +46,6 @@ const RETIRED_SKINS = new Set(['nous-light', 'default', 'gold'])
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
-const INJECTED_FONT_URLS = new Set<string>()
-
 const resolveMode = (mode: ThemeMode, systemDark = matchesQuery('(prefers-color-scheme: dark)')): 'light' | 'dark' =>
   mode === 'system' ? (systemDark ? 'dark' : 'light') : mode
 
@@ -241,6 +239,9 @@ function applyTheme(theme: DesktopTheme, mode: 'light' | 'dark') {
 
   const root = document.documentElement
   const c = theme.colors
+  // Font families only. Fonts ship with the app (src/fonts + @font-face in
+  // styles.css); a fontUrl left on a stored or contributed theme is ignored,
+  // never fetched (hc-1412).
   const typo = { ...DEFAULT_TYPOGRAPHY, ...nousTheme.typography, ...theme.typography }
   const rendered = renderedModeFor(c, mode)
   const isDark = rendered === 'dark'
@@ -328,15 +329,6 @@ function applyTheme(theme: DesktopTheme, mode: 'light' | 'dark') {
   } catch {
     // Storage may be unavailable (private mode / quota); the inline script
     // falls back to prefers-color-scheme.
-  }
-
-  if (typo.fontUrl && !INJECTED_FONT_URLS.has(typo.fontUrl)) {
-    const link = document.createElement('link')
-    link.rel = 'stylesheet'
-    link.href = typo.fontUrl
-    link.dataset.hermesThemeFont = 'true'
-    document.head.appendChild(link)
-    INJECTED_FONT_URLS.add(typo.fontUrl)
   }
 }
 

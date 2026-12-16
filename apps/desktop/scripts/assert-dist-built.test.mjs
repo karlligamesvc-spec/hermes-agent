@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'vitest'
 
-import { checkDistBuilt } from '../scripts/assert-dist-built.mjs'
+import { checkDistBuilt, FONT_CDN_ADDRESSES } from '../scripts/assert-dist-built.mjs'
 
 function makeDist(extra) {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-assert-dist-'))
@@ -158,6 +158,84 @@ test('checkDistBuilt fails when the QueryClient context invariant is in multiple
     assert.match(result.error, /@tanstack\/react-query context invariant found in multiple JS assets/)
     assert.match(result.error, /vendor-react-abc123\.js/)
     assert.match(result.error, /session-list-density-def456\.js/)
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true })
+  }
+})
+
+// hc-1412: a theme preset shipped Google Fonts stylesheet URLs, so every launch
+// fetched fonts from fonts.googleapis.com. The built renderer must name no font CDN.
+function makeBuiltDist(extra) {
+  return makeDist(d => {
+    fs.writeFileSync(path.join(d, 'index.html'), '<!doctype html><div id=root></div>', 'utf8')
+    fs.mkdirSync(path.join(d, 'assets'))
+    fs.writeFileSync(path.join(d, 'assets', 'index-abc123.js'), 'console.log(1)', 'utf8')
+    extra(d)
+  })
+}
+
+test('the font CDN list covers Google Fonts', () => {
+  assert.ok(FONT_CDN_ADDRESSES.includes('fonts.googleapis.com'))
+  assert.ok(FONT_CDN_ADDRESSES.includes('fonts.gstatic.com'))
+})
+
+test('checkDistBuilt fails when a JS asset names a font CDN (hc-1412)', () => {
+  const { tempRoot, distDir } = makeBuiltDist(d => {
+    fs.writeFileSync(
+      path.join(d, 'assets', 'context-def456.js'),
+      'const t={fontUrl:`https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap`}',
+      'utf8'
+    )
+  })
+  try {
+    const result = checkDistBuilt(distDir)
+    assert.equal(result.ok, false)
+    assert.match(result.error, /font CDN address in the built renderer/)
+    assert.deepEqual(result.fontCdnHits, [
+      { file: path.join('assets', 'context-def456.js'), address: 'fonts.googleapis.com' }
+    ])
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true })
+  }
+})
+
+test('checkDistBuilt fails on a font CDN in a nested stylesheet or the HTML', () => {
+  const { tempRoot, distDir } = makeBuiltDist(d => {
+    fs.mkdirSync(path.join(d, 'assets', 'css'))
+    fs.writeFileSync(
+      path.join(d, 'assets', 'css', 'theme-9f8e7d.css'),
+      '@font-face{font-family:x;src:url(https://fonts.gstatic.com/s/x/v1/x.woff2)}',
+      'utf8'
+    )
+    fs.writeFileSync(
+      path.join(d, 'index.html'),
+      '<!doctype html><link rel="stylesheet" href="https://fonts.loli.net/css2?family=Inter">',
+      'utf8'
+    )
+  })
+  try {
+    const result = checkDistBuilt(distDir)
+    assert.equal(result.ok, false)
+    assert.deepEqual(result.fontCdnHits.map(hit => `${hit.address} ${hit.file}`).sort(), [
+      `fonts.gstatic.com ${path.join('assets', 'css', 'theme-9f8e7d.css')}`,
+      'fonts.loli.net index.html'
+    ])
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true })
+  }
+})
+
+test('checkDistBuilt ignores source maps and binary assets', () => {
+  const { tempRoot, distDir } = makeBuiltDist(d => {
+    fs.writeFileSync(
+      path.join(d, 'assets', 'index-abc123.js.map'),
+      '{"sourcesContent":["// was fonts.googleapis.com"]}',
+      'utf8'
+    )
+    fs.writeFileSync(path.join(d, 'assets', 'CourierPrime-Regular-1a2b3c.ttf'), 'fonts.googleapis.com', 'utf8')
+  })
+  try {
+    assert.deepEqual(checkDistBuilt(distDir), { ok: true })
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true })
   }
