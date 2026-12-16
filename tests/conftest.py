@@ -83,6 +83,16 @@ _PRE_SANDBOX_HERMES_HOME = os.environ.get("HERMES_HOME", "")
 from hermes_constants import _get_platform_default_hermes_home
 
 _NATIVE_HERMES_PARENT = _get_platform_default_hermes_home().parent
+# ApexNodes hc-1400: a test that clears os.environ (``patch.dict(os.environ, {}, clear=True)``) loses HOME, and
+# Path.home() then falls back to the OS account's home from the password database. That root is not the startup
+# HOME above, so isolated_platform_default below let the real ~/.hermes through (tests/gateway/test_signal.py seeded
+# a Hermes home there). Treat the account home as native too. Guard: tests/apex_overlay/test_cleared_env_home_isolated.py.
+try:
+    import pwd as _pwd
+
+    _ACCOUNT_HERMES_PARENT = Path(_pwd.getpwuid(os.getuid()).pw_dir)
+except (ImportError, KeyError, OSError, AttributeError):  # Windows has no pwd; its default reads LOCALAPPDATA
+    _ACCOUNT_HERMES_PARENT = _NATIVE_HERMES_PARENT
 
 
 def _hermes_home_points_at_production(value: str) -> bool:
@@ -153,6 +163,24 @@ from persistence.sqlite._state.guard import _real_platform_state_root
 # registry were first imported there, each such test would get a copy of its own: stores shared
 # through an earlier copy would be in no registry the session can close at its end.
 from persistence.sqlite import _registry as _shared_store_registry
+
+# ApexNodes hc-1400: v1.0.4's macOS holder scan (persistence/sqlite/_state/darwinfds.py) starts its walk
+# thread while holding its scan lock, and the walk takes that lock again when it ends. Tests that swap the
+# global threading.Thread for an inline runner (server.threading.Thread across tests/tui_gateway/) run the
+# walk inside start(), so on macOS the first state.db writer open deadlocks; pure v1.0.4 hangs the same way.
+# The scan keeps the real Thread class captured here; every other threading name still resolves live.
+# Guard: tests/apex_overlay/test_darwinfds_scan_real_thread.py.
+from persistence.sqlite._state import darwinfds as _darwinfds
+
+
+class _ThreadingWithRealThread:
+    Thread = threading.Thread
+
+    def __getattr__(self, name):
+        return getattr(threading, name)
+
+
+_darwinfds.threading = _ThreadingWithRealThread()
 
 _real_test_root = _real_platform_state_root() or (Path.home() / ".hermes").resolve()
 _guarded_tmp_roots = [_real_test_root]
@@ -366,7 +394,7 @@ def _hermetic_environment(tmp_path, tmp_path_factory, monkeypatch):
         root = platform_default()
         # Explicit Path.home()/LOCALAPPDATA overrides in individual tests
         # still select their own layout. Suffix changes retain their name.
-        return tmp_path / root.name if root.parent == _NATIVE_HERMES_PARENT else root
+        return tmp_path / root.name if root.parent in (_NATIVE_HERMES_PARENT, _ACCOUNT_HERMES_PARENT) else root
 
     monkeypatch.setattr(
         hermes_constants, "_get_platform_default_hermes_home", isolated_platform_default
@@ -504,7 +532,7 @@ def _standalone_serve_keeps_legacy_sessions(request, monkeypatch):
         return
     from hermes_cli import web_server_session_relay
 
-    monkeypatch.setattr(web_server_session_relay, "sessions_mode", lambda: web_server_session_relay.LEGACY)
+    monkeypatch.setattr(web_server_session_relay, "sessions_mode", lambda load=None: web_server_session_relay.LEGACY)
 
 
 # Backward-compat alias — old tests reference this fixture name. Keep it
@@ -521,6 +549,56 @@ def _reset_foreground_exit_fence():
     yield
     if (fg := sys.modules.get("terminal_backends.environment_foreground")) is not None:
         fg._exit_fenced = False
+
+
+@pytest.fixture(autouse=True)
+def _private_repo_checkout_lock(monkeypatch, tmp_path_factory):
+    """ApexNodes hc-1400: code under test that takes the checkout lock (``cmd_update``, paused-gateway recovery's
+    ``_resume_claimed``) locks THIS repository: its git common dir, shared with every parallel test
+    process and, from a linked worktree, the live install. Give each test its own lock file for this
+    repo, in every test directory (``tests/hermes_cli/conftest.py`` does the same for its own
+    tests); lock tests on fixture checkouts are unaffected."""
+    from hermes_cli import update_lock
+
+    repo = Path(update_lock.__file__).resolve().parents[1]
+    real = update_lock.checkout_lock_path
+    private = tmp_path_factory.mktemp("checkout-lock") / "hermes-update.lock"
+
+    def checkout_lock_path(install_root=None):
+        root = Path(install_root) if install_root else repo
+        return private if root.resolve() == repo else real(install_root)
+
+    monkeypatch.setattr(update_lock, "checkout_lock_path", checkout_lock_path)
+
+
+@pytest.fixture(autouse=True)
+def _forget_hosted_room_task_progress():
+    """ApexNodes hc-1400: empty the process-wide hosted-room task progress table before and after each test.
+
+    ``tui_gateway.hosted_room_member_activity._progress`` is keyed by ``(room_id, task_id)``, and task ids are
+    derived from the room and source event, so tests that build the same room get the same key. A retry leaves a
+    fencing entry for the next generation, which drops a later test's generation-1 progress in a pooled process.
+    """
+    if (activity := sys.modules.get("tui_gateway.hosted_room_member_activity")) is not None:
+        with activity._progress_lock:
+            activity._progress.clear()
+    yield
+    if (activity := sys.modules.get("tui_gateway.hosted_room_member_activity")) is not None:
+        with activity._progress_lock:
+            activity._progress.clear()
+
+
+@pytest.fixture(autouse=True)
+def _drop_leaked_skills_hub_path_pins():
+    """Unpin ``tools.skills_hub`` path names (``SKILLS_DIR``, ``LOCK_FILE``, ...) before each test.
+
+    They resolve live via module ``__getattr__``; ``monkeypatch.setattr`` "restores" the value it
+    read as a real attribute, pinning every later test in a pooled process to that test's home.
+    Runs at setup because monkeypatch undoes after any autouse teardown here.
+    """
+    if (hub := sys.modules.get("tools.skills_hub")) is not None:
+        for name in hub._DYNAMIC_PATH_RESOLVERS:
+            hub.__dict__.pop(name, None)
 
 
 @pytest.fixture(autouse=True)
@@ -1338,11 +1416,42 @@ def _stop_in_process_servers_fast():
     socketserver.BaseServer.serve_forever.__defaults__ = (0.05,)
 
 
+def _configure_hypothesis(config) -> None:
+    """Keep Hypothesis hermetic: redirect storage out of the repo root and disable wall-clock deadlines."""
+    try:
+        from hypothesis import settings
+        from hypothesis.configuration import set_hypothesis_home_dir
+    except ImportError:
+        return
+    if not os.environ.get("HYPOTHESIS_STORAGE_DIRECTORY"):
+        storage = config._tmp_path_factory.getbasetemp() / "hypothesis"
+        set_hypothesis_home_dir(str(storage))
+    # Registered after the plugin applied --hypothesis-profile, so it inherits that profile.
+    settings.register_profile(
+        "hermes",
+        database=None,
+        deadline=None,
+        derandomize=True,
+        print_blob=True,
+    )
+    settings.load_profile("hermes")
+
+
 @pytest.hookimpl(trylast=True)  # after _pytest.tmpdir has built config._tmp_path_factory
 def pytest_configure(config):
     """Register markers used by hermetic conftest."""
     _relocate_basetemp_outside_operator_home(config)
     _stop_in_process_servers_fast()
+    _leaked_pythonpath = _drop_hermes_exported_pythonpath()
+    if _leaked_pythonpath:
+        config.issue_config_time_warning(
+            UserWarning(
+                "dropped Hermes-owned PYTHONPATH entries so this run tests the checkout: "
+                + os.pathsep.join(_leaked_pythonpath)
+            ),
+            stacklevel=1,
+        )
+    _configure_hypothesis(config)
     config.addinivalue_line(
         "markers",
         f"{_LIVE_SYSTEM_GUARD_BYPASS_MARK}: bypass the live-system guard "
@@ -1773,6 +1882,54 @@ def _capture_real_hermes_root() -> list[Path]:
 
 
 _REAL_HERMES_ROOT_CANDIDATES = _capture_real_hermes_root()
+
+
+def _hermes_exported_pythonpath(entries: list[str], roots: list[Path]) -> list[str]:
+    """The PYTHONPATH *entries* that resolve inside one of the guarded Hermes *roots*.
+
+    A Hermes-hosted shell exports its own install on PYTHONPATH — the exec kernel hands children
+    ``<install>/hermes-agent`` plus the runtime venv's ``site-packages``, because that interpreter has no
+    editable install — and a pytest started from such a shell inherits them. Every child of a test then
+    searches the production install, and the first read under the guarded home dies with ``TEST BUG: file
+    I/O against the REAL hermes home``, an environment leak that reads as a product bug. Both spellings are
+    resolved, so a short (8.3) form of the same directory is recognised; this checkout is never one of them,
+    because the default install checks the repo out under the home. Nor is a root itself: it holds no package,
+    and ``scripts/run_tests.sh`` puts ``~/.hermes`` there for ``PYTEST_PLUGINS=pytest_live_guard``, which every
+    child pytest of a test inherits and must still import.
+    """
+    owned = {os.path.normcase(os.path.realpath(str(root))) for root in roots}
+    checkout = os.path.normcase(os.path.realpath(str(PROJECT_ROOT)))
+    leaked = []
+    for entry in entries:
+        if not entry:
+            continue
+        form = os.path.normcase(os.path.realpath(entry))
+        if form == checkout:
+            continue
+        if any(form.startswith(root + os.sep) for root in owned):
+            leaked.append(entry)
+    return leaked
+
+
+def _drop_hermes_exported_pythonpath() -> list[str]:
+    """Drop Hermes' own PYTHONPATH entries, keeping a developer's untouched: in ``os.environ`` so tests'
+    children inherit a clean search path, and in ``sys.path`` so this process does not import, and so read,
+    from the guarded home. Returns what went, for the startup warning."""
+    entries = os.environ.get("PYTHONPATH", "").split(os.pathsep)
+    leaked = _hermes_exported_pythonpath(entries, _REAL_HERMES_ROOT_CANDIDATES)
+    if not leaked:
+        return []
+    kept = [entry for entry in entries if entry and entry not in leaked]
+    if kept:
+        os.environ["PYTHONPATH"] = os.pathsep.join(kept)
+    else:
+        os.environ.pop("PYTHONPATH", None)
+    owned = {os.path.normcase(os.path.realpath(entry)) for entry in leaked}
+    sys.path[:] = [entry for entry in sys.path
+                   if os.path.normcase(os.path.realpath(entry)) not in owned]
+    return leaked
+
+
 # Captured before any test can patch sys.platform, HOME or XDG_*: a test that runs the real
 # GUI uninstall or update swap would otherwise delete the developer's own Hermes app. Only the
 # ones present (none on CI runners, so the guard costs nothing there), each literal and resolved.

@@ -10,6 +10,11 @@ from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Optional
 
 
+# ApexNodes hc-1400: upstream v1.0.4 raised the /goal turn budget from 20 to 250; the fork keeps 20, so a goal
+# pauses for the user after 20 unattended turns (apex_overlay/goal_defaults.py). Every budget reader and
+# hermes_cli.config_defaults read DEFAULT_MAX_TURNS; tests/_fixtures/apex_upstream_defaults.py restores
+# upstream's for upstream's own suites.
+UPSTREAM_DEFAULT_MAX_TURNS = 250
 DEFAULT_MAX_TURNS = 20
 
 

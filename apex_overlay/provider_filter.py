@@ -80,6 +80,14 @@ PR / seam-test):
 7. ``hermes_cli.models.provider_model_ids`` — the un-cached live-fetch
    fan-out. ``validate_requested_model`` / ``curated_models_for_provider``
    call it directly, bypassing the patched cached wrapper in (1).
+8. ``hermes_cli.models.fetch_openrouter_models`` — OpenRouter's own catalog
+   read (the remote curated manifest, then the live ``/v1/models`` filter, or
+   a background refresh on the cache-only path). Since upstream v1.0.4
+   (``model_switch_providers._live_or_curated_ids``) the picker reads
+   OpenRouter's row through it *inside* ``list_authenticated_providers``,
+   before (2) drops the row, instead of through (1). It also serves
+   ``curated_models_for_provider("openrouter")`` and ``model_ids()`` (bare
+   model name → OpenRouter slug). Denied → ``[]`` before any fetch.
 
 All patches read the denylist fresh on every call (config can change between
 picker opens), and all are no-ops when the denylist is empty — so on a box
@@ -105,6 +113,7 @@ logger = logging.getLogger(__name__)
 _TARGET_MODELS_MODULE = "hermes_cli.models"
 _TARGET_CACHED_FN = "cached_provider_model_ids"
 _TARGET_PROVIDER_MODEL_IDS_FN = "provider_model_ids"
+_TARGET_OPENROUTER_FETCH_FN = "fetch_openrouter_models"
 _TARGET_SWITCH_MODULE = "hermes_cli.model_switch"
 _TARGET_LIST_FN = "list_authenticated_providers"
 # hc-621 auth/status layer targets.
@@ -451,6 +460,35 @@ def _wrap_provider_model_ids(orig: Callable) -> Callable:
     return wrapper
 
 
+def _wrap_fetch_openrouter_models(orig: Callable) -> Callable:
+    """Short-circuit OpenRouter's own catalog read when OpenRouter is denied.
+
+    Upstream reads OpenRouter's picker row through this function rather than
+    ``cached_provider_model_ids``, so patch 1 never sees it. Unpatched, a denied
+    OpenRouter still fetched its manifest and live ``/v1/models`` (or spawned a
+    background refresh) before patch 2 dropped the row. Same contract as
+    patch 1: denied → ``[]`` before any fetch; the picker then falls back to
+    its static list, which patch 2 drops.
+    """
+
+    @functools.wraps(orig)
+    def wrapper(*args, **kwargs):
+        try:
+            if is_disabled(*_provider_aliases("openrouter")):
+                logger.debug(
+                    "apex_overlay: skipping OpenRouter catalog read for the "
+                    "denied provider (hc-392 denylist)",
+                )
+                return []
+        except Exception:
+            # Never let the overlay break the host path: a failed check reads the catalog as upstream does.
+            logger.debug("apex_overlay: OpenRouter denylist check failed; reading the catalog", exc_info=True)
+        return orig(*args, **kwargs)
+
+    setattr(wrapper, _MARK, True)
+    return wrapper
+
+
 # ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
@@ -471,6 +509,8 @@ _PATCH_TABLE: tuple = (
     (_TARGET_AUTH_MODULE, _TARGET_RESOLVE_CREDS_FN, _wrap_resolve_api_key_provider_credentials),
     # 7 (hc-621): the un-cached live fan-out that bypasses patch 1.
     (_TARGET_MODELS_MODULE, _TARGET_PROVIDER_MODEL_IDS_FN, _wrap_provider_model_ids),
+    # 8: OpenRouter's own catalog read, which the picker uses instead of patch 1 since v1.0.4.
+    (_TARGET_MODELS_MODULE, _TARGET_OPENROUTER_FETCH_FN, _wrap_fetch_openrouter_models),
 )
 
 

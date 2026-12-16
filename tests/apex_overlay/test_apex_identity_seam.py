@@ -238,28 +238,67 @@ def test_the_agents_own_terminal_commands_keep_the_switch():
     assert env.get(single_thread_prompt.SWITCH_ENV) == "1"
 
 
-# ── 4. the realtime voice persona ───────────────────────────────────────────
+# ── 4. the realtime voice persona, on every live engine ─────────────────────
+
+LIVE_ENGINES = ("gpt-live", "grok-live", "gemini-live", "elevenlabs-live")
+HANDOFF_TOOLS = ["ask_hermes", "steer_hermes", "cancel_hermes"]
 
 
-def test_the_voice_persona_carries_apexs_name_in_single_thread_mode(monkeypatch):
+def _sent_to_the_voice_model(engine: str) -> tuple[str, dict[str, str]]:
+    """What ``engine`` hands its voice model at session start: the instructions and {tool name: description}."""
+    from speech.voice import elevenlabs_live, gemini_live, grok_live
+
+    if engine == "gpt-live":  # delegates natively: the persona, no hand-off tools
+        return voice_live.build_session_config()["instructions"], {}
+    if engine == "gemini-live":
+        setup = gemini_live.build_gemini_setup({})
+        tools = setup["tools"][0]["functionDeclarations"]
+        return setup["systemInstruction"]["parts"][0]["text"], {tool["name"]: tool["description"] for tool in tools}
+    session = grok_live.build_session_update({})["session"] if engine == "grok-live" else elevenlabs_live.build_session({})
+    return session["instructions"], {tool["name"]: tool["description"] for tool in session["tools"]}
+
+
+@pytest.mark.parametrize("engine", LIVE_ENGINES)
+def test_every_live_engine_speaks_as_apex_in_single_thread_mode(monkeypatch, engine):
+    upstream, upstream_tools = _sent_to_the_voice_model(engine)
+    assert upstream.startswith(voice_live.LIVE_PERSONA) and "APEX" not in upstream  # switch off: upstream's words
+    _switch(monkeypatch, "APEX_SINGLE_THREAD_ACTIVE")
+
+    instructions, tools = _sent_to_the_voice_model(engine)
+
+    assert instructions.startswith("You are APEX, a calm and friendly voice assistant.")
+    assert re.search(r"\bHermes\b", instructions) is None
+    assert instructions.replace("APEX", "Hermes") == upstream  # only the name changed
+    assert list(tools) == list(upstream_tools) == ([] if engine == "gpt-live" else HANDOFF_TOOLS)  # called by name
+    for name, description in tools.items():
+        assert "Hermes" not in description and description.replace("APEX", "Hermes") == upstream_tools[name]
+        assert name in instructions or engine == "gpt-live"
+
+
+def test_the_users_own_voice_instructions_keep_their_words(monkeypatch):
     assert voice_live.live_instructions({}) == voice_live.LIVE_PERSONA
     _switch(monkeypatch, "APEX_SINGLE_THREAD_ACTIVE")
 
-    persona = voice_live.live_instructions({"instructions": "Speak Chinese."})
+    persona = voice_live.live_instructions({"instructions": "Speak Chinese, and call the agent Hermes."})
 
     assert persona.startswith("You are APEX, a calm and friendly voice assistant.")
-    assert "- APEX agent: a full AI agent with tools" in persona
-    assert "Hermes" not in persona
-    assert persona.endswith("\n\nSpeak Chinese.")
-    assert persona.replace("APEX", "Hermes").removesuffix("\n\nSpeak Chinese.") == voice_live.LIVE_PERSONA
+    assert persona.endswith("\n\nSpeak Chinese, and call the agent Hermes.")
 
 
-def test_a_moved_voice_line_keeps_upstreams_persona(monkeypatch, caplog):
+@pytest.mark.parametrize(("part", "upstream", "log"), [
+    # a line the table renames was reworded upstream
+    ("persona", lambda: voice_live.LIVE_PERSONA.replace("Never hand a status question to Hermes.",
+                                                        "Never pass a status question to Hermes."), "lines moved"),
+    # upstream added a line naming Hermes that the table does not rename yet
+    ("persona", lambda: voice_live.LIVE_PERSONA + " Hermes keeps notes.", "no rename"),
+    ("ask_hermes", lambda: "Hand the request to Hermes.", "lines moved"),
+])
+def test_a_reworded_voice_line_keeps_upstreams_words_and_says_so(monkeypatch, caplog, part, upstream, log):
     _switch(monkeypatch, "APEX_SINGLE_THREAD_ACTIVE")
-    moved = voice_live.LIVE_PERSONA.replace("- Hermes agent:", "- Hermes backend:")
+    text = upstream()
     with caplog.at_level(logging.ERROR, logger="apex_overlay.apex_identity"):
-        assert apex_identity.apex_live_persona(moved) == moved
-    assert "voice persona" in caplog.text
+        assert apex_identity.apex_voice_text(part, text) == text
+    assert f"voice {part}" in caplog.text and log in caplog.text
 
 
 # ── 5. plugin discovery never imports what it patches ───────────────────────

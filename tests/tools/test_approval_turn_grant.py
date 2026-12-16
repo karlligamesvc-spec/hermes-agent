@@ -130,7 +130,7 @@ def test_the_next_turn_asks_again(cards):
 
 def test_a_refusal_in_the_turn_ends_the_grant(cards, monkeypatch):
     """The protected-instruction gate never honours the grant; refusing it there ends the grant."""
-    from tools import file_tools_write_guards as W
+    from tools.builtin.files import guards as W
     monkeypatch.setattr(W, "_protected_instruction_config", lambda: (True, []))
     monkeypatch.setattr(W, "_protected_instruction_reason", lambda path, task_id="default", **kw: "AGENTS.md")
     with _turn("turn-1"):
@@ -143,7 +143,7 @@ def test_a_refusal_in_the_turn_ends_the_grant(cards, monkeypatch):
 
 def test_the_grant_outlasts_a_card_nobody_answered(cards, monkeypatch):
     """A protected-write card that times out (the user is away) does not stop the granted task."""
-    from tools import file_tools_write_guards as W
+    from tools.builtin.files import guards as W
     monkeypatch.setattr(W, "_protected_instruction_config", lambda: (True, []))
     monkeypatch.setattr(W, "_protected_instruction_reason", lambda path, task_id="default", **kw: "AGENTS.md")
     monkeypatch.setattr(approval_context, "_get_approval_timeout", lambda: 0)

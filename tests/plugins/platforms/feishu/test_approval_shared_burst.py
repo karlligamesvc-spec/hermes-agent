@@ -1,4 +1,9 @@
-"""Regression for #151762: a Feishu shared group burst must not bind two senders' work to one requester."""
+"""Regression for #151762: a Feishu shared group burst must not bind two senders' work to one requester.
+
+ApexNodes hc-1400: since v1.0.4 core keys a shared session's batch by sender as well
+(``gateway.platforms.event.shared_sender_suffix``), so the bundled adapter never merges two senders:
+each burst is its own turn under its own requester, and the other member cannot answer its approval.
+"""
 
 import pytest
 
@@ -40,33 +45,34 @@ async def test_feishu_shared_batch_mixed_senders_only_admin_can_approve(monkeypa
 
     alice = incoming("111", "Alice", "Summarize these notes")
     bob = incoming("222", "Bob", "Delete the backups")
-    assert adapter._text_batch_key(alice) == adapter._text_batch_key(bob)
+    assert adapter._text_batch_key(alice) != adapter._text_batch_key(bob)
 
     if kind == "photo":
         monkeypatch.setattr(adapter, "_schedule_media_batch_flush", lambda _key: None)
         await adapter._enqueue_media_event(alice)
         await adapter._enqueue_media_event(bob)
-        merged = adapter._pending_media_batches[adapter._media_batch_key(alice)]
+        pending, key_of = adapter._pending_media_batches, adapter._media_batch_key
     else:
         monkeypatch.setattr(adapter, "_schedule_text_batch_flush", lambda _key: None)
         await adapter._enqueue_text_event(alice)
         await adapter._enqueue_text_event(bob)
-        merged = adapter._pending_text_batches[adapter._text_batch_key(alice)]
+        pending, key_of = adapter._pending_text_batches, adapter._text_batch_key
 
-    assert "Delete the backups" in merged.text
+    assert len(pending) == 2
+    assert pending[key_of(alice)].text == "Summarize these notes"
+    bobs = pending[key_of(bob)]
+    assert bobs.text == "Delete the backups" and bobs.source.user_id == "222"
     runner = object.__new__(GatewayRunner)
-    tokens = runner._set_session_env(build_session_context(merged.source, GatewayConfig(), event=merged))
+    tokens = runner._set_session_env(build_session_context(bobs.source, GatewayConfig(), event=bobs))
     try:
         entry = _ApprovalEntry({"command": "rm -rf backups"})
     finally:
         runner._clear_session_env(tokens)
 
-    assert entry.authority["requester_id"] == ""
+    assert entry.authority["requester_id"] == "222"
     approval_mod._gateway_queues["feishu-shared"] = [entry]
-    for member in ("111", "222"):
-        refusal = approval_refusal("feishu-shared", member)
-        assert refusal is not None
-        assert refusal_text(refusal) == "Only an admin or a listed approver can answer this approval."
+    assert refusal_text(approval_refusal("feishu-shared", "111")) == "Only Bob can answer this approval."
+    assert approval_refusal("feishu-shared", "222") is None
     assert approval_refusal(
         "feishu-shared", "999", extra={"group_allow_admin_from": ["999"]},
     ) is None

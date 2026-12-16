@@ -41,10 +41,22 @@ managed runtimes, before pm is consulted at all. Gating on
 ``HERMES_MANAGED_RUNTIME`` keeps the intent explicit (managed-only) and keeps
 desktop STT behavior at the upstream default at the seam level.
 
-The wrapper is idempotent (``_MARK`` sentinel on the installed function) and
+The passive twin: ``_local_stt_installable``
+==========================================
+Since upstream v1.0.4 (#159425) an *action* (transcription, warm-up) whose
+provider resolution answered ``"none"`` runs Local Whisper anyway when
+``transcriber._local_stt_installable()`` says the install is allowed
+(``transcriber._action_provider``), and only then reaches
+``_try_lazy_install_stt``. On a managed runtime that install never happens,
+so the seam answers that question "no" too: the action provider stays what
+resolution said, as before v1.0.4, instead of picking Local Whisper and
+failing with a hint to set it up in Voice settings. Off a managed runtime it
+delegates unchanged.
+
+The wrappers are idempotent (``_MARK`` sentinel on the installed function) and
 fail-safe — it never raises into the host, and if the managed-env check itself
 misfires it errs toward *delegating* to upstream (the safe, behavior-preserving
-default). ``apply()`` returns False only if the target symbol is missing (the
+default). ``apply()`` returns False only if a target symbol is missing (the
 seam-test turns that into a loud CI failure).
 """
 
@@ -58,6 +70,7 @@ logger = logging.getLogger(__name__)
 
 _TARGET_MODULE = "speech.transcription.transcriber"
 _TARGET_FN = "_try_lazy_install_stt"
+_TARGET_INSTALLABLE_FN = "_local_stt_installable"
 
 # Truthy spellings for the managed-runtime env flag. Mirrors apex_overlay.region
 # / the shell detector's truthy set so behavior is consistent across the overlay.
@@ -80,13 +93,14 @@ def _is_managed_runtime() -> bool:
         return False
 
 
-def _wrap_try_lazy_install_stt(orig):
+def _wrap_try_lazy_install_stt(orig, what: str = "faster-whisper lazy-install"):
     """Return a wrapper that forces False on managed runtimes, else delegates.
 
     On a managed container the faster-whisper download/build must never run
     (OOM risk); returning False makes the local STT provider report unavailable
     so the agent falls back to the platform ASR pipeline. Everywhere else the
-    original upstream implementation is called unchanged.
+    original upstream implementation is called unchanged. ``_local_stt_installable``
+    (may an action install it here?) gets the same wrapper.
     """
 
     @functools.wraps(orig)
@@ -94,8 +108,8 @@ def _wrap_try_lazy_install_stt(orig):
         try:
             if _is_managed_runtime():
                 logger.debug(
-                    "apex_overlay: skipping faster-whisper lazy-install on managed "
-                    "runtime (hc-401/hc-254); platform ASR is the sanctioned path.",
+                    "apex_overlay: refusing %s on managed runtime (hc-401/hc-254); "
+                    "platform ASR is the sanctioned path.", what,
                 )
                 return False
         except Exception:
@@ -107,10 +121,17 @@ def _wrap_try_lazy_install_stt(orig):
     return wrapper
 
 
+#: (attribute of ``speech.transcription.transcriber``, what the managed answer refuses).
+_TARGETS = (
+    (_TARGET_FN, "faster-whisper lazy-install"),
+    (_TARGET_INSTALLABLE_FN, "Local Whisper as an action's provider (its install is refused)"),
+)
+
+
 def apply() -> bool:
     """Install the managed-runtime STT lazy-install guard. Idempotent, fail-safe.
 
-    Returns True when installed (or already present), False if the target symbol
+    Returns True when installed (or already present), False if a target symbol
     is missing (seam-test → hard CI failure). Never raises into plugin discovery.
     """
     global _APPLIED
@@ -121,16 +142,24 @@ def apply() -> bool:
 
     try:
         mod = importlib.import_module(_TARGET_MODULE)
-        orig = getattr(mod, _TARGET_FN)
-        if not getattr(orig, _MARK, False):
-            setattr(mod, _TARGET_FN, _wrap_try_lazy_install_stt(orig))
-    except (ImportError, AttributeError) as exc:
-        logger.error(
-            "apex_overlay: could not patch %s.%s — managed-runtime STT lazy-install "
-            "guard is NOT active. A managed container may OOM lazy-installing "
-            "faster-whisper. Upstream may have renamed/moved it. (%s)",
-            _TARGET_MODULE, _TARGET_FN, exc,
-        )
+    except ImportError as exc:
+        logger.error("apex_overlay: could not import %s — managed-runtime STT lazy-install guard is "
+                     "NOT active. (%s)", _TARGET_MODULE, exc)
+        return False
+    ok = True
+    for attr, what in _TARGETS:
+        orig = getattr(mod, attr, None)
+        if orig is None:
+            logger.error(
+                "apex_overlay: could not patch %s.%s — managed-runtime STT lazy-install "
+                "guard is NOT fully active. A managed container may OOM lazy-installing "
+                "faster-whisper. Upstream may have renamed/moved it.",
+                _TARGET_MODULE, attr,
+            )
+            ok = False
+        elif not getattr(orig, _MARK, False):
+            setattr(mod, attr, _wrap_try_lazy_install_stt(orig, what))
+    if not ok:
         return False
 
     _APPLIED = True

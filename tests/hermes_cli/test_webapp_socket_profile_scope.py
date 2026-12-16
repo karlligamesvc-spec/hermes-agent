@@ -70,6 +70,7 @@ def gateway(tmp_path, monkeypatch):
     monkeypatch.setattr(launch_profile_policy, "_snapshot", None)
     monkeypatch.setattr(server, "_hermes_home", str(launch))
     monkeypatch.setattr(server, "_served_profile_homes", set())
+    monkeypatch.setattr(server, "_ensure_skin_watcher", lambda: None)  # ApexNodes hc-1400: a real handle_ws starts the process-wide change watcher; it would outlive this test
     monkeypatch.setattr(auth, "_RESOLVE_TOKEN_CACHE", {})
     monkeypatch.setattr(nous_billing, "_token_cache", {})
     nous_account.reset_nous_portal_account_info_cache()
@@ -101,6 +102,8 @@ def gateway(tmp_path, monkeypatch):
         response.status = 200
         return response
     monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    monkeypatch.setattr("hermes_cli.nous_billing.open_credentialed_url", urlopen)
+    monkeypatch.setattr("hermes_cli.nous_account.open_credentialed_url", urlopen)
 
     from hermes_cli import mcp_startup
     from hermes_cli.web_routers import chat_ws

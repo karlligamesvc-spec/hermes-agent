@@ -37,6 +37,8 @@ every knockout turned a specific test red, and the restored file is fully green:
 * gate in ``_wrap_resolve_api_key_provider_credentials`` → same test red, plus the copilot-denied case of
   ``test_core_resolves_copilot_without_any_subprocess``
 * gate in ``_wrap_provider_model_ids``         → ``test_denied_provider_model_ids_short_circuits``
+* gate in ``_wrap_fetch_openrouter_models`` (hc-1400, v1.0.4) → ``test_denylisted_provider_makes_no_catalog_fetch_and_no_row``
+  and ``test_openrouter_catalog_read_short_circuits_when_openrouter_is_denied``
 
 Run via ``scripts/run_tests_parallel.py`` (per-file fresh interpreter), not a
 single in-process pytest — R3 regressed precisely because a process-wide
@@ -178,13 +180,15 @@ def test_apply_binds_all_targets_and_is_idempotent():
     # an earlier test in this file already applied.
     provider_filter._APPLIED = False
     assert provider_filter.apply() is True
-    # Patched callables carry our marker — all six targets (hc-1203 retired the copilot token one).
+    # Patched callables carry our marker — all seven targets (hc-1203 retired the copilot token one;
+    # hc-1400 added OpenRouter's own catalog read).
     assert getattr(models.cached_provider_model_ids, provider_filter._MARK, False)
     assert getattr(model_switch.list_authenticated_providers, provider_filter._MARK, False)
     assert getattr(auth.get_auth_status, provider_filter._MARK, False)
     assert getattr(auth.get_api_key_provider_status, provider_filter._MARK, False)
     assert getattr(auth.resolve_api_key_provider_credentials, provider_filter._MARK, False)
     assert getattr(models.provider_model_ids, provider_filter._MARK, False)
+    assert getattr(models.fetch_openrouter_models, provider_filter._MARK, False)
     # Idempotent: second apply is a no-op (and must not double-wrap).
     assert provider_filter.apply() is True
     assert getattr(models.cached_provider_model_ids, provider_filter._MARK, False)
@@ -217,8 +221,25 @@ def _apply_fresh():
     assert provider_filter.apply() is True
 
 
+def _openrouter_catalog_under_the_seam(monkeypatch, ids) -> list:
+    """Stand in for OpenRouter's own catalog read, the one the picker uses for OpenRouter since v1.0.4
+    (``hermes_cli.models.fetch_openrouter_models``: the remote manifest, then live ``/v1/models``).
+    Installed before ``_apply_fresh()``, so the seam wraps the stand-in as it wraps the real read.
+    Returns the list of calls that reached it."""
+    from hermes_cli import models
+
+    calls: list = []
+
+    def fetch_openrouter_models(*args, **kwargs):
+        calls.append(kwargs)
+        return [(mid, "") for mid in ids]
+
+    monkeypatch.setattr(models, "fetch_openrouter_models", fetch_openrouter_models)
+    return calls
+
+
 @patch.dict(os.environ, {"OPENROUTER_API_KEY": "sk-or-test"}, clear=False)
-def test_denylisted_provider_makes_no_catalog_fetch_and_no_row(_denylist):
+def test_denylisted_provider_makes_no_catalog_fetch_and_no_row(_denylist, monkeypatch):
     """openrouter in the denylist → its live catalog is fetched zero times, no row.
 
     OPENROUTER_API_KEY is set, so openrouter *would* be credentialed and fetched
@@ -226,10 +247,14 @@ def test_denylisted_provider_makes_no_catalog_fetch_and_no_row(_denylist):
     is a provider APEX really denies. (hc-1203: the original example, GitHub
     Copilot, left core in v0.23.0 for the ``github-copilot`` labs plugin; the
     picker contract is the same for every provider with a live catalog.)
+    hc-1400: since v1.0.4 the picker reads OpenRouter's row through its own
+    catalog read inside ``list_authenticated_providers``; both that read and the
+    generic per-provider fetcher must stay untouched.
     """
     from hermes_cli import model_switch, models
 
     _denylist("openrouter")
+    curated_reads = _openrouter_catalog_under_the_seam(monkeypatch, ["openai/gpt-5"])
     _apply_fresh()
 
     fetch_mock = MagicMock(return_value=["openai/gpt-5"])
@@ -239,31 +264,32 @@ def test_denylisted_provider_makes_no_catalog_fetch_and_no_row(_denylist):
             current_provider="deepseek", max_models=50,
         )
 
-    assert fetch_mock.call_count == 0, (
+    assert fetch_mock.call_count == 0 and curated_reads == [], (
         "openrouter is denylisted but its live model catalog was still fetched "
-        "— the apex_overlay short-circuit on cached_provider_model_ids didn't "
-        "fire before the live fetch."
+        "— the apex_overlay short-circuit didn't fire before the live fetch."
     )
     slugs = {p["slug"] for p in providers}
     assert "openrouter" not in slugs, f"denylisted openrouter still in picker: {slugs}"
 
 
 @patch.dict(os.environ, {"OPENROUTER_API_KEY": "sk-or-test"}, clear=False)
-def test_empty_denylist_control_provider_appears(_denylist):
+def test_empty_denylist_control_provider_appears(_denylist, monkeypatch):
     """Control: empty denylist + same setup → openrouter DOES surface, from its live catalog.
 
     Proves the suppression in the test above is caused by the denylist (the
-    apex_overlay seam), not by an unrelated reason.
+    apex_overlay seam), not by an unrelated reason. The row must come from the
+    very read the test above watches: if upstream routes OpenRouter's row
+    through another read, this turns red instead of the test above passing on
+    a read nobody makes.
     """
-    from hermes_cli import model_switch, models
+    from hermes_cli import model_switch
 
     _denylist()  # empty denylist
+    live_models = ["openai/gpt-5", "anthropic/claude-sonnet-4.5"]
+    curated_reads = _openrouter_catalog_under_the_seam(monkeypatch, live_models)
     _apply_fresh()
 
-    live_models = ["openai/gpt-5", "anthropic/claude-sonnet-4.5"]
-    fetch_mock = MagicMock(return_value=live_models)
-    with patch("agent.models_dev.fetch_models_dev", return_value={}), \
-         patch.dict(models._PROVIDER_CATALOG_FETCHERS, {"openrouter": fetch_mock}):
+    with patch("agent.models_dev.fetch_models_dev", return_value={}):
         providers = model_switch.list_authenticated_providers(
             current_provider="deepseek", max_models=50,
         )
@@ -274,7 +300,46 @@ def test_empty_denylist_control_provider_appears(_denylist):
         "set) — if it doesn't, the test is no longer proving the denylist is the cause."
     )
     assert row["models"] == live_models
-    assert fetch_mock.call_count >= 1
+    assert len(curated_reads) >= 1
+
+
+def test_openrouter_catalog_read_short_circuits_when_openrouter_is_denied(_denylist, monkeypatch):
+    """The patched ``fetch_openrouter_models`` returns [] while openrouter is denied (also its
+    ``curated_models_for_provider`` and bare-name lookups) and otherwise delegates untouched."""
+    from hermes_cli import models
+
+    _denylist("openrouter")
+    reads = _openrouter_catalog_under_the_seam(monkeypatch, ["openai/gpt-5"])
+    _apply_fresh()
+
+    assert models.fetch_openrouter_models(cache_only=True) == []
+    assert models.curated_models_for_provider("openrouter") == []
+    assert reads == []
+
+    _denylist("copilot")  # something else denied: OpenRouter's read goes through
+    assert models.fetch_openrouter_models(cache_only=True) == [("openai/gpt-5", "")]
+    assert reads == [{"cache_only": True}]
+
+
+def test_openrouter_catalog_read_goes_through_when_the_denylist_check_fails(monkeypatch, caplog):
+    """hc-1400: a failing denylist check never breaks the host path. The catalog is read as upstream
+    reads it, and the failure is logged with its traceback."""
+    import logging
+
+    from hermes_cli import models
+
+    reads = _openrouter_catalog_under_the_seam(monkeypatch, ["openai/gpt-5"])
+    _apply_fresh()
+
+    def unreadable():
+        raise RuntimeError("denylist config unreadable")
+
+    monkeypatch.setattr(provider_filter, "disabled_provider_set", unreadable)
+    with caplog.at_level(logging.DEBUG, logger=provider_filter.logger.name):
+        assert models.fetch_openrouter_models(cache_only=True) == [("openai/gpt-5", "")]
+    assert reads == [{"cache_only": True}]
+    failed = [r for r in caplog.records if "OpenRouter denylist check failed" in r.getMessage()]
+    assert len(failed) == 1 and failed[0].exc_info is not None
 
 
 def test_cached_provider_model_ids_short_circuits_disabled_only(_denylist):

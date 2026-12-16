@@ -96,6 +96,7 @@ gateway.update.starting	"☤ Starting Hermes update… I'll stream progress here
 gateway.update.timed_out	"❌ Hermes update timed out after 30 minutes."
 gateway.usage.reset_wrong_provider	"Banked usage resets are only available on the openai-codex provider. Switch with `/model` first."
 gateway.verbose.mode_log	"⚙️ Tool progress: **LOG** — silent in chat; tool calls written to ~/.hermes/logs/tool_calls.log."
+gateway.voice.channel_pipeline_supervisor	"Voice pipeline: **realtime supervisor (grok)** — instant replies, real work delegated to Hermes."
 platform.discord.approval.question	"Do you want Hermes to run this command?"
 platform.discord.command.reload_skills.description	"Re-scan ~/.hermes/skills/ for new or removed skills"
 platform.discord.command.reset.description	"Reset your Hermes session"

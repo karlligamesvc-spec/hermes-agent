@@ -164,13 +164,14 @@ def test_the_anthropic_sdk_installs_its_extra_on_first_use(monkeypatch):
 
 
 def test_document_reading_installs_its_extra_on_first_use(monkeypatch):
-    from tools import read_extract
+    # v1.0.4 moved tools/read_extract.py into the built-in file tools (#167492), with no compat name.
+    from tools.builtin.files import extract
 
     asked = _record_installs(monkeypatch)
-    monkeypatch.setattr(read_extract, "_anydoc_module", read_extract._ANYDOC_UNSET)
-    monkeypatch.setattr(read_extract, "_anydoc_failed_at", None)
+    monkeypatch.setattr(extract, "_anydoc_module", extract._ANYDOC_UNSET)
+    monkeypatch.setattr(extract, "_anydoc_failed_at", None)
 
-    read_extract._anydoc()
+    extract._anydoc()
     assert asked == ["doc-extract"]
 
 

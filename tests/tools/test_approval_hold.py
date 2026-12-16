@@ -234,7 +234,7 @@ def test_code_tools_without_a_gate_are_held(gateway):
 
 def test_protected_instruction_writes_read_and_feed_the_hold(gateway, monkeypatch):
     """That gate waits on its own (not through _human_decision), so it is bridged explicitly."""
-    from tools import file_tools_write_guards as W
+    from tools.builtin.files import guards as W
     monkeypatch.setattr(W, "_protected_instruction_config", lambda: (True, []))
     monkeypatch.setattr(W, "_protected_instruction_reason", lambda path, task_id="default", **kw: "AGENTS.md")
     gateway.answer = "deny"

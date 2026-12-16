@@ -28,6 +28,24 @@ the fork behaviour it protects, and fails on a stale suite entry.
   installs by itself only when APEX lists it, and the list is empty. Upstream's default-plugin suites build
   their own default entries and test how they are picked, installed, recorded and retried; they run with
   every default allowed.
+* Voice chat mode (hc-1400, ``hermes_cli.config_defaults_voice.APEX_VOICE_CHAT_MODE``): new configs stay on
+  ``chained``. Upstream's step 58 defaults them to ``auto``, which starts a paid live voice engine whenever a
+  vendor credential resolves; its migration suite tests that default and the notice that announces it.
+* The Qwen realtime row (hc-906, ``speech.voice.live_engines.QWEN_REALTIME_MODE``): the fork adds a voice engine
+  to upstream's engine table. Upstream's engine-table suite checks the table row by row, so it runs with
+  upstream's rows only.
+* Plugin auto-update (hc-1400, ``apex_overlay/plugin_auto_update.py``): an unset ``plugins.auto_apply`` is off.
+  Upstream v1.0.4 turned it on, so the gateway's daily plugin check pulls and installs new plugin code nobody
+  asked for; upstream's auto-update suites test that default.
+* Prepared compaction (hc-1400, ``apex_overlay/compaction_prepare_ahead.py``): an unset
+  ``compression.prepare_ahead`` is off. Upstream v1.0.4 writes the next compaction summary ahead, a model call
+  on the user's credit that is often never used; its prepared-compaction suites test the default reading.
+* /goal (hc-1400, ``apex_overlay/goal_defaults.py``): the budget stays 20 turns
+  (``session_rules.automation.DEFAULT_MAX_TURNS``; upstream v1.0.4: 250), and a goal waiting on the user holds
+  until ``/goal resume`` instead of re-checking its blocker with judge calls and resuming itself. Upstream's
+  goal suites run with whichever of the two they test. A test that reads the budget in a gateway it starts as
+  a subprocess cannot be switched from here: :data:`GOAL_BUDGET_SUBPROCESS_SKIPS` skips it while the fork
+  keeps 20.
 
 Registered from pyproject.toml ``addopts`` (``-p tests._fixtures.apex_upstream_defaults``) so
 upstream test files stay byte-identical.
@@ -77,6 +95,62 @@ def _catalog_defaults_install(monkeypatch):
     return own.undo
 
 
+def _voice_chat_mode_auto(monkeypatch):
+    from hermes_cli import config_defaults_voice
+
+    monkeypatch.setitem(config_defaults_voice.VOICE_DEFAULTS, "voice_chat_mode",
+                        config_defaults_voice.UPSTREAM_VOICE_CHAT_MODE)
+
+
+def _upstream_live_engines_only(monkeypatch):
+    from speech.voice import live_engines
+
+    monkeypatch.delitem(live_engines.LIVE_ENGINES, live_engines.QWEN_REALTIME_MODE)
+
+
+def _plugins_auto_apply_on(monkeypatch):
+    from apex_overlay import plugin_auto_update
+    from hermes_cli.config_defaults import DEFAULT_CONFIG
+
+    monkeypatch.setattr(plugin_auto_update, "AUTO_APPLY", plugin_auto_update.UPSTREAM_AUTO_APPLY)
+    monkeypatch.setitem(DEFAULT_CONFIG["plugins"], "auto_apply", plugin_auto_update.UPSTREAM_AUTO_APPLY)
+
+
+def _prepare_ahead_on(monkeypatch):
+    from apex_overlay import compaction_prepare_ahead
+    from hermes_cli.config_defaults import DEFAULT_CONFIG
+
+    upstream = compaction_prepare_ahead.UPSTREAM_PREPARE_AHEAD
+    monkeypatch.setattr(compaction_prepare_ahead, "PREPARE_AHEAD", upstream)
+    monkeypatch.setitem(DEFAULT_CONFIG["compression"], "prepare_ahead", upstream)
+
+
+#: Every module that binds ``session_rules.automation.DEFAULT_MAX_TURNS`` when it loads (the gate test scans the tree).
+GOAL_BUDGET_READERS = ("session_rules.automation", "hermes_cli.goals.manager", "hermes_cli.goals",
+                       "hermes_cli.goals.kanban_loop", "hermes_cli.cli_loops_mixin", "gateway.run_goals",
+                       "tui_gateway.prompt_turn", "tui_gateway.methods_tools")
+
+
+def _goal_budget_upstream(monkeypatch):
+    import importlib
+
+    from hermes_cli.config_defaults import DEFAULT_CONFIG
+    from session_rules import automation
+
+    upstream = automation.UPSTREAM_DEFAULT_MAX_TURNS
+    for name in GOAL_BUDGET_READERS:  # each imported first: one loaded mid-test would keep upstream's past it
+        monkeypatch.setattr(importlib.import_module(name), "DEFAULT_MAX_TURNS", upstream)
+    init = importlib.import_module("hermes_cli.goals.manager").GoalManager.__init__
+    monkeypatch.setattr(init, "__kwdefaults__", {**init.__kwdefaults__, "default_max_turns": upstream})
+    monkeypatch.setitem(DEFAULT_CONFIG["goals"], "max_turns", upstream)
+
+
+def _goal_blocker_rechecks_on(monkeypatch):
+    from apex_overlay import goal_defaults
+
+    monkeypatch.setattr(goal_defaults, "BLOCKER_RECHECKS", goal_defaults.UPSTREAM_BLOCKER_RECHECKS)
+
+
 UPSTREAM_DEFAULT_SUITES = {
     "tests/hermes_cli/test_config_secret_refs.py": _secret_refs_on,
     "tests/hermes_cli/test_set_config_value.py": _secret_refs_on,
@@ -92,6 +166,20 @@ UPSTREAM_DEFAULT_SUITES = {
     "tests/hermes_cli/test_default_plugins.py": _catalog_defaults_install,
     "tests/hermes_cli/test_default_plugins_ensure.py": _catalog_defaults_install,
     "tests/hermes_cli/test_default_plugins_timeout.py": _catalog_defaults_install,
+    "tests/hermes_cli/test_config_migration_58_voice_chat_mode.py": _voice_chat_mode_auto,
+    "tests/speech/test_live_engines.py": _upstream_live_engines_only,
+    "tests/hermes_cli/test_plugins_cadence.py": _plugins_auto_apply_on,
+    "tests/hermes_cli/test_plugins_auto_update.py": _plugins_auto_apply_on,
+    "tests/hermes_cli/test_plugin_auto_update_safety.py": _plugins_auto_apply_on,
+    "tests/hermes_cli/test_dashboard_plugins_update_all.py": _plugins_auto_apply_on,
+    "tests/agent/test_prepared_compaction.py": _prepare_ahead_on,
+    "tests/hermes_cli/test_shared_metrics_prepared_compaction.py": _prepare_ahead_on,
+    "tests/hermes_cli/test_relay_shared_metrics_runtime.py": _prepare_ahead_on,
+    "tests/hermes_cli/test_gateway_automation.py": _goal_budget_upstream,
+    "tests/gateway/test_session_viewer_automation.py": _goal_budget_upstream,
+    "tests/hermes_cli/test_goals.py": _goal_blocker_rechecks_on,
+    "tests/hermes_cli/test_cli_goal_interrupt.py": _goal_blocker_rechecks_on,
+    "tests/tui_gateway/test_session_control.py": _goal_blocker_rechecks_on,
 }
 
 _MOVED_PLATFORM_ROUTE = (
@@ -108,6 +196,18 @@ BUNDLED_PLATFORM_SKIPS: dict[str, tuple[str, str]] = {
                     "test_moved_platform_refusal_keeps_the_whole_install_command_for_a_longest_profile_name")
        for platform in ("weixin", "qqbot", "feishu")},
 }
+# test id -> what it reads the /goal budget through, in a process this plugin does not run in
+GOAL_BUDGET_SUBPROCESS_SKIPS: dict[str, str] = {
+    "tests/gateway/test_session_authoring_commands.py::test_local_goal_kickoff_is_judged_and_continued_by_the_gateway": (
+        "expects upstream's 250-turn budget in the status of a gateway daemon it starts as a subprocess"),
+}
+
+
+def goal_budget_kept() -> bool:
+    """The fork still keeps the 20-turn /goal budget (``session_rules.automation``, standard library only)."""
+    from session_rules import automation
+
+    return automation.DEFAULT_MAX_TURNS != automation.UPSTREAM_DEFAULT_MAX_TURNS
 
 
 def upstream_default_for(path: Path):
@@ -129,6 +229,11 @@ def pytest_collection_modifyitems(config, items):
         entry = BUNDLED_PLATFORM_SKIPS.get(item.nodeid)
         if entry and bundled(entry[0]):
             item.add_marker(pytest.mark.skip(reason=f"ApexNodes hc-1318: the fork bundles {entry[0]}; the test {entry[1]}"))
+        reads = GOAL_BUDGET_SUBPROCESS_SKIPS.get(item.nodeid)
+        if reads and goal_budget_kept():
+            item.add_marker(pytest.mark.skip(reason=(
+                f"ApexNodes hc-1400: the fork keeps a 20-turn /goal budget; the test {reads} "
+                "(tests/apex_overlay/test_upstream_defaults_gate.py pins the fork's)")))
 
 
 @pytest.fixture(autouse=True)

@@ -97,9 +97,11 @@ def _launch_value(module: ModuleType, name: str) -> str | None:
 
 
 class _WithAccountNames(frozenset):
-    """``_GLOBAL_ENV_EXACT`` that also counts a shared account name as process-global while the
-    bound secret scope has no value of its own for it. ``_is_global_env`` reads
-    ``_GLOBAL_ENV_EXACT`` at call time, so every reader sees this."""
+    """``hermes_cli.profile_env._GLOBAL_ENV_EXACT`` that also counts a shared account name as
+    process-global while the bound secret scope has no value of its own for it.
+    ``profile_env.is_global_env`` reads ``_GLOBAL_ENV_EXACT`` at call time, so every reader sees this:
+    ``get_secret`` and each other caller of ``is_global_env`` (``agent.secret_scope._is_global_env``
+    is the same function)."""
 
     current_scope = staticmethod(lambda: None)
 
@@ -113,7 +115,11 @@ class _WithAccountNames(frozenset):
 
 
 def _install_account_env(module: ModuleType) -> bool:
-    exact = getattr(module, "_GLOBAL_ENV_EXACT", None)
+    """*module* is ``agent.secret_scope`` (bound scope, ``_environ_or``); since v1.0.4 the
+    process-global names live in ``hermes_cli.profile_env``, which it imports first."""
+    from hermes_cli import profile_env
+
+    exact = getattr(profile_env, "_GLOBAL_ENV_EXACT", None)
     current_scope = getattr(module, "current_secret_scope", None)
     environ_or = getattr(module, "_environ_or", None)
     if not isinstance(exact, frozenset) or current_scope is None or environ_or is None:
@@ -121,7 +127,7 @@ def _install_account_env(module: ModuleType) -> bool:
     if not isinstance(exact, _WithAccountNames):
         names = _WithAccountNames(exact)
         names.current_scope = current_scope
-        module._GLOBAL_ENV_EXACT = names
+        profile_env._GLOBAL_ENV_EXACT = names
     if not getattr(environ_or, _MARK, False):
 
         @functools.wraps(environ_or)

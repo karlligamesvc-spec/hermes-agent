@@ -65,8 +65,9 @@ def test_actual_provider_configuration_and_model_are_profile_local(homes):
         key, base, settings = voice.resolve_connection()
         assert key == 'configured-worker-key' and base == voice.RELAY_BASE
         assert settings['model'] == 'qwen-audio-3.0-realtime-plus'
-        from speech.voice.live import voice_chat_mode
-        assert voice_chat_mode() == 'qwen-realtime'
+        from speech.voice.live_engines import voice_chat_mode
+        from speech.voice.live_policy import voice_section
+        assert voice_chat_mode(voice_section()) == 'qwen-realtime'
     assert voice.resolve_connection()[2]['model'] == voice.DEFAULT_MODEL
 
 
@@ -251,3 +252,45 @@ def test_status_passes_selected_model_and_only_apex_auth(monkeypatch):
     monkeypatch.setattr(voice.urllib.request, 'urlopen', urlopen)
     assert voice.status()['available'] is True
     assert voice.status()['model'] == 'qwen-audio-3.0-realtime-plus'
+
+
+def _qwen_status(available=True, reason=None):
+    return lambda: {'mode': 'qwen-realtime', 'available': available, 'reason': reason,
+                    'model': voice.DEFAULT_MODEL, 'voice': voice.DEFAULT_VOICE}
+
+
+def test_status_route_mounts_qwen_when_the_profile_selected_it(client, homes, monkeypatch):
+    """The Desktop decides which engine to mount from this answer: qwen-realtime must come back as
+    the mode, as an engine row, and as the flat keys the Desktop voice menu reads."""
+    from hermes_cli.web_server import _SESSION_HEADER_NAME, _SESSION_TOKEN
+    (homes[0] / 'config.yaml').write_text(yaml.safe_dump({'voice': {'voice_chat_mode': 'qwen-realtime'}}))
+    monkeypatch.setattr(voice, 'status', _qwen_status())
+    client.headers[_SESSION_HEADER_NAME] = _SESSION_TOKEN
+    body = client.get('/api/audio/voice-live/status').json()
+    assert (body['selected'], body['mode'], body['available']) == ('qwen-realtime', 'qwen-realtime', True)
+    assert body['model'] == voice.DEFAULT_MODEL and body['voice'] == voice.DEFAULT_VOICE
+    assert body['engines']['qwen-realtime']['available'] is True
+    assert (body['qwen_available'], body['qwen_reason'], body['gpt_available']) == (True, None, False)
+
+
+def test_qwen_is_opt_in_and_opens_only_over_its_socket(monkeypatch):
+    from speech.voice import live_engines
+    monkeypatch.setattr(voice, 'status', _qwen_status())
+    assert 'qwen-realtime' in live_engines.VOICE_CHAT_MODES
+    assert 'qwen-realtime' not in live_engines.AUTO_ORDER
+    assert live_engines.normalize_voice_chat_mode('Qwen_Realtime ') == 'qwen-realtime'
+    assert live_engines.resolve_voice_live_status({'voice_chat_mode': 'auto'})['mode'] != 'qwen-realtime'
+    with pytest.raises(ValueError, match='/api/audio/qwen-realtime'):
+        live_engines.create_live_session(live_engines.LiveSessionRequest(engine='qwen-realtime'))
+
+
+def test_an_unsupported_qwen_model_leaves_the_other_engines_status_intact(monkeypatch):
+    from speech.voice import live_engines
+
+    def broken():
+        raise ValueError('不支持此千问实时语音模型。')
+    monkeypatch.setattr(voice, 'status', broken)
+    status = live_engines.resolve_voice_live_status({'voice_chat_mode': 'qwen-realtime'})
+    assert (status['mode'], status['available'], status['qwen_available']) == ('qwen-realtime', False, False)
+    assert '不支持' in status['reason']
+    assert 'gpt-live' in status['engines']

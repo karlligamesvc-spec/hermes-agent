@@ -96,6 +96,7 @@ gateway.update.starting	"☤ 正在启动 Hermes 更新…… 进度将在此处
 gateway.update.timed_out	"❌ Hermes 更新已超时（30 分钟）。"
 gateway.usage.reset_wrong_provider	"存储的用量重置仅在 openai-codex 提供商上可用。请先使用 `/model` 切换。"
 gateway.verbose.mode_log	"⚙️ 工具进度：**LOG** — 聊天中保持静默；工具调用写入 ~/.hermes/logs/tool_calls.log。"
+gateway.voice.channel_pipeline_supervisor	"语音管线：**实时监督 (grok)** — 即时回复，实际工作交给 Hermes。"
 platform.discord.approval.question	"要让 Hermes 运行这条命令吗？"
 platform.discord.command.reload_skills.description	"重新扫描 ~/.hermes/skills/ 以发现新增或移除的技能"
 platform.discord.command.reset.description	"重置你的 Hermes 会话"

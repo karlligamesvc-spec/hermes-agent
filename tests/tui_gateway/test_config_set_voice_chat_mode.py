@@ -28,6 +28,9 @@ def test_engine_choice_reaches_the_config_file_and_round_trips(config_home, engi
     assert _set(engine)["result"] == {"key": "voice.voice_chat_mode", "value": engine}
     assert yaml.safe_load(config_home.read_text())["voice"]["voice_chat_mode"] == engine
 
+    assert _set("Gemini-Live ")["result"] == {"key": "voice.voice_chat_mode", "value": "gemini-live"}
+    assert yaml.safe_load(config_home.read_text())["voice"]["voice_chat_mode"] == "gemini-live"
+
     assert _set("Chained ")["result"]["value"] == "chained"
     assert yaml.safe_load(config_home.read_text())["voice"]["voice_chat_mode"] == "chained"
 

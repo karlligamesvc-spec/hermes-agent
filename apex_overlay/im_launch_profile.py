@@ -82,6 +82,14 @@ def im_values() -> dict[str, str]:
     return values
 
 
+def _process_home_check():
+    """Upstream's launch-home identity (``hermes_cli.profile_env.is_process_home`` since v1.0.4, before
+    that ``agent.secret_scope._is_process_home``); None when it is gone, so the seam fails loudly."""
+    from hermes_cli import profile_env
+
+    return getattr(profile_env, "is_process_home", None)
+
+
 def _launch_home_under_multiplex(module: ModuleType, hermes_home, process_home=None) -> bool:
     """*process_home* is ``build_profile_secret_scope``'s (v0.23.5): a caller that decided by another rule
     whether *hermes_home* is the launch profile (the plugin host's launcher) is believed, as upstream does."""
@@ -89,7 +97,7 @@ def _launch_home_under_multiplex(module: ModuleType, hermes_home, process_home=N
         return False
     if process_home is not None:
         return bool(process_home)
-    return module._is_process_home(Path(hermes_home))
+    return _process_home_check()(Path(hermes_home))
 
 
 def _fill(scope: MutableMapping[str, str], hermes_home) -> None:
@@ -109,7 +117,7 @@ def _fill(scope: MutableMapping[str, str], hermes_home) -> None:
 
 def _install_scope_builder(module: ModuleType) -> bool:
     build = getattr(module, "build_profile_secret_scope", None)
-    if build is None or not hasattr(module, "_is_process_home") or not hasattr(module, "is_multiplex_active"):
+    if build is None or _process_home_check() is None or not hasattr(module, "is_multiplex_active"):
         return False
     if getattr(build, _MARK, False):
         return True

@@ -144,6 +144,16 @@ def _serve():
 
     config.mutate_config = mutate
     mcp_config.mutate_config = mutate
+    # hc-1400: v1.0.4 moved the platform field (messaging routes) and plugin setting writers to ConfigStore
+    # key-level writes, which read no document to write back. Their "before any lock" is patch_keys' entry.
+    from hermes_cli.config_store import ConfigStore
+    original_patch = ConfigStore.patch_keys
+
+    def patch(self, **kwargs):
+        gate()
+        return original_patch(self, **kwargs)
+
+    ConfigStore.patch_keys = patch
     original_load = config.load_config
     owned_files = {Path(module.__file__).resolve() for module in
                    (mcp_config, plugins_cmd, dashboard_ui, memory_providers, ops)}
