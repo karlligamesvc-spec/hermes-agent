@@ -11,7 +11,8 @@ commit :data:`VENDORED` names, with that repository's MIT notice beside it (``LI
 
 - ``core_ships_feishu`` / ``core_ships_qqbot`` (``register.py``) and ``core_ships_weixin`` (``adapter.py``):
   the bundled copy is not a core-shipped twin to stand down for (``_is_this_copy``);
-- ``weixin/adapter.py``: an expired session is reported as retrying until a poll succeeds;
+- ``weixin/adapter.py``: an expired session is reported as retrying until a poll succeeds; an identical text
+  is dropped as an iLink re-push only while the first copy is unanswered, for 30 s (hc-1370, ``_RepushGuard``);
 - ``feishu/tools.py``: a bundled platform loads lazily, and the loader registers its ``provides_tools`` at
   discovery from that module, so the Feishu doc and drive tools exist in every process, as before v0.23.6;
 - ``tests/plugins/platforms/<name>/conftest.py`` is the fork's own (the tests import the bundled package).
